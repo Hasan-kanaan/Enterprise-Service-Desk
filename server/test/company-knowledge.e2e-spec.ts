@@ -2,7 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { deflateRawSync } from 'node:zlib';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -18,76 +17,6 @@ import { User, UserRole } from '../generated/prisma/client';
 import { LocalAttachmentStorage } from '../src/tickets/attachment-storage';
 import { COMPANY_KNOWLEDGE_UPLOAD_LIMIT } from '../src/company-knowledge/company-knowledge-upload.interceptor';
 import { CompanyKnowledgeStorage } from '../src/company-knowledge/company-knowledge.storage';
-
-function crc32(bytes: Buffer) {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++)
-      crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-function zipFixture(entries: Array<[string, Buffer]>) {
-  const localParts: Buffer[] = [];
-  const centralParts: Buffer[] = [];
-  let localOffset = 0;
-  for (const [filename, contents] of entries) {
-    const name = Buffer.from(filename);
-    const compressed = deflateRawSync(contents);
-    const checksum = crc32(contents);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(0x800, 6);
-    local.writeUInt16LE(8, 8);
-    local.writeUInt32LE(checksum, 14);
-    local.writeUInt32LE(compressed.length, 18);
-    local.writeUInt32LE(contents.length, 22);
-    local.writeUInt16LE(name.length, 26);
-    localParts.push(local, name, compressed);
-
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(0x800, 8);
-    central.writeUInt16LE(8, 10);
-    central.writeUInt32LE(checksum, 16);
-    central.writeUInt32LE(compressed.length, 20);
-    central.writeUInt32LE(contents.length, 24);
-    central.writeUInt16LE(name.length, 28);
-    central.writeUInt32LE(localOffset, 42);
-    centralParts.push(central, name);
-    localOffset += local.length + name.length + compressed.length;
-  }
-  const centralDirectory = Buffer.concat(centralParts);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(entries.length, 8);
-  end.writeUInt16LE(entries.length, 10);
-  end.writeUInt32LE(centralDirectory.length, 12);
-  end.writeUInt32LE(localOffset, 16);
-  return Buffer.concat([...localParts, centralDirectory, end]);
-}
-
-function validDocx() {
-  return zipFixture([
-    [
-      '[Content_Types].xml',
-      Buffer.from(
-        '<?xml version="1.0"?><Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
-      ),
-    ],
-    [
-      'word/document.xml',
-      Buffer.from(
-        '<?xml version="1.0"?><w:document xmlns:w="urn:word"><w:body/></w:document>',
-      ),
-    ],
-  ]);
-}
 
 function validPdf() {
   const prefix = '%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n';
@@ -352,13 +281,9 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
     }
   });
 
-  it('validates actual PDF, DOCX, TXT and Markdown content', async () => {
+  it('accepts PDF, TXT and Markdown, and rejects DOCX and invalid uploads', async () => {
     const accepted = [
-      [
-        'docx.docx',
-        validDocx(),
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      ],
+      ['document.pdf', validPdf(), 'application/pdf'],
       ['plain.txt', Buffer.from('plain text\n'), 'text/plain'],
       ['notes.md', Buffer.from('# Notes\n'), 'text/markdown'],
     ] as const;
@@ -371,19 +296,16 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
         contentType,
       ).expect(201);
 
-    const corruptedDocx = validDocx();
-    corruptedDocx[49] ^= 0xff;
     const malformedPdf = Buffer.from('%PDF-1.7\ntruncated');
     const invalidText = Buffer.from([0xff, 0xfe, 0x00]);
     const pdfBytes = validPdf();
     for (const [filename, bytes, contentType] of [
-      ['broken.pdf', malformedPdf, 'application/pdf'],
       [
-        'broken.docx',
-        Buffer.from('PK\x03\x04not-a-document'),
-        'application/octet-stream',
+        'document.docx',
+        Buffer.from('DOCX is no longer supported'),
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       ],
-      ['corrupt.docx', corruptedDocx, 'application/octet-stream'],
+      ['broken.pdf', malformedPdf, 'application/pdf'],
       ['invalid.txt', invalidText, 'text/plain'],
       ['mismatch.txt', pdfBytes, 'text/plain'],
       ['mismatch.pdf', pdfBytes, 'text/plain'],

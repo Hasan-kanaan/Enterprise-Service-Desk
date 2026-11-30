@@ -67,6 +67,7 @@ export class AutoCloseService {
               await db.ticketWorkCycle.update({
                 where: { id: cycle.id },
                 data: {
+                  outcome: 'CLOSED',
                   closedAt: now,
                   closedById: null,
                   closeSource: 'AUTO_TIMEOUT',

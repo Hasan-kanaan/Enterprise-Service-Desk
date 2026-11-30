@@ -51,6 +51,37 @@ describe('Auto-close bounds and stale candidates', () => {
       expect(tx.ticketWorkCycle.update).not.toHaveBeenCalled();
     },
   );
+  it('closes the ticket and its active work cycle together', async () => {
+    const cycleId = 12;
+    const resolvedAt = new Date('2030-01-07T12:00:00Z');
+    const { service, tx } = setup({
+      status: 'RESOLVED',
+      resolvedAt,
+      workCycles: [
+        {
+          id: cycleId,
+          outcome: 'RESOLVED',
+          endedAt: resolvedAt,
+          closedAt: null,
+        },
+      ],
+    });
+
+    expect(await service.runSweep(now)).toEqual({ closed: 1 });
+    expect(tx.ticketWorkCycle.update).toHaveBeenCalledWith({
+      where: { id: cycleId },
+      data: {
+        outcome: 'CLOSED',
+        closedAt: now,
+        closedById: null,
+        closeSource: 'AUTO_TIMEOUT',
+      },
+    });
+    expect(tx.ticket.update).toHaveBeenCalledWith({
+      where: { id: 0 },
+      data: { status: 'CLOSED', closedAt: now },
+    });
+  });
   it('caps total work even if every batch is full', async () => {
     const { service, db } = setup(null, true);
     await service.runSweep(now);

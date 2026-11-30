@@ -209,13 +209,13 @@ export function CompanyKnowledgePage() {
       <section className="panel company-knowledge-upload">
         <div>
           <h2>Add a document</h2>
-          <p className="quiet-note">PDF, DOCX, TXT, or Markdown. Maximum 50 MiB.</p>
+          <p className="quiet-note">PDF, TXT, or Markdown. Maximum 50 MiB.</p>
         </div>
         <label className="company-knowledge-file">
           <span>Choose a company document</span>
           <input
             type="file"
-            accept=".pdf,.docx,.txt,.md,.markdown"
+            accept=".pdf,.txt,.md,.markdown"
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             disabled={uploading}
           />

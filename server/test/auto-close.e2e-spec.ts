@@ -149,6 +149,7 @@ describe('Automatic closure (PostgreSQL)', () => {
       expect(after.workCycles).toEqual([
         {
           ...before.workCycles[0],
+          outcome: 'CLOSED',
           closedAt: now,
           closedById: null,
           closeSource: 'AUTO_TIMEOUT',
@@ -263,7 +264,16 @@ describe('Automatic closure (PostgreSQL)', () => {
         `CREATE TRIGGER ${name} BEFORE UPDATE ON "Ticket" FOR EACH ROW EXECUTE FUNCTION ${name}()`,
       );
       await expect(sweep.runSweep(now)).rejects.toThrow('Injected rollback');
-      expect(await read(ticket.id)).toEqual(before);
+      const after = await read(ticket.id);
+      expect(after).toEqual(before);
+      expect(after.status).toBe('RESOLVED');
+      expect(after.closedAt).toBeNull();
+      expect(after.workCycles[0]).toMatchObject({
+        outcome: 'RESOLVED',
+        closedAt: null,
+        closedById: null,
+        closeSource: null,
+      });
     } finally {
       await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS ${name} ON "Ticket"`);
       await db.$executeRawUnsafe(`DROP FUNCTION ${name}()`);

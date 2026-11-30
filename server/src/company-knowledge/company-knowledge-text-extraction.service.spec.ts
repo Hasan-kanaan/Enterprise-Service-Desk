@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { deflateRawSync } from 'node:zlib';
 import { Readable } from 'node:stream';
 import {
   CompanyKnowledgeExtractionError,
@@ -8,114 +7,8 @@ import {
 import { CompanyKnowledgeStorage } from './company-knowledge.storage';
 
 const PDF_TYPE = 'application/pdf';
-const DOCX_TYPE =
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const TEXT_TYPE = 'text/plain';
 const MARKDOWN_TYPE = 'text/markdown';
-
-function crc32(bytes: Buffer) {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++)
-      crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-function zipFixture(
-  entries: Array<{ name: string; contents: Buffer; encrypted?: boolean }>,
-) {
-  const localParts: Buffer[] = [];
-  const centralParts: Buffer[] = [];
-  let localOffset = 0;
-  for (const entry of entries) {
-    const name = Buffer.from(entry.name);
-    const compressed = deflateRawSync(entry.contents);
-    const checksum = crc32(entry.contents);
-    const flags = 0x800 | (entry.encrypted ? 1 : 0);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(flags, 6);
-    local.writeUInt16LE(8, 8);
-    local.writeUInt32LE(checksum, 14);
-    local.writeUInt32LE(compressed.length, 18);
-    local.writeUInt32LE(entry.contents.length, 22);
-    local.writeUInt16LE(name.length, 26);
-    localParts.push(local, name, compressed);
-
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(flags, 8);
-    central.writeUInt16LE(8, 10);
-    central.writeUInt32LE(checksum, 16);
-    central.writeUInt32LE(compressed.length, 20);
-    central.writeUInt32LE(entry.contents.length, 24);
-    central.writeUInt16LE(name.length, 28);
-    central.writeUInt32LE(localOffset, 42);
-    centralParts.push(central, name);
-    localOffset += local.length + name.length + compressed.length;
-  }
-  const centralDirectory = Buffer.concat(centralParts);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(entries.length, 8);
-  end.writeUInt16LE(entries.length, 10);
-  end.writeUInt32LE(centralDirectory.length, 12);
-  end.writeUInt32LE(localOffset, 16);
-  return Buffer.concat([...localParts, centralDirectory, end]);
-}
-
-function docxFixture(text: string, encrypted = false) {
-  return zipFixture([
-    {
-      name: '[Content_Types].xml',
-      contents: Buffer.from(
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-          '<Default Extension="xml" ContentType="application/xml"/>' +
-          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
-          '</Types>',
-      ),
-    },
-    {
-      name: '_rels/.rels',
-      contents: Buffer.from(
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
-          '</Relationships>',
-      ),
-    },
-    {
-      name: 'word/document.xml',
-      contents: Buffer.from(
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-          `<w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`,
-      ),
-      encrypted,
-    },
-  ]);
-}
-
-function oversizedDocxFixture() {
-  const zip = docxFixture('bounded expansion');
-  const centralEntryOffset = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
-  zip.writeUInt32LE(250 * 1024 * 1024 + 1, centralEntryOffset + 24);
-  return zip;
-}
-
-function corruptedDocxFixture() {
-  const zip = docxFixture('corrupted document');
-  const filenameLength = zip.readUInt16LE(26);
-  zip[30 + filenameLength + 1] ^= 0xff;
-  return zip;
-}
 
 function pdfFixture(text: string) {
   const escaped = text.replace(/([\\()])/g, '\\$1');
@@ -246,7 +139,6 @@ function createExtractor(original: Buffer) {
 describe('CompanyKnowledgeTextExtractionService', () => {
   it.each([
     [PDF_TYPE, pdfFixture('Text from PDF'), 'Text from PDF'],
-    [DOCX_TYPE, docxFixture('Text from DOCX'), 'Text from DOCX'],
     [TEXT_TYPE, Buffer.from('Text from TXT'), 'Text from TXT'],
     [
       MARKDOWN_TYPE,
@@ -317,29 +209,8 @@ describe('CompanyKnowledgeTextExtractionService', () => {
     expect(console.warn).toBe(originalWarn);
   });
 
-  it('enforces the DOCX expanded-size safety limit before extraction', async () => {
-    const { service } = createExtractor(oversizedDocxFixture());
-    await expect(service.extract('oversized-docx', DOCX_TYPE)).rejects.toThrow(
-      'DOCX expanded archive exceeds the 250 MiB safety limit',
-    );
-  });
-
-  it('enforces the DOCX archive entry-count safety limit', async () => {
-    const tooManyEntries = zipFixture(
-      Array.from({ length: 10_001 }, (_, index) => ({
-        name: `entry-${index}.xml`,
-        contents: Buffer.alloc(0),
-      })),
-    );
-    const { service } = createExtractor(tooManyEntries);
-    await expect(
-      service.extract('too-many-entries', DOCX_TYPE),
-    ).rejects.toThrow('DOCX contains too many archive entries');
-  });
-
   it.each([
     [PDF_TYPE, pdfFixture('')],
-    [DOCX_TYPE, docxFixture('')],
     [TEXT_TYPE, Buffer.alloc(0)],
     [MARKDOWN_TYPE, Buffer.from(' \n\t ')],
   ])(
@@ -355,16 +226,6 @@ describe('CompanyKnowledgeTextExtractionService', () => {
   it.each([
     [PDF_TYPE, Buffer.from('%PDF-1.7\ntruncated')],
     [PDF_TYPE, encryptedPdfFixture()],
-    [DOCX_TYPE, Buffer.from('not a zip archive')],
-    [DOCX_TYPE, corruptedDocxFixture()],
-    [
-      DOCX_TYPE,
-      docxFixture('truncated').subarray(
-        0,
-        docxFixture('truncated').length - 12,
-      ),
-    ],
-    [DOCX_TYPE, docxFixture('secret', true)],
     [TEXT_TYPE, Buffer.from([0xff, 0xfe, 0x00])],
   ])(
     'rejects malformed, encrypted, or unreadable %s input',
@@ -383,6 +244,12 @@ describe('CompanyKnowledgeTextExtractionService', () => {
 
     await expect(
       service.extract('original-key', 'application/octet-stream'),
+    ).rejects.toThrow('Unsupported company document content type');
+    await expect(
+      service.extract(
+        'original-key',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ),
     ).rejects.toThrow('Unsupported company document content type');
     await expect(service.extract('original-key', PDF_TYPE)).resolves.toContain(
       'Original bytes remain intact',

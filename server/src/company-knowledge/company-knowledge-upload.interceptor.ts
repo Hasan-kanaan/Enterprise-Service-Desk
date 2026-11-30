@@ -14,9 +14,8 @@ import { open, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { createReadStream } from 'node:fs';
-import { crc32, createInflateRaw } from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
-import { Readable, Transform, Writable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import {
   catchError,
   concatMap,
@@ -29,10 +28,6 @@ import {
 import type { Observable } from 'rxjs';
 
 export const COMPANY_KNOWLEDGE_UPLOAD_LIMIT = 50 * 1024 * 1024;
-const MAX_DOCX_ENTRIES = 10_000;
-const MAX_DOCX_UNCOMPRESSED_SIZE = 250 * 1024 * 1024;
-const DOCX_MIME =
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 export type CompanyKnowledgeUpload = {
   path: string;
@@ -55,7 +50,6 @@ type StagedMultipartFile = {
 
 const expectedTypes: Record<string, string> = {
   '.pdf': 'application/pdf',
-  '.docx': DOCX_MIME,
   '.txt': 'text/plain',
   '.md': 'text/markdown',
   '.markdown': 'text/markdown',
@@ -152,234 +146,6 @@ async function validText(path: string) {
   }
 }
 
-type ZipEntryValidation = {
-  valid: boolean;
-  contentTypesRoot?: boolean;
-  hasDocxMainType?: boolean;
-  documentRoot?: boolean;
-};
-
-async function validateZipEntry(
-  path: string,
-  name: string,
-  dataStart: number,
-  compressedSize: number,
-  method: number,
-  uncompressedSize: number,
-  expectedCrc: number,
-  totalUncompressed: { value: number },
-): Promise<ZipEntryValidation> {
-  const source =
-    compressedSize === 0
-      ? Readable.from([])
-      : createReadStream(path, {
-          start: dataStart,
-          end: dataStart + compressedSize - 1,
-        });
-  const isContentTypes = name === '[Content_Types].xml';
-  const isDocumentXml = name === 'word/document.xml';
-  const decoder =
-    isContentTypes || isDocumentXml
-      ? new TextDecoder('utf-8', { fatal: true })
-      : undefined;
-  let scanned = '';
-  let contentTypesRoot = false;
-  let hasDocxMainType = false;
-  let documentRoot = false;
-  let entrySize = 0;
-  let checksum = 0;
-
-  const inspectXml = (text: string) => {
-    const combined = scanned + text;
-    if (isContentTypes) {
-      contentTypesRoot ||= /<Types\b/.test(combined);
-      hasDocxMainType ||= /wordprocessingml\.document\.main\+xml/.test(
-        combined,
-      );
-    }
-    if (isDocumentXml)
-      documentRoot ||= /<(?:[A-Za-z_][\w.-]*:)?document\b/.test(combined);
-    scanned = combined.slice(-128);
-  };
-
-  const verifier = new Writable({
-    write(chunk: Buffer, _encoding, callback) {
-      try {
-        entrySize += chunk.length;
-        totalUncompressed.value += chunk.length;
-        if (
-          entrySize > uncompressedSize ||
-          totalUncompressed.value > MAX_DOCX_UNCOMPRESSED_SIZE
-        )
-          throw new Error('DOCX expanded size limit exceeded');
-        checksum = crc32(chunk, checksum);
-        if (decoder) inspectXml(decoder.decode(chunk, { stream: true }));
-        callback();
-      } catch (error) {
-        callback(error instanceof Error ? error : new Error('Invalid DOCX'));
-      }
-    },
-    final(callback) {
-      try {
-        if (decoder) inspectXml(decoder.decode());
-        if (entrySize !== uncompressedSize || checksum !== expectedCrc)
-          throw new Error('DOCX entry integrity check failed');
-        callback();
-      } catch (error) {
-        callback(error instanceof Error ? error : new Error('Invalid DOCX'));
-      }
-    },
-  });
-
-  try {
-    if (method === 8) await pipeline(source, createInflateRaw(), verifier);
-    else await pipeline(source, verifier);
-    return {
-      valid: true,
-      contentTypesRoot,
-      hasDocxMainType,
-      documentRoot,
-    };
-  } catch {
-    return { valid: false };
-  }
-}
-
-async function validDocx(path: string, byteSize: number) {
-  const handle = await open(path, 'r');
-  try {
-    const tailLength = Math.min(65_557, byteSize);
-    const tailStart = byteSize - tailLength;
-    const tail = await readAt(handle, tailStart, tailLength);
-    let eocdOffset = -1;
-    for (let i = tail.length - 22; i >= 0; i--) {
-      if (tail.readUInt32LE(i) === 0x06054b50) {
-        eocdOffset = tailStart + i;
-        break;
-      }
-    }
-    if (eocdOffset < 0) return false;
-    const eocd = await readAt(handle, eocdOffset, 22);
-    if (eocd.length !== 22 || eocd.readUInt32LE(0) !== 0x06054b50) return false;
-
-    const diskNumber = eocd.readUInt16LE(4);
-    const centralDisk = eocd.readUInt16LE(6);
-    const diskEntries = eocd.readUInt16LE(8);
-    const entryCount = eocd.readUInt16LE(10);
-    const centralSize = eocd.readUInt32LE(12);
-    const centralOffset = eocd.readUInt32LE(16);
-    const commentLength = eocd.readUInt16LE(20);
-    if (
-      diskNumber !== 0 ||
-      centralDisk !== 0 ||
-      diskEntries !== entryCount ||
-      entryCount < 1 ||
-      entryCount > MAX_DOCX_ENTRIES ||
-      entryCount === 0xffff ||
-      centralSize === 0xffffffff ||
-      centralOffset === 0xffffffff ||
-      eocdOffset + 22 + commentLength !== byteSize ||
-      centralOffset + centralSize !== eocdOffset
-    )
-      return false;
-
-    let cursor = centralOffset;
-    let totalExpected = 0;
-    const totalUncompressed = { value: 0 };
-    let foundContentTypes = false;
-    let foundDocumentXml = false;
-    let contentTypesValid = false;
-    let mainTypeValid = false;
-    let documentXmlValid = false;
-
-    for (let index = 0; index < entryCount; index++) {
-      const central = await readAt(handle, cursor, 46);
-      if (central.length !== 46 || central.readUInt32LE(0) !== 0x02014b50)
-        return false;
-      const flags = central.readUInt16LE(8);
-      const method = central.readUInt16LE(10);
-      const expectedCrc = central.readUInt32LE(16);
-      const compressedSize = central.readUInt32LE(20);
-      const uncompressedSize = central.readUInt32LE(24);
-      const filenameLength = central.readUInt16LE(28);
-      const extraLength = central.readUInt16LE(30);
-      const entryCommentLength = central.readUInt16LE(32);
-      const localOffset = central.readUInt32LE(42);
-      const variableLength = filenameLength + extraLength + entryCommentLength;
-      const centralEnd = cursor + 46 + variableLength;
-      if (
-        centralEnd > eocdOffset ||
-        filenameLength === 0 ||
-        compressedSize === 0xffffffff ||
-        uncompressedSize === 0xffffffff ||
-        localOffset === 0xffffffff ||
-        (flags & 1) !== 0 ||
-        (method !== 0 && method !== 8)
-      )
-        return false;
-
-      const nameBytes = await readAt(handle, cursor + 46, filenameLength);
-      if (nameBytes.length !== filenameLength) return false;
-      const name =
-        (flags & 0x800) !== 0
-          ? new TextDecoder('utf-8', { fatal: true }).decode(nameBytes)
-          : nameBytes.toString('latin1');
-      const local = await readAt(handle, localOffset, 30);
-      if (
-        local.length !== 30 ||
-        local.readUInt32LE(0) !== 0x04034b50 ||
-        local.readUInt16LE(6) !== flags ||
-        local.readUInt16LE(8) !== method
-      )
-        return false;
-      const localNameLength = local.readUInt16LE(26);
-      const localExtraLength = local.readUInt16LE(28);
-      if (localNameLength !== filenameLength) return false;
-      const localName = await readAt(handle, localOffset + 30, localNameLength);
-      if (!localName.equals(nameBytes)) return false;
-      const dataStart = localOffset + 30 + localNameLength + localExtraLength;
-      if (dataStart + compressedSize > centralOffset) return false;
-
-      totalExpected += uncompressedSize;
-      if (totalExpected > MAX_DOCX_UNCOMPRESSED_SIZE) return false;
-      const entry = await validateZipEntry(
-        path,
-        name,
-        dataStart,
-        compressedSize,
-        method,
-        uncompressedSize,
-        expectedCrc,
-        totalUncompressed,
-      );
-      if (!entry.valid) return false;
-      if (name === '[Content_Types].xml') {
-        foundContentTypes = true;
-        contentTypesValid = entry.contentTypesRoot ?? false;
-        mainTypeValid = entry.hasDocxMainType ?? false;
-      }
-      if (name === 'word/document.xml') {
-        foundDocumentXml = true;
-        documentXmlValid = entry.documentRoot ?? false;
-      }
-      cursor = centralEnd;
-    }
-
-    return (
-      cursor === eocdOffset &&
-      foundContentTypes &&
-      foundDocumentXml &&
-      contentTypesValid &&
-      mainTypeValid &&
-      documentXmlValid
-    );
-  } catch {
-    return false;
-  } finally {
-    await handle.close();
-  }
-}
-
 export async function validateCompanyKnowledgeUpload(
   file: StagedMultipartFile,
 ): Promise<CompanyKnowledgeUpload> {
@@ -399,9 +165,7 @@ export async function validateCompanyKnowledgeUpload(
   const valid =
     extname(originalName).toLowerCase() === '.pdf'
       ? await validPdf(file.path, file.size!)
-      : extname(originalName).toLowerCase() === '.docx'
-        ? await validDocx(file.path, file.size!)
-        : await validText(file.path);
+      : await validText(file.path);
   if (!valid)
     throw new BadRequestException(
       'File content does not match an allowed format',

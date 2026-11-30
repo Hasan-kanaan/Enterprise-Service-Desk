@@ -1,16 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import mammoth from 'mammoth';
-import * as yauzl from 'yauzl';
 import { PDFParse } from 'pdf-parse';
 import { CompanyKnowledgeStorage } from './company-knowledge.storage';
 import { COMPANY_KNOWLEDGE_UPLOAD_LIMIT } from './company-knowledge-upload.interceptor';
 
-const MAX_DOCX_ENTRIES = 10_000;
-const MAX_DOCX_UNCOMPRESSED_SIZE = 250 * 1024 * 1024;
 const PDF_CONTENT_TYPE = 'application/pdf';
-const DOCX_CONTENT_TYPE =
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const TEXT_CONTENT_TYPES = new Set(['text/plain', 'text/markdown']);
 
 type PdfDiagnostics = { warnings: string[] };
@@ -54,7 +48,6 @@ export class CompanyKnowledgeTextExtractionService {
   async extract(storageKey: string, contentType: string): Promise<string> {
     if (
       contentType !== PDF_CONTENT_TYPE &&
-      contentType !== DOCX_CONTENT_TYPE &&
       !TEXT_CONTENT_TYPES.has(contentType)
     )
       throw new CompanyKnowledgeExtractionError(
@@ -73,9 +66,7 @@ export class CompanyKnowledgeTextExtractionService {
             'Company document is corrupted, encrypted, or unreadable',
           );
         }
-      } else if (contentType === DOCX_CONTENT_TYPE)
-        text = await this.extractDocx(bytes);
-      else text = this.extractPlainText(bytes);
+      } else text = this.extractPlainText(bytes);
     } catch (error) {
       if (error instanceof CompanyKnowledgeExtractionError) throw error;
       throw new CompanyKnowledgeExtractionError(
@@ -144,69 +135,6 @@ export class CompanyKnowledgeTextExtractionService {
         'Text document is not valid UTF-8',
         { cause: error },
       );
-    }
-  }
-
-  private async extractDocx(bytes: Buffer) {
-    await this.validateDocxArchive(bytes);
-    const result = await mammoth.extractRawText({ buffer: bytes });
-    if (result.messages.length > 0)
-      throw new CompanyKnowledgeExtractionError(
-        'DOCX extraction was incomplete',
-      );
-    return result.value;
-  }
-
-  private async validateDocxArchive(bytes: Buffer) {
-    const archive = await yauzl.fromBufferPromise(bytes, {
-      lazyEntries: true,
-      validateEntrySizes: true,
-      strictFileNames: true,
-    });
-    let totalUncompressed = 0;
-    let entryCount = 0;
-    try {
-      if (archive.entryCount > MAX_DOCX_ENTRIES)
-        throw new CompanyKnowledgeExtractionError(
-          'DOCX contains too many archive entries',
-        );
-      for await (const entry of archive.eachEntry()) {
-        entryCount++;
-        if (entryCount > MAX_DOCX_ENTRIES)
-          throw new CompanyKnowledgeExtractionError(
-            'DOCX contains too many archive entries',
-          );
-        if (entry.isEncrypted() || !entry.canDecodeFileData())
-          throw new CompanyKnowledgeExtractionError(
-            'Encrypted or unsupported DOCX archive entry',
-          );
-        totalUncompressed += entry.uncompressedSize;
-        if (
-          totalUncompressed > MAX_DOCX_UNCOMPRESSED_SIZE ||
-          entry.uncompressedSize > MAX_DOCX_UNCOMPRESSED_SIZE
-        )
-          throw new CompanyKnowledgeExtractionError(
-            'DOCX expanded archive exceeds the 250 MiB safety limit',
-          );
-
-        const stream = await archive.openReadStreamPromise(entry);
-        let entrySize = 0;
-        for await (const chunk of stream as AsyncIterable<Buffer>) {
-          entrySize += chunk.length;
-          if (entrySize > entry.uncompressedSize)
-            throw new CompanyKnowledgeExtractionError(
-              'DOCX expanded archive exceeds the 250 MiB safety limit',
-            );
-        }
-        if (entrySize !== entry.uncompressedSize)
-          throw new CompanyKnowledgeExtractionError(
-            'DOCX archive entry is truncated',
-          );
-      }
-      if (entryCount === 0)
-        throw new CompanyKnowledgeExtractionError('DOCX archive is empty');
-    } finally {
-      archive.close();
     }
   }
 }
