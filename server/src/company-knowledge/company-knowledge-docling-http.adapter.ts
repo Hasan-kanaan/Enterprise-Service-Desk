@@ -334,8 +334,9 @@ export class CompanyKnowledgeDoclingHttpAdapter implements CompanyKnowledgeDocli
         undefined,
         submissionOutcomeUnknown,
       );
+    const hasControlCharacters = containsControlCharacters(taskId);
     const id = taskId.trim();
-    if (!id || id.length > 512 || containsControlCharacters(id))
+    if (hasControlCharacters || !id || id.length > 512)
       throw new CompanyKnowledgeDoclingTransportError(
         operation,
         'invalid response',

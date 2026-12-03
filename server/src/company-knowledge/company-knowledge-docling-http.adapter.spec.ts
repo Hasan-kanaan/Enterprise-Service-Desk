@@ -158,6 +158,10 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
   it.each([
     ['oversized', 'x'.repeat(513)],
     ['control-character', 'task-\n-1'],
+    ['leading-newline', '\ntask-1'],
+    ['trailing-newline', 'task-1\n'],
+    ['leading-tab', '\ttask-1'],
+    ['trailing-tab', 'task-1\t'],
   ])(
     'rejects a returned %s task ID as an ambiguous submission',
     async (_kind, taskId) => {
