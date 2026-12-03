@@ -73,13 +73,23 @@ function listGroup(childRefs: readonly string[], label = 'list') {
 function listChild(
   index: number,
   text: string,
-  options: { prov?: TestProvenance[] } = {},
+  options: {
+    parentRef?: string;
+    omitParent?: boolean;
+    prov?: TestProvenance[];
+  } = {},
 ) {
-  return textItem(index, text, {
+  const { omitParent, parentRef, ...itemOptions } = options;
+  const child = textItem(index, text, {
     label: 'list_item',
-    parentRef: '#/groups/0',
-    ...options,
+    parentRef: parentRef ?? '#/groups/0',
+    ...itemOptions,
   });
+  if (!omitParent) return child;
+
+  const childWithoutParent: Record<string, unknown> = { ...child };
+  delete childWithoutParent['parent'];
+  return childWithoutParent;
 }
 
 function rawResult(
@@ -680,6 +690,9 @@ describe('docling-markdown-projection-v1', () => {
     );
     const projection = projectCompanyKnowledgeDoclingMarkdown(result);
 
+    expect(result.structuredDocument?.items.get('#/texts/0')?.parentRef).toBe(
+      '#/groups/0',
+    );
     expect(projection).toMatchObject({
       projectedMarkdown: '- First list entry\n- Second list entry',
       projectionEquality: 'MATCH',
@@ -709,6 +722,84 @@ describe('docling-markdown-projection-v1', () => {
       ],
     });
   });
+
+  const invalidListParentCases: Array<
+    [string, unknown, string | undefined, string | undefined]
+  > = [
+    [
+      'missing',
+      rawResult('- item', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0'])],
+        texts: [listChild(0, 'item', { omitParent: true })],
+      }),
+      undefined,
+      undefined,
+    ],
+    [
+      'malformed',
+      rawResult('- item', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0'])],
+        texts: [
+          {
+            ...listChild(0, 'item'),
+            parent: { $ref: '#/bad-reference/0' },
+          },
+        ],
+      }),
+      undefined,
+      'ITEM_REFERENCE_INVALID',
+    ],
+    [
+      'unresolved',
+      rawResult('- item', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0'])],
+        texts: [listChild(0, 'item', { parentRef: '#/groups/1' })],
+      }),
+      '#/groups/1',
+      'ITEM_REFERENCE_UNRESOLVED',
+    ],
+    [
+      'mismatched',
+      rawResult('- item', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [
+          listGroup(['#/texts/0']),
+          {
+            self_ref: '#/groups/1',
+            parent: { $ref: '#/body' },
+            label: 'key_value_area',
+            children: [],
+            content_layer: 'body',
+          },
+        ],
+        texts: [listChild(0, 'item', { parentRef: '#/groups/1' })],
+      }),
+      '#/groups/1',
+      undefined,
+    ],
+  ];
+
+  it.each(invalidListParentCases)(
+    'does not project a list child with a %s parent reference',
+    (_kind, input, expectedParentRef, expectedIssue) => {
+      const result = parseCompanyKnowledgeDoclingResult(input);
+      const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+      expect(result.structuredDocument?.items.get('#/texts/0')?.parentRef).toBe(
+        expectedParentRef,
+      );
+      if (expectedIssue)
+        expect(result.validationIssues).toContain(expectedIssue);
+      expect(projection).toMatchObject({
+        projectionEquality: 'UNPROJECTABLE',
+        mappingStatus: 'UNAVAILABLE',
+        sourceSegments: [],
+      });
+    },
+  );
 
   it('maps repeated list text by child reference and source order', () => {
     const result = parseCompanyKnowledgeDoclingResult(

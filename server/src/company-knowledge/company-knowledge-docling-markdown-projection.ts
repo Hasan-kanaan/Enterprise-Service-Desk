@@ -327,6 +327,7 @@ function renderListGroup(
       !item ||
       item.kind !== 'UNSUPPORTED' ||
       item.label !== 'list_item' ||
+      item.parentRef !== group.ref ||
       item.contentLayer !== 'body' ||
       item.children.length > 0 ||
       item.level !== undefined ||

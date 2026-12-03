@@ -29,6 +29,7 @@ export interface CompanyKnowledgeDoclingProvenance {
 
 export interface CompanyKnowledgeDoclingItem {
   ref: string;
+  parentRef?: string;
   label: string;
   kind: CompanyKnowledgeDoclingItemKind;
   contentLayer: string;
@@ -317,17 +318,18 @@ export function parseCompanyKnowledgeDoclingResult(
         resolvedKind = 'UNSUPPORTED';
       }
 
+      const rawParent = rawItem['parent'];
+      const parentRef = isRecord(rawParent)
+        ? parseReference(rawParent, true)
+        : undefined;
       if (
-        rawItem['parent'] !== undefined &&
-        rawItem['parent'] !== null &&
-        !parseReference(rawItem['parent'], true)
+        rawParent !== undefined &&
+        rawParent !== null &&
+        parentRef === undefined
       ) {
         issues.add('ITEM_REFERENCE_INVALID');
-      } else if (isRecord(rawItem['parent'])) {
-        const parentRef = parseReference(rawItem['parent'], true);
-        if (parentRef && parentRef !== '#/body')
-          parentReferences.push(parentRef);
-      }
+      } else if (parentRef !== undefined && parentRef !== '#/body')
+        parentReferences.push(parentRef);
 
       const contentLayer = rawItem['content_layer'];
       if (contentLayer !== undefined && typeof contentLayer !== 'string')
@@ -344,6 +346,7 @@ export function parseCompanyKnowledgeDoclingResult(
 
       const item: CompanyKnowledgeDoclingItem = {
         ref: expectedRef,
+        ...(parentRef === undefined ? {} : { parentRef }),
         label,
         kind: resolvedKind,
         contentLayer:
