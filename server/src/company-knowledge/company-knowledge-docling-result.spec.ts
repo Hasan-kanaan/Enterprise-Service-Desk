@@ -60,6 +60,28 @@ function textItem(
   };
 }
 
+function listGroup(childRefs: readonly string[], label = 'list') {
+  return {
+    self_ref: '#/groups/0',
+    parent: { $ref: '#/body' },
+    label,
+    children: childRefs.map(($ref) => ({ $ref })),
+    content_layer: 'body',
+  };
+}
+
+function listChild(
+  index: number,
+  text: string,
+  options: { prov?: TestProvenance[] } = {},
+) {
+  return textItem(index, text, {
+    label: 'list_item',
+    parentRef: '#/groups/0',
+    ...options,
+  });
+}
+
 function rawResult(
   markdown: string,
   options: {
@@ -645,6 +667,347 @@ describe('docling-markdown-projection-v1', () => {
     });
   });
 
+  it('projects ordered list children and maps only their source text', () => {
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult('- First list entry\n- Second list entry', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0', '#/texts/1'])],
+        texts: [
+          listChild(0, 'First list entry'),
+          listChild(1, 'Second list entry'),
+        ],
+      }),
+    );
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(projection).toMatchObject({
+      projectedMarkdown: '- First list entry\n- Second list entry',
+      projectionEquality: 'MATCH',
+      mappingStatus: 'VERIFIED',
+      provenanceAccounting: {
+        inScopeAssertions: 2,
+        mappedAssertions: 2,
+        partiallyMappedAssertions: 0,
+        unmappableAssertions: 0,
+        outsideScopeAssertions: 0,
+      },
+      sourceSegments: [
+        {
+          sourceItemRef: '#/texts/0',
+          sourceCharStart: 0,
+          sourceCharEnd: 16,
+          markdownStartUtf16: 2,
+          markdownEndUtf16: 18,
+        },
+        {
+          sourceItemRef: '#/texts/1',
+          sourceCharStart: 0,
+          sourceCharEnd: 17,
+          markdownStartUtf16: 21,
+          markdownEndUtf16: 38,
+        },
+      ],
+    });
+  });
+
+  it('maps repeated list text by child reference and source order', () => {
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult('- repeat\n- repeat', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0', '#/texts/1'])],
+        texts: [listChild(0, 'repeat'), listChild(1, 'repeat')],
+      }),
+    );
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(projection).toMatchObject({
+      projectionEquality: 'MATCH',
+      mappingStatus: 'VERIFIED',
+      sourceSegments: [
+        {
+          sourceItemRef: '#/texts/0',
+          markdownStartUtf16: 2,
+          markdownEndUtf16: 8,
+        },
+        {
+          sourceItemRef: '#/texts/1',
+          markdownStartUtf16: 11,
+          markdownEndUtf16: 17,
+        },
+      ],
+    });
+  });
+
+  it('maps astral list text using source code points and UTF-16 Markdown offsets', () => {
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult('- A😀B', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0'])],
+        texts: [listChild(0, 'A😀B')],
+      }),
+    );
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(result.provenanceStatus).toBe('VERIFIED');
+    expect(projection).toMatchObject({
+      projectedMarkdown: '- A😀B',
+      projectionEquality: 'MATCH',
+      mappingStatus: 'VERIFIED',
+      sourceSegments: [
+        {
+          sourceItemRef: '#/texts/0',
+          sourceCharStart: 0,
+          sourceCharEnd: 3,
+          markdownStartUtf16: 2,
+          markdownEndUtf16: 6,
+        },
+      ],
+    });
+  });
+
+  const invalidListProvenanceCases: Array<
+    [string, TestProvenance[], string[]]
+  > = [
+    ['missing', [], ['ITEM_PROVENANCE_MISSING']],
+    [
+      'malformed',
+      [provenance([0, 0])],
+      ['PROVENANCE_INVALID', 'ITEM_PROVENANCE_MISSING'],
+    ],
+  ];
+
+  it.each(invalidListProvenanceCases)(
+    'keeps list text but withholds offsets for %s child provenance',
+    (_kind, invalidProvenance, expectedIssues) => {
+      const result = parseCompanyKnowledgeDoclingResult(
+        rawResult('- no span\n- mapped', {
+          bodyChildren: [{ $ref: '#/groups/0' }],
+          groups: [listGroup(['#/texts/0', '#/texts/1'])],
+          texts: [
+            listChild(0, 'no span', { prov: invalidProvenance }),
+            listChild(1, 'mapped'),
+          ],
+        }),
+      );
+      const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+      expect(result.provenanceStatus).toBe('PARTIAL');
+      expect(result.validationIssues).toEqual(
+        expect.arrayContaining(expectedIssues),
+      );
+      expect(projection).toMatchObject({
+        projectedMarkdown: '- no span\n- mapped',
+        projectionEquality: 'MATCH',
+        mappingStatus: 'PARTIAL',
+        provenanceAccounting: {
+          inScopeAssertions: 1,
+          mappedAssertions: 1,
+          partiallyMappedAssertions: 0,
+          unmappableAssertions: 0,
+          outsideScopeAssertions: 0,
+        },
+        sourceSegments: [
+          {
+            sourceItemRef: '#/texts/1',
+            markdownStartUtf16: 12,
+            markdownEndUtf16: 18,
+          },
+        ],
+      });
+      expect(
+        projection.sourceSegments.some(
+          (segment) => segment.sourceItemRef === '#/texts/0',
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it('preserves body order when lists are combined with headings and paragraphs', () => {
+    const markdown = '## Heading\n\nBefore\n\n- same\n- same\n\nAfter';
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult(markdown, {
+        bodyChildren: [
+          { $ref: '#/texts/0' },
+          { $ref: '#/texts/1' },
+          { $ref: '#/groups/0' },
+          { $ref: '#/texts/4' },
+        ],
+        groups: [listGroup(['#/texts/2', '#/texts/3'])],
+        texts: [
+          textItem(0, 'Heading', { label: 'section_header', level: 1 }),
+          textItem(1, 'Before'),
+          listChild(2, 'same'),
+          listChild(3, 'same'),
+          textItem(4, 'After'),
+        ],
+      }),
+    );
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(projection).toMatchObject({
+      projectedMarkdown: markdown,
+      projectionEquality: 'MATCH',
+      mappingStatus: 'VERIFIED',
+      sourceSegments: [
+        {
+          sourceItemRef: '#/texts/0',
+          markdownStartUtf16: 3,
+          markdownEndUtf16: 10,
+        },
+        {
+          sourceItemRef: '#/texts/1',
+          markdownStartUtf16: 12,
+          markdownEndUtf16: 18,
+        },
+        {
+          sourceItemRef: '#/texts/2',
+          markdownStartUtf16: 22,
+          markdownEndUtf16: 26,
+        },
+        {
+          sourceItemRef: '#/texts/3',
+          markdownStartUtf16: 29,
+          markdownEndUtf16: 33,
+        },
+        {
+          sourceItemRef: '#/texts/4',
+          markdownStartUtf16: 35,
+          markdownEndUtf16: 40,
+        },
+      ],
+    });
+  });
+
+  it.each([
+    [
+      'nested list group',
+      rawResult('- item', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [
+          listGroup(['#/groups/1']),
+          {
+            ...listGroup(['#/texts/0']),
+            self_ref: '#/groups/1',
+            parent: { $ref: '#/groups/0' },
+          },
+        ],
+        texts: [
+          textItem(0, 'item', {
+            label: 'list_item',
+            parentRef: '#/groups/1',
+          }),
+        ],
+      }),
+    ],
+    [
+      'unexpected child label',
+      rawResult('- item', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0'])],
+        texts: [textItem(0, 'item', { parentRef: '#/groups/0' })],
+      }),
+    ],
+    [
+      'nested list item children',
+      rawResult('- parent', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0'])],
+        texts: [
+          {
+            ...listChild(0, 'parent'),
+            children: [{ $ref: '#/texts/1' }],
+          },
+          textItem(1, 'nested', { parentRef: '#/texts/0' }),
+        ],
+      }),
+    ],
+    [
+      'duplicate child reference',
+      rawResult('- item', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0', '#/texts/0'])],
+        texts: [listChild(0, 'item')],
+      }),
+    ],
+    [
+      'ordered list label',
+      rawResult('- item', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0'], 'ordered_list')],
+        texts: [listChild(0, 'item')],
+      }),
+    ],
+  ])('does not project %s structures', (_shape, input) => {
+    const result = parseCompanyKnowledgeDoclingResult(input);
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(projection).toMatchObject({
+      projectionEquality: 'UNPROJECTABLE',
+      mappingStatus: 'UNAVAILABLE',
+      sourceSegments: [],
+    });
+  });
+
+  it('withholds all list offsets when a list shares the document with a table', () => {
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult('- list item\n\n| Value |\n| --- |\n| cell |', {
+        bodyChildren: [{ $ref: '#/groups/0' }, { $ref: '#/tables/0' }],
+        groups: [listGroup(['#/texts/0'])],
+        texts: [listChild(0, 'list item')],
+        tables: [
+          {
+            self_ref: '#/tables/0',
+            parent: { $ref: '#/body' },
+            label: 'table',
+            content_layer: 'body',
+            children: [],
+            prov: [provenance([0, 1])],
+          },
+        ],
+      }),
+    );
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(result.structuredDocument?.items.get('#/tables/0')?.kind).toBe(
+      'UNSUPPORTED',
+    );
+    expect(
+      result.structuredDocument?.items.get('#/tables/0')?.provenance[0]
+        ?.sourceTextBoundsStatus,
+    ).toBe('UNVERIFIED');
+    expect(projection).toMatchObject({
+      projectionEquality: 'UNPROJECTABLE',
+      mappingStatus: 'UNAVAILABLE',
+      provenanceAccounting: {
+        inScopeAssertions: 2,
+        mappedAssertions: 0,
+        partiallyMappedAssertions: 0,
+        unmappableAssertions: 2,
+        outsideScopeAssertions: 0,
+      },
+      sourceSegments: [],
+      projectedMarkdown: null,
+    });
+  });
+
+  it('withholds list offsets when the rendered list differs from canonical Markdown', () => {
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult('- upstream text', {
+        bodyChildren: [{ $ref: '#/groups/0' }],
+        groups: [listGroup(['#/texts/0'])],
+        texts: [listChild(0, 'source text')],
+      }),
+    );
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(projection).toMatchObject({
+      projectedMarkdown: '- source text',
+      projectionEquality: 'MISMATCH',
+      mappingStatus: 'UNAVAILABLE',
+      sourceSegments: [],
+    });
+  });
+
   it('does not verify a supported body item while valid provenance exists on furniture', () => {
     const result = parseCompanyKnowledgeDoclingResult(
       rawResult('Text', {
@@ -728,7 +1091,7 @@ describe('docling-markdown-projection-v1', () => {
 
   it('preserves genuine Docling Markdown and provenance when structures are unprojectable', () => {
     // Genuine conversion from quay.io/docling-project/docling-serve-cu130:v1.38.2;
-    // runtime metadata reported docling-core 2.104.0 but no `docling` distribution.
+    // runtime metadata reported docling-slim 2.142.1 and docling-core 2.104.0.
     const fixtureValue: unknown = JSON.parse(
       readFileSync(
         join(__dirname, 'fixtures', 'docling-serve-1.38.2-synthetic.json'),

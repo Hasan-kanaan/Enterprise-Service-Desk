@@ -264,6 +264,90 @@ function mapProvenance(
   return { segments, complete };
 }
 
+function renderTextFragment(
+  item: CompanyKnowledgeDoclingItem,
+  text: string,
+  kind: CompanyKnowledgeDoclingItem['kind'],
+  prefix = '',
+  suffix = '',
+): ProjectionFragment | undefined {
+  const renderedSourceText = renderSourceText(text, kind);
+  if (!renderedSourceText) return undefined;
+
+  const sourceSegments: CompanyKnowledgeDoclingMarkdownSourceSegment[] = [];
+  const mappedAssertionKeys = new Set<string>();
+  const partiallyMappedAssertionKeys = new Set<string>();
+  item.provenance.forEach((provenance, index) => {
+    const mapped = mapProvenance(
+      item,
+      provenance,
+      index,
+      renderedSourceText.sourceRanges,
+      prefix.length,
+    );
+    sourceSegments.push(...mapped.segments);
+    const key = provenanceAssertionKey(item.ref, index);
+    if (mapped.complete) mappedAssertionKeys.add(key);
+    else if (mapped.segments.length > 0) partiallyMappedAssertionKeys.add(key);
+  });
+
+  return {
+    text: `${prefix}${renderedSourceText.text}${suffix}`,
+    sourceSegments,
+    mappedAssertionKeys,
+    partiallyMappedAssertionKeys,
+  };
+}
+
+function renderListGroup(
+  group: CompanyKnowledgeDoclingItem,
+  document: NonNullable<CompanyKnowledgeDoclingResult['structuredDocument']>,
+): ProjectionFragment | undefined {
+  if (
+    group.label !== 'list' ||
+    group.children.length === 0 ||
+    group.provenance.length > 0 ||
+    group.text !== undefined ||
+    group.level !== undefined ||
+    group.formatting ||
+    group.hyperlink ||
+    group.captions ||
+    group.metadata
+  )
+    return undefined;
+
+  const childRefs = new Set<string>();
+  const fragments: ProjectionFragment[] = [];
+  for (const childRef of group.children) {
+    if (childRefs.has(childRef)) return undefined;
+    childRefs.add(childRef);
+
+    const item = document.items.get(childRef);
+    if (
+      !item ||
+      item.kind !== 'UNSUPPORTED' ||
+      item.label !== 'list_item' ||
+      item.contentLayer !== 'body' ||
+      item.children.length > 0 ||
+      item.level !== undefined ||
+      item.formatting ||
+      item.hyperlink ||
+      item.captions ||
+      item.metadata ||
+      typeof item.text !== 'string' ||
+      item.text.length === 0 ||
+      /[\r\n]/.test(item.text)
+    )
+      return undefined;
+
+    const fragment = renderTextFragment(item, item.text, 'TEXT', '- ');
+    if (!fragment) return undefined;
+    fragments.push(fragment);
+  }
+
+  return concatenate(fragments, '\n');
+}
+
 function concatenate(
   fragments: readonly ProjectionFragment[],
   delimiter: string,
@@ -315,8 +399,8 @@ function renderItem(
   )
     return EMPTY_FRAGMENT;
   if (item.contentLayer !== 'body') return undefined;
-  if (item.kind === 'LIST_GROUP' || item.kind === 'UNSUPPORTED')
-    return undefined;
+  if (item.kind === 'LIST_GROUP') return renderListGroup(item, document);
+  if (item.kind === 'UNSUPPORTED') return undefined;
 
   if (item.kind === 'GROUP') {
     if (item.metadata) return undefined;
@@ -339,9 +423,6 @@ function renderItem(
     typeof item.text !== 'string'
   )
     return undefined;
-
-  const renderedSourceText = renderSourceText(item.text, item.kind);
-  if (!renderedSourceText) return undefined;
 
   let prefix = '';
   let suffix = '';
@@ -368,29 +449,7 @@ function renderItem(
       return undefined;
   }
 
-  const sourceSegments: CompanyKnowledgeDoclingMarkdownSourceSegment[] = [];
-  const mappedAssertionKeys = new Set<string>();
-  const partiallyMappedAssertionKeys = new Set<string>();
-  item.provenance.forEach((provenance, index) => {
-    const mapped = mapProvenance(
-      item,
-      provenance,
-      index,
-      renderedSourceText.sourceRanges,
-      prefix.length,
-    );
-    sourceSegments.push(...mapped.segments);
-    const key = provenanceAssertionKey(item.ref, index);
-    if (mapped.complete) mappedAssertionKeys.add(key);
-    else if (mapped.segments.length > 0) partiallyMappedAssertionKeys.add(key);
-  });
-
-  return {
-    text: `${prefix}${renderedSourceText.text}${suffix}`,
-    sourceSegments,
-    mappedAssertionKeys,
-    partiallyMappedAssertionKeys,
-  };
+  return renderTextFragment(item, item.text, item.kind, prefix, suffix);
 }
 
 /**
