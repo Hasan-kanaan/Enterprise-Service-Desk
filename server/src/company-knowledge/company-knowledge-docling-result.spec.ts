@@ -259,6 +259,41 @@ describe('Company Knowledge Docling result validation', () => {
     });
   });
 
+  it('keeps a picture-only body unprojectable without mapping its image placeholder', () => {
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult('<!-- image -->', {
+        bodyChildren: [{ $ref: '#/pictures/0' }],
+        pictures: [
+          {
+            self_ref: '#/pictures/0',
+            parent: { $ref: '#/body' },
+            label: 'picture',
+            content_layer: 'body',
+            children: [],
+            prov: [provenance([0, 0])],
+          },
+        ],
+      }),
+    );
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(result.markdown).toBe('<!-- image -->');
+    expect(result.structuredDocument?.items.has('#/tables/0')).toBe(false);
+    expect(result.structuredDocument?.items.get('#/pictures/0')).toMatchObject({
+      kind: 'UNSUPPORTED',
+      provenance: [],
+    });
+    expect(result.validationIssues).toEqual(
+      expect.arrayContaining(['PROVENANCE_INVALID', 'ITEM_PROVENANCE_MISSING']),
+    );
+    expect(projection).toMatchObject({
+      projectionEquality: 'UNPROJECTABLE',
+      projectedMarkdown: null,
+      mappingStatus: 'UNAVAILABLE',
+      sourceSegments: [],
+    });
+  });
+
   it('rejects invalid structural assertions while preserving valid non-text assertions', () => {
     const result = parseCompanyKnowledgeDoclingResult(
       rawResult('', {
@@ -1225,6 +1260,7 @@ describe('docling-markdown-projection-v1', () => {
       throw new Error('Genuine Docling fixture is invalid');
     const fixture = fixtureValue;
     const fixtureDocument = fixture.json_content as {
+      pictures: Array<Record<string, unknown>>;
       tables: Array<Record<string, unknown>>;
       texts: Array<{
         self_ref: string;
@@ -1235,9 +1271,21 @@ describe('docling-markdown-projection-v1', () => {
     const result = parseCompanyKnowledgeDoclingResult(fixture);
     const projection = projectCompanyKnowledgeDoclingMarkdown(result);
     const tableItem = result.structuredDocument?.items.get('#/tables/0');
+    const pictureItem = result.structuredDocument?.items.get('#/pictures/0');
 
     expect(result.markdown).toBe(fixture.md_content);
     expect(result.markdown).toContain('emoji 🧪');
+    expect(result.markdown).toContain('<!-- image -->');
+    expect(fixtureDocument.pictures).toHaveLength(1);
+    expect(fixtureDocument.pictures[0]).toMatchObject({
+      self_ref: '#/pictures/0',
+      children: [
+        { $ref: '#/texts/6' },
+        { $ref: '#/texts/7' },
+        { $ref: '#/texts/8' },
+      ],
+      prov: [expect.objectContaining({ charspan: [0, 0] })],
+    });
     expect(fixtureDocument.tables).toHaveLength(1);
     expect(fixtureDocument.tables[0]).toMatchObject({
       self_ref: '#/tables/0',
@@ -1288,6 +1336,28 @@ describe('docling-markdown-projection-v1', () => {
         '#/pictures/0',
       );
     }
+    expect(pictureItem).toMatchObject({
+      kind: 'UNSUPPORTED',
+      parentRef: '#/body',
+      children: ['#/texts/6', '#/texts/7', '#/texts/8'],
+      provenance: [],
+    });
+    expect(
+      result.structuredDocument?.items.get('#/pictures/0')?.provenance,
+    ).toEqual([]);
+    expect(projection.sourceSegments).toEqual([]);
+    expect(projection.sourceSegments).not.toContainEqual(
+      expect.objectContaining({ sourceItemRef: '#/pictures/0' }),
+    );
+    expect(projection.sourceSegments).not.toContainEqual(
+      expect.objectContaining({ sourceItemRef: '#/texts/6' }),
+    );
+    expect(projection.sourceSegments).not.toContainEqual(
+      expect.objectContaining({ sourceItemRef: '#/texts/7' }),
+    );
+    expect(projection.sourceSegments).not.toContainEqual(
+      expect.objectContaining({ sourceItemRef: '#/texts/8' }),
+    );
     expect(projection).toMatchObject({
       projectionEquality: 'UNPROJECTABLE',
       provenanceStatus: 'PARTIAL',
