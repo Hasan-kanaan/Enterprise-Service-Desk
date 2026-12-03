@@ -64,6 +64,7 @@ function rawResult(
     bodyChildren?: Array<{ $ref: string }>;
     groups?: unknown[];
     texts?: unknown[];
+    pictures?: unknown[];
     tables?: unknown[];
     pages?: Record<string, unknown> | null;
     jsonContent?: unknown;
@@ -80,6 +81,7 @@ function rawResult(
         body: { self_ref: '#/body', children: options.bodyChildren ?? [] },
         groups: options.groups ?? [],
         texts: options.texts ?? [],
+        pictures: options.pictures ?? [],
         tables: options.tables ?? [],
         pages: options.pages ?? {
           '1': { page_no: 1, size: { width: 100, height: 100 } },
@@ -130,7 +132,7 @@ describe('Company Knowledge Docling result validation', () => {
     expect(projection.sourceSegments).toEqual([]);
   });
 
-  it('does not validate provenance without actual source item text', () => {
+  it('preserves structurally valid provenance when source text is unavailable', () => {
     const result = parseCompanyKnowledgeDoclingResult(
       rawResult('| H |\n| - |\n| v |', {
         bodyChildren: [{ $ref: '#/tables/0' }],
@@ -145,11 +147,92 @@ describe('Company Knowledge Docling result validation', () => {
       }),
     );
 
-    expect(result.provenanceStatus).toBe('UNAVAILABLE');
+    expect(result.provenanceStatus).toBe('VERIFIED');
+    expect(
+      result.structuredDocument?.items.get('#/tables/0')?.provenance,
+    ).toMatchObject([
+      {
+        sourceCharStart: 0,
+        sourceCharEnd: 1,
+        sourceTextBoundsStatus: 'UNVERIFIED',
+      },
+    ]);
+    expect(projectCompanyKnowledgeDoclingMarkdown(result)).toMatchObject({
+      mappingStatus: 'UNAVAILABLE',
+      provenanceAccounting: {
+        inScopeAssertions: 1,
+        mappedAssertions: 0,
+        partiallyMappedAssertions: 0,
+        unmappableAssertions: 1,
+        outsideScopeAssertions: 0,
+      },
+    });
+  });
+
+  it('preserves structurally valid picture provenance without source text', () => {
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult('![Image](image.png)', {
+        bodyChildren: [{ $ref: '#/pictures/0' }],
+        pictures: [
+          {
+            self_ref: '#/pictures/0',
+            label: 'picture',
+            content_layer: 'body',
+            children: [],
+            prov: [provenance([2, 5])],
+          },
+        ],
+      }),
+    );
+
+    expect(result.provenanceStatus).toBe('VERIFIED');
+    expect(
+      result.structuredDocument?.items.get('#/pictures/0')?.provenance,
+    ).toMatchObject([
+      {
+        sourceCharStart: 2,
+        sourceCharEnd: 5,
+        sourceTextBoundsStatus: 'UNVERIFIED',
+      },
+    ]);
+    expect(projectCompanyKnowledgeDoclingMarkdown(result)).toMatchObject({
+      mappingStatus: 'UNAVAILABLE',
+      provenanceAccounting: {
+        inScopeAssertions: 1,
+        mappedAssertions: 0,
+        partiallyMappedAssertions: 0,
+        unmappableAssertions: 1,
+        outsideScopeAssertions: 0,
+      },
+    });
+  });
+
+  it('rejects invalid structural assertions while preserving valid non-text assertions', () => {
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult('', {
+        bodyChildren: [{ $ref: '#/tables/0' }],
+        tables: [
+          {
+            self_ref: '#/tables/0',
+            label: 'table',
+            children: [],
+            prov: [provenance([0, 0]), provenance([1, 3])],
+          },
+        ],
+      }),
+    );
+
+    expect(result.provenanceStatus).toBe('PARTIAL');
     expect(result.validationIssues).toContain('PROVENANCE_INVALID');
     expect(
       result.structuredDocument?.items.get('#/tables/0')?.provenance,
-    ).toEqual([]);
+    ).toMatchObject([
+      {
+        sourceCharStart: 1,
+        sourceCharEnd: 3,
+        sourceTextBoundsStatus: 'UNVERIFIED',
+      },
+    ]);
   });
 
   it('retains the narrow source structure without original JSON fields', () => {
@@ -223,6 +306,13 @@ describe('docling-markdown-projection-v1', () => {
       projectionEquality: 'MATCH',
       provenanceStatus: 'VERIFIED',
       mappingStatus: 'VERIFIED',
+      provenanceAccounting: {
+        inScopeAssertions: 1,
+        mappedAssertions: 1,
+        partiallyMappedAssertions: 0,
+        unmappableAssertions: 0,
+        outsideScopeAssertions: 0,
+      },
       sourceSegments: [
         {
           sourceCharStart: 2,
@@ -243,6 +333,17 @@ describe('docling-markdown-projection-v1', () => {
     );
     const projection = projectCompanyKnowledgeDoclingMarkdown(result);
 
+    expect(projection).toMatchObject({
+      projectionEquality: 'MATCH',
+      mappingStatus: 'VERIFIED',
+      provenanceAccounting: {
+        inScopeAssertions: 1,
+        mappedAssertions: 1,
+        partiallyMappedAssertions: 0,
+        unmappableAssertions: 0,
+        outsideScopeAssertions: 0,
+      },
+    });
     expect(projection.sourceSegments).toMatchObject([
       {
         sourceCharStart: 0,
@@ -384,6 +485,13 @@ describe('docling-markdown-projection-v1', () => {
       projectionEquality: 'MATCH',
       provenanceStatus: 'VERIFIED',
       mappingStatus: 'PARTIAL',
+      provenanceAccounting: {
+        inScopeAssertions: 1,
+        mappedAssertions: 0,
+        partiallyMappedAssertions: 1,
+        unmappableAssertions: 0,
+        outsideScopeAssertions: 0,
+      },
       sourceSegments: [
         {
           sourceCharStart: 0,
@@ -507,7 +615,74 @@ describe('docling-markdown-projection-v1', () => {
       projectionEquality: 'UNPROJECTABLE',
       provenanceStatus: 'VERIFIED',
       mappingStatus: 'UNAVAILABLE',
+      provenanceAccounting: {
+        inScopeAssertions: 1,
+        mappedAssertions: 0,
+        partiallyMappedAssertions: 0,
+        unmappableAssertions: 1,
+        outsideScopeAssertions: 0,
+      },
       sourceSegments: [],
+    });
+  });
+
+  it('does not verify a supported body item while valid provenance exists on furniture', () => {
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult('Text', {
+        bodyChildren: [{ $ref: '#/texts/0' }],
+        texts: [
+          textItem(0, 'Text'),
+          {
+            ...textItem(1, 'Header'),
+            content_layer: 'furniture',
+            parent: null,
+          },
+        ],
+      }),
+    );
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(projection).toMatchObject({
+      projectionEquality: 'MATCH',
+      mappingStatus: 'PARTIAL',
+      provenanceAccounting: {
+        inScopeAssertions: 1,
+        mappedAssertions: 1,
+        partiallyMappedAssertions: 0,
+        unmappableAssertions: 0,
+        outsideScopeAssertions: 1,
+      },
+    });
+  });
+
+  it('does not verify a supported item when an unsupported body item has provenance', () => {
+    const result = parseCompanyKnowledgeDoclingResult(
+      rawResult('Text', {
+        bodyChildren: [{ $ref: '#/texts/0' }, { $ref: '#/tables/0' }],
+        texts: [textItem(0, 'Text')],
+        tables: [
+          {
+            self_ref: '#/tables/0',
+            label: 'table',
+            content_layer: 'body',
+            children: [],
+            prov: [provenance([0, 3])],
+          },
+        ],
+      }),
+    );
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(projection).toMatchObject({
+      projectionEquality: 'UNPROJECTABLE',
+      mappingStatus: 'UNAVAILABLE',
+      provenanceAccounting: {
+        inScopeAssertions: 2,
+        mappedAssertions: 0,
+        partiallyMappedAssertions: 0,
+        unmappableAssertions: 2,
+        outsideScopeAssertions: 0,
+      },
     });
   });
 

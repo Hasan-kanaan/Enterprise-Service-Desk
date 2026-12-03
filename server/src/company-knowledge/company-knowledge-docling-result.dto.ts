@@ -23,6 +23,8 @@ export interface CompanyKnowledgeDoclingProvenance {
   sourceCharStart: number;
   sourceCharEnd: number;
   boundingBox: CompanyKnowledgeDoclingBoundingBox;
+  /** Whether charspan bounds were checked against this item's text in code points. */
+  sourceTextBoundsStatus: 'VERIFIED' | 'UNVERIFIED';
 }
 
 export interface CompanyKnowledgeDoclingItem {
@@ -194,8 +196,8 @@ function parseProvenance(
       !isNonNegativeInteger(charspan[0]) ||
       !isNonNegativeInteger(charspan[1]) ||
       charspan[1] <= charspan[0] ||
-      sourceCodePointLength === undefined ||
-      charspan[1] > sourceCodePointLength ||
+      (sourceCodePointLength !== undefined &&
+        charspan[1] > sourceCodePointLength) ||
       !boundingBox
     ) {
       issues.add('PROVENANCE_INVALID');
@@ -206,6 +208,8 @@ function parseProvenance(
       sourceCharStart: charspan[0],
       sourceCharEnd: charspan[1],
       boundingBox,
+      sourceTextBoundsStatus:
+        sourceCodePointLength === undefined ? 'UNVERIFIED' : 'VERIFIED',
     });
   }
   return valid;

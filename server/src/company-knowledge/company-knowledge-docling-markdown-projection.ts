@@ -30,7 +30,16 @@ export interface CompanyKnowledgeDoclingMarkdownProjection {
   projectionEquality: CompanyKnowledgeDoclingProjectionEquality;
   provenanceStatus: CompanyKnowledgeDoclingProvenanceStatus;
   mappingStatus: CompanyKnowledgeDoclingMarkdownMappingStatus;
+  provenanceAccounting: CompanyKnowledgeDoclingProvenanceAccounting;
   sourceSegments: readonly CompanyKnowledgeDoclingMarkdownSourceSegment[];
+}
+
+export interface CompanyKnowledgeDoclingProvenanceAccounting {
+  inScopeAssertions: number;
+  mappedAssertions: number;
+  partiallyMappedAssertions: number;
+  unmappableAssertions: number;
+  outsideScopeAssertions: number;
 }
 
 interface OutputUnit {
@@ -51,8 +60,8 @@ interface RenderedSourceText {
 interface ProjectionFragment {
   text: string;
   sourceSegments: CompanyKnowledgeDoclingMarkdownSourceSegment[];
-  provenanceAssertionCount: number;
-  fullyMappedAssertionCount: number;
+  mappedAssertionKeys: Set<string>;
+  partiallyMappedAssertionKeys: Set<string>;
 }
 
 const STRUCTURE_ISSUES = new Set([
@@ -73,9 +82,13 @@ const STRUCTURE_ISSUES = new Set([
 const EMPTY_FRAGMENT: ProjectionFragment = {
   text: '',
   sourceSegments: [],
-  provenanceAssertionCount: 0,
-  fullyMappedAssertionCount: 0,
+  mappedAssertionKeys: new Set(),
+  partiallyMappedAssertionKeys: new Set(),
 };
+
+function provenanceAssertionKey(itemRef: string, index: number): string {
+  return `${itemRef}\u0000${index}`;
+}
 
 function isImageMarkdown(text: string): boolean {
   return /!\[.*?\]\((.*?)\)/.test(text);
@@ -190,6 +203,9 @@ function mapProvenance(
   complete: boolean;
 } {
   const segments: CompanyKnowledgeDoclingMarkdownSourceSegment[] = [];
+  if (provenance.sourceTextBoundsStatus !== 'VERIFIED')
+    return { segments, complete: false };
+
   let runStart: number | undefined;
   let runEnd: number | undefined;
   let outputStart: number | undefined;
@@ -250,13 +266,15 @@ function concatenate(
   delimiter: string,
 ): ProjectionFragment {
   let text = '';
-  let provenanceAssertionCount = 0;
-  let fullyMappedAssertionCount = 0;
   const sourceSegments: CompanyKnowledgeDoclingMarkdownSourceSegment[] = [];
+  const mappedAssertionKeys = new Set<string>();
+  const partiallyMappedAssertionKeys = new Set<string>();
 
   for (const fragment of fragments) {
-    provenanceAssertionCount += fragment.provenanceAssertionCount;
-    fullyMappedAssertionCount += fragment.fullyMappedAssertionCount;
+    for (const key of fragment.mappedAssertionKeys)
+      mappedAssertionKeys.add(key);
+    for (const key of fragment.partiallyMappedAssertionKeys)
+      partiallyMappedAssertionKeys.add(key);
     if (!fragment.text) continue;
     if (text) text += delimiter;
     const start = text.length;
@@ -272,8 +290,8 @@ function concatenate(
   return {
     text,
     sourceSegments,
-    provenanceAssertionCount,
-    fullyMappedAssertionCount,
+    mappedAssertionKeys,
+    partiallyMappedAssertionKeys,
   };
 }
 
@@ -348,8 +366,9 @@ function renderItem(
   }
 
   const sourceSegments: CompanyKnowledgeDoclingMarkdownSourceSegment[] = [];
-  let fullyMappedAssertionCount = 0;
-  for (const provenance of item.provenance) {
+  const mappedAssertionKeys = new Set<string>();
+  const partiallyMappedAssertionKeys = new Set<string>();
+  item.provenance.forEach((provenance, index) => {
     const mapped = mapProvenance(
       item,
       provenance,
@@ -357,26 +376,104 @@ function renderItem(
       prefix.length,
     );
     sourceSegments.push(...mapped.segments);
-    if (mapped.complete) fullyMappedAssertionCount += 1;
-  }
+    const key = provenanceAssertionKey(item.ref, index);
+    if (mapped.complete) mappedAssertionKeys.add(key);
+    else if (mapped.segments.length > 0) partiallyMappedAssertionKeys.add(key);
+  });
 
   return {
     text: `${prefix}${renderedSourceText.text}${suffix}`,
     sourceSegments,
-    provenanceAssertionCount: item.provenance.length,
-    fullyMappedAssertionCount,
+    mappedAssertionKeys,
+    partiallyMappedAssertionKeys,
   };
+}
+
+/**
+ * Scope includes valid assertions on body-layer items reachable from body.children.
+ * All other item assertions are counted as outside scope and prevent full verification.
+ */
+function getBodyScopeRefs(
+  document: NonNullable<CompanyKnowledgeDoclingResult['structuredDocument']>,
+): ReadonlySet<string> {
+  const refs = new Set<string>();
+  const pending = [...document.bodyChildren];
+  while (pending.length > 0) {
+    const ref = pending.pop();
+    if (ref === undefined) continue;
+    if (refs.has(ref)) continue;
+    refs.add(ref);
+    const item = document.items.get(ref);
+    if (item) pending.push(...item.children);
+  }
+  return refs;
+}
+
+function accountForProvenance(
+  document: NonNullable<CompanyKnowledgeDoclingResult['structuredDocument']>,
+  mappedAssertionKeys: ReadonlySet<string>,
+  partiallyMappedAssertionKeys: ReadonlySet<string>,
+  acceptMappings: boolean,
+): CompanyKnowledgeDoclingProvenanceAccounting {
+  const bodyScopeRefs = getBodyScopeRefs(document);
+  const accounting: CompanyKnowledgeDoclingProvenanceAccounting = {
+    inScopeAssertions: 0,
+    mappedAssertions: 0,
+    partiallyMappedAssertions: 0,
+    unmappableAssertions: 0,
+    outsideScopeAssertions: 0,
+  };
+
+  for (const item of document.items.values()) {
+    item.provenance.forEach((_provenance, index) => {
+      if (item.contentLayer !== 'body' || !bodyScopeRefs.has(item.ref)) {
+        accounting.outsideScopeAssertions += 1;
+        return;
+      }
+
+      accounting.inScopeAssertions += 1;
+      const key = provenanceAssertionKey(item.ref, index);
+      if (
+        acceptMappings &&
+        !partiallyMappedAssertionKeys.has(key) &&
+        mappedAssertionKeys.has(key)
+      ) {
+        accounting.mappedAssertions += 1;
+      } else if (acceptMappings && partiallyMappedAssertionKeys.has(key)) {
+        accounting.partiallyMappedAssertions += 1;
+      } else {
+        accounting.unmappableAssertions += 1;
+      }
+    });
+  }
+
+  return accounting;
 }
 
 function unprojectable(
   result: CompanyKnowledgeDoclingResult,
 ): CompanyKnowledgeDoclingMarkdownProjection {
+  const provenanceAccounting = result.structuredDocument
+    ? accountForProvenance(
+        result.structuredDocument,
+        new Set(),
+        new Set(),
+        false,
+      )
+    : {
+        inScopeAssertions: 0,
+        mappedAssertions: 0,
+        partiallyMappedAssertions: 0,
+        unmappableAssertions: 0,
+        outsideScopeAssertions: 0,
+      };
   return {
     version: COMPANY_KNOWLEDGE_DOCLING_MARKDOWN_PROJECTION_VERSION,
     projectedMarkdown: null,
     projectionEquality: 'UNPROJECTABLE',
     provenanceStatus: result.provenanceStatus,
     mappingStatus: 'UNAVAILABLE',
+    provenanceAccounting,
     sourceSegments: [],
   };
 }
@@ -407,15 +504,28 @@ export function projectCompanyKnowledgeDoclingMarkdown(
       projectionEquality: 'MISMATCH',
       provenanceStatus: result.provenanceStatus,
       mappingStatus: 'UNAVAILABLE',
+      provenanceAccounting: accountForProvenance(
+        document,
+        new Set(),
+        new Set(),
+        false,
+      ),
       sourceSegments: [],
     };
 
+  const provenanceAccounting = accountForProvenance(
+    document,
+    projection.mappedAssertionKeys,
+    projection.partiallyMappedAssertionKeys,
+    true,
+  );
   const mappingStatus: CompanyKnowledgeDoclingMarkdownMappingStatus =
     projection.sourceSegments.length === 0
       ? 'UNAVAILABLE'
       : result.provenanceStatus !== 'VERIFIED' ||
-          projection.provenanceAssertionCount !==
-            projection.fullyMappedAssertionCount
+          provenanceAccounting.partiallyMappedAssertions > 0 ||
+          provenanceAccounting.unmappableAssertions > 0 ||
+          provenanceAccounting.outsideScopeAssertions > 0
         ? 'PARTIAL'
         : 'VERIFIED';
 
@@ -425,6 +535,7 @@ export function projectCompanyKnowledgeDoclingMarkdown(
     projectionEquality: 'MATCH',
     provenanceStatus: result.provenanceStatus,
     mappingStatus,
+    provenanceAccounting,
     sourceSegments: projection.sourceSegments,
   };
 }
