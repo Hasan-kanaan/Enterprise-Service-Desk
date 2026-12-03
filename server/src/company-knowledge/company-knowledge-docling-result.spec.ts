@@ -269,20 +269,39 @@ describe('Company Knowledge Docling result validation', () => {
             parent: { $ref: '#/body' },
             label: 'picture',
             content_layer: 'body',
-            children: [],
+            children: [{ $ref: '#/texts/0' }, { $ref: '#/texts/1' }],
             prov: [provenance([0, 0])],
           },
         ],
+        texts: [
+          textItem(0, 'First OCR child', { parentRef: '#/pictures/0' }),
+          textItem(1, 'Second OCR child', { parentRef: '#/pictures/0' }),
+        ],
+        tables: [],
       }),
     );
     const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+    const pictureItem = result.structuredDocument?.items.get('#/pictures/0');
 
     expect(result.markdown).toBe('<!-- image -->');
+    expect(result.structuredDocument?.bodyChildren).toEqual(['#/pictures/0']);
     expect(result.structuredDocument?.items.has('#/tables/0')).toBe(false);
-    expect(result.structuredDocument?.items.get('#/pictures/0')).toMatchObject({
+    expect(pictureItem).toMatchObject({
       kind: 'UNSUPPORTED',
+      children: ['#/texts/0', '#/texts/1'],
       provenance: [],
     });
+    for (const [ref, text] of [
+      ['#/texts/0', 'First OCR child'],
+      ['#/texts/1', 'Second OCR child'],
+    ]) {
+      expect(result.structuredDocument?.items.get(ref)).toMatchObject({
+        kind: 'TEXT',
+        parentRef: '#/pictures/0',
+        text,
+        provenance: [{ sourceTextBoundsStatus: 'VERIFIED' }],
+      });
+    }
     expect(result.validationIssues).toEqual(
       expect.arrayContaining(['PROVENANCE_INVALID', 'ITEM_PROVENANCE_MISSING']),
     );
