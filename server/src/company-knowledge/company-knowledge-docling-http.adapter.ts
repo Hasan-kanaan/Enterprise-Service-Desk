@@ -287,8 +287,7 @@ export class CompanyKnowledgeDoclingHttpAdapter implements CompanyKnowledgeDocli
 
     if (
       !isRecord(response) ||
-      validatedTaskStatus(response['task_status'], 'result retrieval') !==
-        'success' ||
+      response['status'] !== 'success' ||
       !isRecord(response['document']) ||
       typeof response['document']['md_content'] !== 'string'
     )

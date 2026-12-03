@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import type { CompanyKnowledgeDoclingConfig } from './company-knowledge-docling.config';
+import * as companyKnowledgeDoclingResultDto from './company-knowledge-docling-result.dto';
 import {
   CompanyKnowledgeDoclingHttpAdapter,
   CompanyKnowledgeDoclingTransportError,
 } from './company-knowledge-docling-http.adapter';
+import { projectCompanyKnowledgeDoclingMarkdown } from './company-knowledge-docling-markdown-projection';
 import { CompanyKnowledgeStorage } from './company-knowledge.storage';
 
 class FixtureCompanyKnowledgeStorage extends CompanyKnowledgeStorage {
@@ -31,6 +35,26 @@ function config(
     resultTimeoutMs: 180_000,
     ...overrides,
   };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function genuineDoclingDocument(): Record<string, unknown> {
+  const document: unknown = JSON.parse(
+    readFileSync(
+      join(__dirname, 'fixtures', 'docling-serve-1.38.2-synthetic.json'),
+      'utf8',
+    ),
+  );
+  if (
+    !isRecord(document) ||
+    typeof document['md_content'] !== 'string' ||
+    !isRecord(document['json_content'])
+  )
+    throw new Error('Genuine Docling document fixture is invalid');
+  return document;
 }
 
 function jsonResponse(value: unknown, status = 200): Response {
@@ -78,6 +102,17 @@ function structuredDocument() {
     ],
     pages: { '1': { page_no: 1, size: { width: 100, height: 100 } } },
   };
+}
+
+function adapterWithResponse(
+  value: unknown,
+): CompanyKnowledgeDoclingHttpAdapter {
+  const fetcher: typeof fetch = () => Promise.resolve(jsonResponse(value));
+  return new CompanyKnowledgeDoclingHttpAdapter(
+    new FixtureCompanyKnowledgeStorage(),
+    config(),
+    fetcher,
+  );
 }
 
 async function expectRequestTimeout(
@@ -195,8 +230,7 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
       Promise.resolve(
         requestUrl(input).includes('/v1/result/')
           ? jsonResponse({
-              task_id: taskId,
-              task_status: 'success',
+              status: 'success',
               document: {
                 md_content: 'Extracted',
                 json_content: structuredDocument(),
@@ -272,8 +306,7 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
       requestUrl = input;
       return Promise.resolve(
         jsonResponse({
-          task_id: 'task-3',
-          task_status: 'success',
+          status: 'success',
           document: {
             md_content: 'Extracted',
             json_content: structuredDocument(),
@@ -294,6 +327,107 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
     );
     expect(result.markdown).toBe('Extracted');
     expect(result.provenanceStatus).toBe('VERIFIED');
+  });
+
+  it('accepts the genuine result envelope and passes its document unchanged to the DTO', async () => {
+    const document = genuineDoclingDocument();
+    const expected =
+      companyKnowledgeDoclingResultDto.parseCompanyKnowledgeDoclingResult(
+        document,
+      );
+    const expectedProjection = projectCompanyKnowledgeDoclingMarkdown(expected);
+    const parseSpy = jest.spyOn(
+      companyKnowledgeDoclingResultDto,
+      'parseCompanyKnowledgeDoclingResult',
+    );
+    const adapter = adapterWithResponse({ status: 'success', document });
+
+    try {
+      const result = await adapter.getResult('genuine-task');
+
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+      expect(parseSpy).toHaveBeenCalledWith(document);
+      expect(result).toEqual(expected);
+      expect(projectCompanyKnowledgeDoclingMarkdown(result)).toEqual(
+        expectedProjection,
+      );
+    } finally {
+      parseSpy.mockRestore();
+    }
+  });
+
+  it.each([
+    ['missing status', { document: genuineDoclingDocument() }],
+    [
+      'non-success status',
+      { status: 'failure', document: genuineDoclingDocument() },
+    ],
+    [
+      'task_status-only alias',
+      { task_status: 'success', document: genuineDoclingDocument() },
+    ],
+  ])('rejects a result envelope with %s', async (_case, envelope) => {
+    await expect(
+      adapterWithResponse(envelope).getResult('task-invalid-envelope'),
+    ).rejects.toMatchObject({
+      operation: 'result retrieval',
+      kind: 'invalid response',
+    });
+  });
+
+  it('rejects missing or malformed result documents and invalid Markdown', async () => {
+    const responses: Array<[string, unknown]> = [
+      ['missing document', { status: 'success' }],
+      ['null document', { status: 'success', document: null }],
+      ['array document', { status: 'success', document: [] }],
+      [
+        'missing Markdown',
+        { status: 'success', document: { json_content: structuredDocument() } },
+      ],
+      [
+        'non-string Markdown',
+        {
+          status: 'success',
+          document: { md_content: 42, json_content: structuredDocument() },
+        },
+      ],
+    ];
+
+    for (const [label, response] of responses) {
+      await expect(
+        adapterWithResponse(response).getResult(`task-${label}`),
+      ).rejects.toMatchObject({
+        operation: 'result retrieval',
+        kind: 'invalid response',
+      });
+    }
+  });
+
+  it('keeps result transport errors sanitized', async () => {
+    const adapter = new CompanyKnowledgeDoclingHttpAdapter(
+      new FixtureCompanyKnowledgeStorage(),
+      config(),
+      () =>
+        Promise.resolve(
+          new Response('private upstream response body', { status: 502 }),
+        ),
+    );
+
+    let caught: unknown;
+    try {
+      await adapter.getResult('task-transport-error');
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(CompanyKnowledgeDoclingTransportError);
+    expect(caught).toMatchObject({
+      operation: 'result retrieval',
+      kind: 'upstream',
+      httpStatus: 502,
+    });
+    if (!(caught instanceof Error)) throw new Error('Expected an Error');
+    expect(caught.message).not.toContain('private upstream response body');
   });
 
   it('returns sanitized errors without retrying an ambiguous submission', async () => {
