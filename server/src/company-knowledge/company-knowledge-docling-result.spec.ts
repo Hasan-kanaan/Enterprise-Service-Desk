@@ -394,6 +394,7 @@ describe('docling-markdown-projection-v1', () => {
       {
         sourceCharStart: 0,
         sourceCharEnd: 2,
+        assertionIndex: 0,
         markdownStartUtf16: 0,
         markdownEndUtf16: 2,
         pageNumber: 1,
@@ -401,6 +402,7 @@ describe('docling-markdown-projection-v1', () => {
       {
         sourceCharStart: 3,
         sourceCharEnd: 5,
+        assertionIndex: 1,
         markdownStartUtf16: 3,
         markdownEndUtf16: 5,
         pageNumber: 2,
@@ -424,12 +426,14 @@ describe('docling-markdown-projection-v1', () => {
     expect(projection.sourceSegments).toMatchObject([
       {
         sourceItemRef: '#/texts/0',
+        assertionIndex: 0,
         sourceCharStart: 1,
         markdownStartUtf16: 1,
         markdownEndUtf16: 4,
       },
       {
         sourceItemRef: '#/texts/1',
+        assertionIndex: 0,
         sourceCharStart: 2,
         markdownStartUtf16: 10,
         markdownEndUtf16: 13,

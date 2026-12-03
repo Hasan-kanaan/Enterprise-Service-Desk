@@ -2,15 +2,129 @@ import { CompanyKnowledgeProcessingWorker } from './company-knowledge-processing
 import { PrismaService } from '../prisma/prisma.service';
 import { CompanyKnowledgeTextExtractionService } from './company-knowledge-text-extraction.service';
 import type { CompanyKnowledgeStatusPayload } from './company-knowledge-status.gateway';
+import { parseCompanyKnowledgeDoclingResult } from './company-knowledge-docling-result.dto';
 
 const claimed = {
   id: 12,
   documentId: 7,
   storageKey: '9a8b7c6d-5e4f-3210-9876-123456789abc',
   contentType: 'text/plain',
+  sha256: 'a'.repeat(64),
   processingStartedAt: new Date('2026-01-01T00:00:00.000Z'),
   updatedAt: new Date('2026-01-01T00:00:00.000Z'),
 };
+
+function provenanceAssertion(charspan: [number, number], page = 1) {
+  return {
+    page_no: page,
+    charspan,
+    bbox: {
+      l: 10,
+      t: 10,
+      r: 40,
+      b: 20,
+      coord_origin: 'TOPLEFT',
+    },
+  };
+}
+
+function textItem(
+  index: number,
+  text: string,
+  options: {
+    label?: string;
+    contentLayer?: string;
+    provenance?: Array<ReturnType<typeof provenanceAssertion>>;
+  } = {},
+) {
+  return {
+    self_ref: `#/texts/${index}`,
+    parent: { $ref: '#/body' },
+    label: options.label ?? 'text',
+    text,
+    orig: text,
+    children: [],
+    content_layer: options.contentLayer ?? 'body',
+    prov: options.provenance ?? [
+      provenanceAssertion([0, Array.from(text).length]),
+    ],
+  };
+}
+
+function rawDoclingDocument(
+  bodyChildren: string[],
+  options: {
+    texts?: unknown[];
+    pictures?: unknown[];
+    tables?: unknown[];
+  } = {},
+) {
+  return {
+    schema_name: 'DoclingDocument',
+    version: '1.0.0',
+    name: 'worker-test',
+    body: {
+      self_ref: '#/body',
+      children: bodyChildren.map((ref) => ({ $ref: ref })),
+    },
+    texts: options.texts ?? [],
+    pictures: options.pictures ?? [],
+    tables: options.tables ?? [],
+    pages: { '1': { page_no: 1, size: { width: 100, height: 100 } } },
+  };
+}
+
+function doclingResult(
+  markdown = '# extracted Markdown',
+  jsonDocument?: unknown,
+) {
+  if (jsonDocument !== undefined)
+    return parseCompanyKnowledgeDoclingResult({
+      md_content: markdown,
+      json_content: jsonDocument,
+    });
+
+  const isTitle = markdown.startsWith('# ');
+  const text = isTitle ? markdown.slice(2) : markdown;
+  const codePointLength = Array.from(text).length;
+  return parseCompanyKnowledgeDoclingResult({
+    md_content: markdown,
+    json_content: {
+      schema_name: 'DoclingDocument',
+      version: '1.0.0',
+      name: 'worker-test',
+      body: { self_ref: '#/body', children: [{ $ref: '#/texts/0' }] },
+      texts: [
+        {
+          self_ref: '#/texts/0',
+          parent: { $ref: '#/body' },
+          label: isTitle ? 'title' : 'text',
+          text,
+          orig: text,
+          children: [],
+          content_layer: 'body',
+          prov:
+            codePointLength > 0
+              ? [
+                  {
+                    page_no: 1,
+                    charspan: [0, codePointLength],
+                    bbox: {
+                      l: 10,
+                      t: 10,
+                      r: 40,
+                      b: 20,
+                      coord_origin: 'TOPLEFT',
+                    },
+                  },
+                ]
+              : [],
+        },
+      ],
+      pages: { '1': { page_no: 1, size: { width: 100, height: 100 } } },
+    },
+  });
+}
 
 function sqlOf(mock: jest.Mock, callIndex = 0) {
   const calls = mock.mock.calls as unknown[][];
@@ -28,6 +142,13 @@ function argumentOf(mock: jest.Mock, callIndex: number, argumentIndex: number) {
   const call = calls[callIndex];
   if (!call) throw new Error('Expected a recorded mock call');
   return call[argumentIndex];
+}
+
+function firstMockArgument<T>(mock: jest.Mock): T {
+  const calls = mock.mock.calls as unknown[][];
+  const call = calls[0];
+  if (!call) throw new Error('Expected a recorded mock call');
+  return call[0] as T;
 }
 
 function sqlFromCall(call: unknown[]) {
@@ -84,12 +205,15 @@ function makeWorker(
         updatedAt: new Date('2026-01-01T00:05:00.000Z'),
       },
     ]);
-  const createText = jest.fn().mockResolvedValue({ versionId: 12 });
+  const createRevision = jest.fn().mockResolvedValue({ id: 71 });
+  const createSourceSpans = jest.fn().mockResolvedValue({ count: 1 });
+  const upsertText = jest.fn().mockResolvedValue({ versionId: 12 });
   const queryRaw = jest.fn(
     (template: TemplateStringsArray, ...values: unknown[]) => {
       const sql = template.join(' ');
       if (sql.includes('WITH candidate'))
         return Promise.resolve(claim(template, ...values) as unknown);
+      if (sql.includes('FOR UPDATE')) return Promise.resolve([{ id: 12 }]);
       if (sql.includes("'READY_FOR_REVIEW'"))
         return Promise.resolve(complete(template, ...values) as unknown);
       if (sql.includes("'FAILED'"))
@@ -99,7 +223,14 @@ function makeWorker(
   );
   const tx = {
     $queryRaw: queryRaw,
-    companyKnowledgeExtractedText: { create: createText },
+    companyKnowledgeExtractionRevision: {
+      aggregate: jest
+        .fn()
+        .mockResolvedValue({ _max: { revisionNumber: null } }),
+      create: createRevision,
+    },
+    companyKnowledgeRevisionSourceSpan: { createMany: createSourceSpans },
+    companyKnowledgeExtractedText: { upsert: upsertText },
     companyKnowledgeDoclingAttempt: {
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn(),
@@ -135,7 +266,9 @@ function makeWorker(
     renew,
     complete,
     fail,
-    createText,
+    createRevision,
+    createSourceSpans,
+    upsertText,
     transaction,
     extraction,
     statusGateway,
@@ -153,11 +286,16 @@ function makeDoclingWorker(
     } | null;
     submit?: jest.Mock;
     poll?: jest.Mock;
-    getMarkdown?: jest.Mock;
+    getResult?: jest.Mock;
     renew?: () => number;
     owned?: boolean;
     fail?: boolean;
-    createText?: jest.Mock;
+    failAt?:
+      'revision' | 'source spans' | 'legacy text' | 'attempt' | 'version';
+    existingRevisionNumber?: number | null;
+    createRevision?: jest.Mock;
+    createSourceSpans?: jest.Mock;
+    upsertText?: jest.Mock;
   } = {},
 ) {
   const taskId = 'docling-task-42';
@@ -177,7 +315,7 @@ function makeDoclingWorker(
       );
     if (sql.includes("'READY_FOR_REVIEW'"))
       return Promise.resolve(
-        options.fail
+        options.fail || options.failAt === 'version'
           ? []
           : [
               {
@@ -203,6 +341,8 @@ function makeDoclingWorker(
     const sql = template.join(' ');
     if (sql.includes('"processingLeaseExpiresAt"'))
       return Promise.resolve(options.renew ? options.renew() : 1);
+    if (sql.includes("'COMPLETED'"))
+      return Promise.resolve(options.failAt === 'attempt' ? 0 : 1);
     if (sql.includes('"CompanyKnowledgeDoclingAttempt"'))
       return Promise.resolve(1);
     return Promise.resolve(0);
@@ -215,14 +355,31 @@ function makeDoclingWorker(
   };
   const createAttempt = jest.fn().mockResolvedValue(createdAttempt);
   const findFirst = jest.fn().mockResolvedValue(options.attempt ?? null);
-  const createText =
-    options.createText ??
-    jest.fn().mockResolvedValue({ versionId: claimed.id });
+  const createRevision =
+    options.createRevision ??
+    (options.failAt === 'revision'
+      ? jest.fn().mockRejectedValue(new Error('revision failure'))
+      : jest.fn().mockResolvedValue({ id: 71 }));
+  const createSourceSpans =
+    options.createSourceSpans ??
+    (options.failAt === 'source spans'
+      ? jest.fn().mockRejectedValue(new Error('source span failure'))
+      : jest.fn().mockResolvedValue({ count: 1 }));
+  const upsertText =
+    options.upsertText ??
+    (options.failAt === 'legacy text'
+      ? jest.fn().mockRejectedValue(new Error('legacy text failure'))
+      : jest.fn().mockResolvedValue({ versionId: claimed.id }));
+  const aggregate = jest.fn().mockResolvedValue({
+    _max: { revisionNumber: options.existingRevisionNumber ?? null },
+  });
   const committedTransactions: string[] = [];
   const tx = {
     $queryRaw: queryRaw,
     $executeRaw: executeRaw,
-    companyKnowledgeExtractedText: { create: createText },
+    companyKnowledgeExtractionRevision: { aggregate, create: createRevision },
+    companyKnowledgeRevisionSourceSpan: { createMany: createSourceSpans },
+    companyKnowledgeExtractedText: { upsert: upsertText },
     companyKnowledgeDoclingAttempt: {
       findFirst,
       create: createAttempt,
@@ -234,9 +391,14 @@ function makeDoclingWorker(
   };
   const transaction = jest.fn(
     async (callback: (db: typeof tx) => Promise<unknown>) => {
-      const result = await callback(tx);
-      committedTransactions.push('committed');
-      return result;
+      try {
+        const result = await callback(tx);
+        committedTransactions.push('committed');
+        return result;
+      } catch (error) {
+        committedTransactions.push('rolled back');
+        throw error;
+      }
     },
   );
   const prisma = {
@@ -253,10 +415,8 @@ function makeDoclingWorker(
   const doclingTasks = {
     submit: options.submit ?? jest.fn().mockResolvedValue(taskId),
     poll: options.poll ?? jest.fn().mockResolvedValue('SUCCEEDED'),
-    getResult: jest.fn(),
-    getMarkdown:
-      options.getMarkdown ??
-      jest.fn().mockResolvedValue('# extracted Markdown'),
+    getResult:
+      options.getResult ?? jest.fn().mockResolvedValue(doclingResult()),
   };
   const worker = new CompanyKnowledgeProcessingWorker(
     prisma,
@@ -270,7 +430,10 @@ function makeDoclingWorker(
     executeRaw,
     transaction,
     createAttempt,
-    createText,
+    createRevision,
+    createSourceSpans,
+    aggregate,
+    upsertText,
     committedTransactions,
     statusGateway,
     doclingTasks,
@@ -327,6 +490,8 @@ describe('CompanyKnowledgeProcessingWorker', () => {
         const sql = template.join(' ');
         if (sql.includes('WITH candidate'))
           return Promise.resolve(sharedClaim(template, ...values) as unknown);
+        if (sql.includes('FOR UPDATE'))
+          return Promise.resolve([{ id: claimed.id }]);
         if (sql.includes("'READY_FOR_REVIEW'"))
           return Promise.resolve([
             {
@@ -343,14 +508,28 @@ describe('CompanyKnowledgeProcessingWorker', () => {
       (
         callback: (db: {
           $queryRaw: jest.Mock;
-          companyKnowledgeExtractedText: { create: jest.Mock };
+          companyKnowledgeExtractionRevision: {
+            aggregate: jest.Mock;
+            create: jest.Mock;
+          };
+          companyKnowledgeRevisionSourceSpan: { createMany: jest.Mock };
+          companyKnowledgeExtractedText: { upsert: jest.Mock };
           companyKnowledgeDoclingAttempt: Record<string, jest.Mock>;
         }) => Promise<unknown>,
       ) =>
         callback({
           $queryRaw: queryRaw,
+          companyKnowledgeExtractionRevision: {
+            aggregate: jest
+              .fn()
+              .mockResolvedValue({ _max: { revisionNumber: null } }),
+            create: jest.fn().mockResolvedValue({ id: 71 }),
+          },
+          companyKnowledgeRevisionSourceSpan: {
+            createMany: jest.fn().mockResolvedValue({ count: 1 }),
+          },
           companyKnowledgeExtractedText: {
-            create: jest.fn().mockResolvedValue(undefined),
+            upsert: jest.fn().mockResolvedValue(undefined),
           },
           companyKnowledgeDoclingAttempt: {
             findFirst: jest.fn(),
@@ -393,7 +572,7 @@ describe('CompanyKnowledgeProcessingWorker', () => {
   it('renews a live lease and atomically persists complete text with READY_FOR_REVIEW', async () => {
     jest.useFakeTimers();
     const extraction = deferred<string>();
-    const { worker, renew, complete, createText, statusGateway } = makeWorker(
+    const { worker, renew, complete, upsertText, statusGateway } = makeWorker(
       jest.fn(() => extraction.promise),
     );
 
@@ -405,10 +584,12 @@ describe('CompanyKnowledgeProcessingWorker', () => {
     await running;
 
     expect(sqlOf(complete)).toContain("'READY_FOR_REVIEW'");
-    expect(createText).toHaveBeenCalledWith({
-      data: { versionId: claimed.id, text: 'complete extracted text' },
+    expect(upsertText).toHaveBeenCalledWith({
+      where: { versionId: claimed.id },
+      create: { versionId: claimed.id, text: 'complete extracted text' },
+      update: { text: 'complete extracted text' },
     });
-    expect(createText.mock.invocationCallOrder[0]).toBeGreaterThan(
+    expect(upsertText.mock.invocationCallOrder[0]).toBeLessThan(
       complete.mock.invocationCallOrder[0],
     );
     expect(sqlOf(complete)).not.toContain('"processingStartedAt" =');
@@ -426,18 +607,17 @@ describe('CompanyKnowledgeProcessingWorker', () => {
     ]);
     expect(
       statusGateway.emitStatus.mock.invocationCallOrder[1],
-    ).toBeGreaterThan(createText.mock.invocationCallOrder[0]);
+    ).toBeGreaterThan(upsertText.mock.invocationCallOrder[0]);
   });
 
   it('does not emit completion when its lease-guarded update affects no row', async () => {
-    const { worker, statusGateway, createText } = makeWorker(
+    const { worker, statusGateway } = makeWorker(
       jest.fn().mockResolvedValue('complete extracted text'),
       { complete: jest.fn().mockResolvedValue([]) },
     );
 
     await worker.trigger();
 
-    expect(createText).not.toHaveBeenCalled();
     expect(statusGateway.emittedStatuses.map((event) => event.status)).toEqual([
       'PROCESSING',
     ]);
@@ -485,7 +665,9 @@ describe('CompanyKnowledgeProcessingWorker', () => {
     const {
       worker,
       createAttempt,
-      createText,
+      createRevision,
+      createSourceSpans,
+      upsertText,
       queryRaw,
       executeRaw,
       doclingTasks,
@@ -506,15 +688,47 @@ describe('CompanyKnowledgeProcessingWorker', () => {
       doclingTasks.submit.mock.invocationCallOrder[0],
     );
     expect(doclingTasks.poll).toHaveBeenCalledWith('docling-task-42');
-    expect(doclingTasks.getMarkdown).toHaveBeenCalledWith('docling-task-42');
-    expect(createText).toHaveBeenCalledWith({
-      data: { versionId: claimed.id, text: '# extracted Markdown' },
+    expect(doclingTasks.getResult).toHaveBeenCalledWith('docling-task-42');
+    expect(createRevision).toHaveBeenCalledWith({
+      data: {
+        versionId: claimed.id,
+        revisionNumber: 1,
+        text: '# extracted Markdown',
+        sourceSha256: claimed.sha256,
+        extractorVersion: 'company-knowledge-docling-task-port-v1',
+        normalizationVersion: 'identity-v1',
+        projectionVersion: 'docling-markdown-projection-v1',
+        provenanceStatus: 'VERIFIED',
+      },
+      select: { id: true },
+    });
+    expect(createSourceSpans).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          revisionId: 71,
+          ordinal: 1,
+          sourceKind: 'DOCLING_ITEM',
+          coordinateSystem: 'DOCLING_ITEM_CODEPOINT',
+          sourceItemRef: '#/texts/0',
+          sourceCharStart: 0,
+          sourceCharEnd: 18,
+          revisionStartUtf16: 2,
+          revisionEndUtf16: 20,
+          pageNumber: 1,
+          mappingStatus: 'VERIFIED',
+        }),
+      ],
+    });
+    expect(upsertText).toHaveBeenCalledWith({
+      where: { versionId: claimed.id },
+      create: { versionId: claimed.id, text: '# extracted Markdown' },
+      update: { text: '# extracted Markdown' },
     });
     expect(sqlOf(queryRaw, 1)).toContain('FOR UPDATE');
     expect(sqlOf(queryRaw, 2)).toContain("'READY_FOR_REVIEW'");
     expect(sqlOf(executeRaw, 0)).toContain("'SUBMITTED'");
     expect(sqlOf(executeRaw, 2)).toContain("'COMPLETED'");
-    expect(createText.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(upsertText.mock.invocationCallOrder[0]).toBeLessThan(
       executeRaw.mock.invocationCallOrder[2],
     );
     expect(statusGateway.emitStatus).toHaveBeenLastCalledWith(
@@ -545,7 +759,7 @@ describe('CompanyKnowledgeProcessingWorker', () => {
   });
 
   it('reclaims a submitted task by polling its ID without another submission', async () => {
-    const { worker, doclingTasks, createAttempt, createText } =
+    const { worker, doclingTasks, createAttempt, upsertText } =
       makeDoclingWorker({
         previousStatus: 'PROCESSING',
         attempt: {
@@ -561,8 +775,8 @@ describe('CompanyKnowledgeProcessingWorker', () => {
     expect(createAttempt).not.toHaveBeenCalled();
     expect(doclingTasks.submit).not.toHaveBeenCalled();
     expect(doclingTasks.poll).toHaveBeenCalledWith('existing-task');
-    expect(doclingTasks.getMarkdown).toHaveBeenCalledWith('existing-task');
-    expect(createText).toHaveBeenCalled();
+    expect(doclingTasks.getResult).toHaveBeenCalledWith('existing-task');
+    expect(upsertText).toHaveBeenCalled();
   });
 
   it('attaches a late task ID after lease loss but never polls or completes it', async () => {
@@ -654,14 +868,14 @@ describe('CompanyKnowledgeProcessingWorker', () => {
   });
 
   it('does not complete empty Markdown and atomically fails the attempt', async () => {
-    const { worker, createText, queryRaw, executeRaw, statusGateway } =
+    const { worker, upsertText, queryRaw, executeRaw, statusGateway } =
       makeDoclingWorker({
-        getMarkdown: jest.fn().mockResolvedValue(' \n\t '),
+        getResult: jest.fn().mockResolvedValue(doclingResult(' \n\t ')),
       });
 
     await worker.trigger();
 
-    expect(createText).not.toHaveBeenCalled();
+    expect(upsertText).not.toHaveBeenCalled();
     expect(sqlOf(queryRaw, 1)).not.toContain("'READY_FOR_REVIEW'");
     expect(sqlOf(queryRaw, 1)).toContain("'FAILED'");
     expect(sqlOf(executeRaw, 2)).toContain("'FAILED'");
@@ -672,18 +886,377 @@ describe('CompanyKnowledgeProcessingWorker', () => {
 
   it('rolls back completion writes when extracted-text persistence fails', async () => {
     const transactionError = new Error('text persistence failed');
-    const createText = jest.fn().mockRejectedValue(transactionError);
-    const { worker, executeRaw, queryRaw, statusGateway } = makeDoclingWorker({
-      createText,
-    });
+    const upsertText = jest.fn().mockRejectedValue(transactionError);
+    const {
+      worker,
+      executeRaw,
+      queryRaw,
+      statusGateway,
+      committedTransactions,
+    } = makeDoclingWorker({ upsertText });
 
     await worker.trigger();
 
+    expect(committedTransactions).toEqual(['committed', 'rolled back']);
     expect(
       queryRaw.mock.calls.some((call) =>
         sqlFromCall(call).includes("'READY_FOR_REVIEW'"),
       ),
     ).toBe(false);
+    expect(
+      executeRaw.mock.calls.some((call) =>
+        sqlFromCall(call).includes("'COMPLETED'"),
+      ),
+    ).toBe(false);
+    expect(statusGateway.emitStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('persists partial source provenance for rendered and furniture items without inventing furniture offsets', async () => {
+    const result = doclingResult(
+      'Hello',
+      rawDoclingDocument(['#/texts/0', '#/texts/1'], {
+        texts: [
+          textItem(0, 'Hello'),
+          textItem(1, 'furniture', { contentLayer: 'furniture' }),
+        ],
+      }),
+    );
+    const { worker, createRevision, createSourceSpans } = makeDoclingWorker({
+      getResult: jest.fn().mockResolvedValue(result),
+    });
+
+    await worker.trigger();
+
+    expect(
+      firstMockArgument<{ data: Record<string, unknown> }>(createRevision).data,
+    ).toMatchObject({
+      text: 'Hello',
+      provenanceStatus: 'PARTIAL',
+    });
+    expect(
+      firstMockArgument<{ data: Array<Record<string, unknown>> }>(
+        createSourceSpans,
+      ).data,
+    ).toMatchObject([
+      {
+        sourceItemRef: '#/texts/0',
+        sourceCharStart: 0,
+        sourceCharEnd: 5,
+        revisionStartUtf16: 0,
+        revisionEndUtf16: 5,
+        mappingStatus: 'VERIFIED',
+      },
+      {
+        sourceItemRef: '#/texts/1',
+        sourceCharStart: 0,
+        sourceCharEnd: 9,
+        revisionStartUtf16: null,
+        revisionEndUtf16: null,
+        mappingStatus: 'UNVERIFIED',
+      },
+    ]);
+  });
+
+  it('preserves structurally valid but unbounded unsupported-item provenance as unverified', async () => {
+    const result = doclingResult(
+      'Table output',
+      rawDoclingDocument(['#/tables/0'], {
+        tables: [
+          {
+            self_ref: '#/tables/0',
+            label: 'table',
+            children: [],
+            prov: [provenanceAssertion([2, 5])],
+          },
+        ],
+      }),
+    );
+    const { worker, createRevision, createSourceSpans } = makeDoclingWorker({
+      getResult: jest.fn().mockResolvedValue(result),
+    });
+
+    await worker.trigger();
+
+    expect(
+      firstMockArgument<{ data: Record<string, unknown> }>(createRevision).data,
+    ).toMatchObject({
+      text: 'Table output',
+      provenanceStatus: 'PARTIAL',
+    });
+    expect(
+      firstMockArgument<{ data: Array<Record<string, unknown>> }>(
+        createSourceSpans,
+      ).data,
+    ).toMatchObject([
+      {
+        sourceItemRef: '#/tables/0',
+        sourceCharStart: 2,
+        sourceCharEnd: 5,
+        revisionStartUtf16: null,
+        revisionEndUtf16: null,
+        pageNumber: 1,
+        mappingStatus: 'UNVERIFIED',
+      },
+    ]);
+  });
+
+  it('retains Markdown with unavailable structured provenance', async () => {
+    const result = doclingResult('usable Markdown', {
+      schema_name: 'not-a-DoclingDocument',
+    });
+    const { worker, createRevision, createSourceSpans, upsertText } =
+      makeDoclingWorker({
+        getResult: jest.fn().mockResolvedValue(result),
+      });
+
+    await worker.trigger();
+
+    expect(
+      firstMockArgument<{ data: Record<string, unknown> }>(createRevision).data,
+    ).toMatchObject({
+      text: 'usable Markdown',
+      provenanceStatus: 'UNAVAILABLE',
+    });
+    expect(createSourceSpans).not.toHaveBeenCalled();
+    expect(upsertText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: { versionId: claimed.id, text: 'usable Markdown' },
+        update: { text: 'usable Markdown' },
+      }),
+    );
+  });
+
+  it.each([
+    [
+      'projection mismatch',
+      'upstream Markdown',
+      rawDoclingDocument(['#/texts/0'], {
+        texts: [textItem(0, 'different source text')],
+      }),
+    ],
+    [
+      'unprojectable output',
+      'upstream Markdown',
+      rawDoclingDocument(['#/pictures/0'], {
+        pictures: [
+          {
+            self_ref: '#/pictures/0',
+            label: 'picture',
+            children: [],
+            prov: [provenanceAssertion([1, 4])],
+          },
+        ],
+      }),
+    ],
+  ])(
+    'retains Markdown and source assertions for %s without guessed offsets',
+    async (_caseName, markdown, jsonDocument) => {
+      const { worker, createRevision, createSourceSpans, upsertText } =
+        makeDoclingWorker({
+          getResult: jest
+            .fn()
+            .mockResolvedValue(doclingResult(markdown, jsonDocument)),
+        });
+
+      await worker.trigger();
+
+      expect(
+        firstMockArgument<{ data: Record<string, unknown> }>(createRevision)
+          .data,
+      ).toMatchObject({
+        text: markdown,
+        provenanceStatus: 'PARTIAL',
+      });
+      expect(
+        firstMockArgument<{ data: Array<Record<string, unknown>> }>(
+          createSourceSpans,
+        ).data[0],
+      ).toMatchObject({
+        revisionStartUtf16: null,
+        revisionEndUtf16: null,
+        mappingStatus: 'UNVERIFIED',
+      });
+      expect(upsertText).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: { versionId: claimed.id, text: markdown },
+        }),
+      );
+    },
+  );
+
+  it('persists astral Unicode and repeated text with assertion-specific UTF-16 offsets', async () => {
+    const astralResult = doclingResult(
+      'A😀B',
+      rawDoclingDocument(['#/texts/0'], {
+        texts: [textItem(0, 'A😀B')],
+      }),
+    );
+    const astral = makeDoclingWorker({
+      getResult: jest.fn().mockResolvedValue(astralResult),
+    });
+    await astral.worker.trigger();
+    expect(
+      firstMockArgument<{ data: Array<Record<string, unknown>> }>(
+        astral.createSourceSpans,
+      ).data[0],
+    ).toMatchObject({
+      sourceCharStart: 0,
+      sourceCharEnd: 3,
+      revisionStartUtf16: 0,
+      revisionEndUtf16: 4,
+      mappingStatus: 'VERIFIED',
+    });
+
+    const repeatedResult = doclingResult(
+      'repeat\n\nrepeat',
+      rawDoclingDocument(['#/texts/0', '#/texts/1'], {
+        texts: [textItem(0, 'repeat'), textItem(1, 'repeat')],
+      }),
+    );
+    const repeated = makeDoclingWorker({
+      getResult: jest.fn().mockResolvedValue(repeatedResult),
+    });
+    await repeated.worker.trigger();
+    expect(
+      firstMockArgument<{ data: Array<Record<string, unknown>> }>(
+        repeated.createSourceSpans,
+      ).data,
+    ).toMatchObject([
+      { sourceItemRef: '#/texts/0', revisionStartUtf16: 0 },
+      { sourceItemRef: '#/texts/1', revisionStartUtf16: 8 },
+    ]);
+  });
+
+  it('chooses the next revision number while holding the version lock', async () => {
+    const { worker, aggregate, createRevision } = makeDoclingWorker({
+      existingRevisionNumber: 4,
+    });
+
+    await worker.trigger();
+
+    expect(aggregate).toHaveBeenCalledWith({
+      where: { versionId: claimed.id },
+      _max: { revisionNumber: true },
+    });
+    expect(
+      firstMockArgument<{ data: Record<string, unknown> }>(createRevision).data
+        .revisionNumber,
+    ).toBe(5);
+  });
+
+  it('creates identity source provenance for local text and none for local PDFs', async () => {
+    const text = 'Exact text 😀\n';
+    const textClaim = jest.fn().mockResolvedValue([
+      {
+        ...claimed,
+        contentType: 'text/markdown',
+        previousStatus: 'UPLOADED',
+      },
+    ]);
+    const textWorker = makeWorker(jest.fn().mockResolvedValue(text), {
+      claim: textClaim,
+    });
+    await textWorker.worker.trigger();
+    expect(
+      firstMockArgument<{ data: Record<string, unknown> }>(
+        textWorker.createRevision,
+      ).data,
+    ).toMatchObject({
+      text,
+      extractorVersion: 'company-knowledge-local-text-v1',
+      normalizationVersion: 'identity-v1',
+      projectionVersion: 'not-applicable-v1',
+      provenanceStatus: 'VERIFIED',
+    });
+    expect(
+      firstMockArgument<{ data: Array<Record<string, unknown>> }>(
+        textWorker.createSourceSpans,
+      ).data[0],
+    ).toMatchObject({
+      sourceKind: 'TEXT_FILE',
+      coordinateSystem: 'REVISION_UTF16',
+      sourceCharStart: 0,
+      sourceCharEnd: text.length,
+      revisionStartUtf16: 0,
+      revisionEndUtf16: text.length,
+      mappingStatus: 'VERIFIED',
+    });
+
+    const pdfClaim = jest.fn().mockResolvedValue([
+      {
+        ...claimed,
+        contentType: 'application/pdf',
+        previousStatus: 'UPLOADED',
+      },
+    ]);
+    const pdfWorker = makeWorker(jest.fn().mockResolvedValue('PDF text'), {
+      claim: pdfClaim,
+    });
+    await pdfWorker.worker.trigger();
+    expect(
+      firstMockArgument<{ data: Record<string, unknown> }>(
+        pdfWorker.createRevision,
+      ).data,
+    ).toMatchObject({
+      text: 'PDF text',
+      extractorVersion: 'company-knowledge-local-pdf-text-v1',
+      projectionVersion: 'not-applicable-v1',
+      provenanceStatus: 'UNAVAILABLE',
+    });
+    expect(pdfWorker.createSourceSpans).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'revision',
+    'source spans',
+    'legacy text',
+    'attempt',
+    'version',
+  ] as const)(
+    'rolls back the complete revision transaction when %s persistence fails',
+    async (failAt) => {
+      const {
+        worker,
+        committedTransactions,
+        queryRaw,
+        executeRaw,
+        statusGateway,
+      } = makeDoclingWorker({ failAt });
+
+      await worker.trigger();
+
+      expect(committedTransactions).toEqual(['committed', 'rolled back']);
+      expect(statusGateway.emitStatus).toHaveBeenCalledTimes(1);
+      expect(
+        queryRaw.mock.calls.some((call) =>
+          sqlFromCall(call).includes("'READY_FOR_REVIEW'"),
+        ),
+      ).toBe(failAt === 'version');
+      if (failAt === 'revision' || failAt === 'source spans') {
+        expect(
+          executeRaw.mock.calls.some((call) =>
+            sqlFromCall(call).includes("'COMPLETED'"),
+          ),
+        ).toBe(false);
+      }
+    },
+  );
+
+  it('does not create revisions or spans when the final ownership lock is stale', async () => {
+    const {
+      worker,
+      createRevision,
+      createSourceSpans,
+      upsertText,
+      executeRaw,
+      statusGateway,
+    } = makeDoclingWorker({ owned: false });
+
+    await worker.trigger();
+
+    expect(createRevision).not.toHaveBeenCalled();
+    expect(createSourceSpans).not.toHaveBeenCalled();
+    expect(upsertText).not.toHaveBeenCalled();
     expect(
       executeRaw.mock.calls.some((call) =>
         sqlFromCall(call).includes("'COMPLETED'"),

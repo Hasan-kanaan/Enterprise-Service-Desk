@@ -294,7 +294,6 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
     );
     expect(result.markdown).toBe('Extracted');
     expect(result.provenanceStatus).toBe('VERIFIED');
-    await expect(adapter.getMarkdown('task-3')).resolves.toBe('Extracted');
   });
 
   it('returns sanitized errors without retrying an ambiguous submission', async () => {

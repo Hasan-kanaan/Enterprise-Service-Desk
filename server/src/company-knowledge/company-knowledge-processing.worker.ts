@@ -7,8 +7,17 @@ import {
   Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CompanyKnowledgeTextExtractionService } from './company-knowledge-text-extraction.service';
+import {
+  projectCompanyKnowledgeDoclingMarkdown,
+  type CompanyKnowledgeDoclingMarkdownProjection,
+} from './company-knowledge-docling-markdown-projection';
+import type {
+  CompanyKnowledgeDoclingProvenance,
+  CompanyKnowledgeDoclingResult,
+} from './company-knowledge-docling-result.dto';
 import {
   COMPANY_KNOWLEDGE_DOCLING_TASK_PORT,
   type CompanyKnowledgeDoclingTaskPort,
@@ -36,6 +45,7 @@ type ClaimedVersion = {
   documentId: number;
   storageKey: string;
   contentType: string;
+  sha256: string;
   processingStartedAt: Date;
   updatedAt: Date;
   previousStatus: 'UPLOADED' | 'PROCESSING';
@@ -52,6 +62,163 @@ type UpdatedVersion = {
   processingStartedAt: Date;
   updatedAt: Date;
 };
+
+type RevisionSourceSpan = Omit<
+  Prisma.CompanyKnowledgeRevisionSourceSpanCreateManyInput,
+  'revisionId' | 'ordinal'
+>;
+
+type ExtractionRevisionData = {
+  text: string;
+  extractorVersion: string;
+  normalizationVersion: string;
+  projectionVersion: string;
+  provenanceStatus: 'VERIFIED' | 'PARTIAL' | 'UNAVAILABLE';
+  sourceSpans: RevisionSourceSpan[];
+};
+
+const DOCLING_EXTRACTOR_VERSION = 'company-knowledge-docling-task-port-v1';
+const LOCAL_TEXT_EXTRACTOR_VERSION = 'company-knowledge-local-text-v1';
+const LOCAL_PDF_EXTRACTOR_VERSION = 'company-knowledge-local-pdf-text-v1';
+const IDENTITY_NORMALIZATION_VERSION = 'identity-v1';
+const NOT_APPLICABLE_PROJECTION_VERSION = 'not-applicable-v1';
+
+function sameBoundingBox(
+  left: CompanyKnowledgeDoclingProvenance['boundingBox'],
+  right: CompanyKnowledgeDoclingProvenance['boundingBox'],
+): boolean {
+  return (
+    left.l === right.l &&
+    left.t === right.t &&
+    left.r === right.r &&
+    left.b === right.b &&
+    left.coordOrigin === right.coordOrigin
+  );
+}
+
+function verifiedSegmentForAssertion(
+  result: CompanyKnowledgeDoclingResult,
+  projection: CompanyKnowledgeDoclingMarkdownProjection,
+  itemRef: string,
+  assertionIndex: number,
+  provenance: CompanyKnowledgeDoclingProvenance,
+):
+  | NonNullable<
+      CompanyKnowledgeDoclingMarkdownProjection['sourceSegments'][number]
+    >
+  | undefined {
+  if (
+    projection.projectionEquality !== 'MATCH' ||
+    provenance.sourceTextBoundsStatus !== 'VERIFIED'
+  )
+    return undefined;
+
+  const segments = projection.sourceSegments.filter(
+    (segment) =>
+      segment.sourceItemRef === itemRef &&
+      segment.assertionIndex === assertionIndex,
+  );
+  if (segments.length !== 1) return undefined;
+
+  const segment = segments[0];
+  if (
+    segment.sourceCharStart !== provenance.sourceCharStart ||
+    segment.sourceCharEnd !== provenance.sourceCharEnd ||
+    segment.pageNumber !== provenance.pageNumber ||
+    !sameBoundingBox(segment.boundingBox, provenance.boundingBox) ||
+    segment.markdownStartUtf16 < 0 ||
+    segment.markdownEndUtf16 <= segment.markdownStartUtf16 ||
+    segment.markdownEndUtf16 > result.markdown.length
+  )
+    return undefined;
+  return segment;
+}
+
+function doclingRevisionData(
+  result: CompanyKnowledgeDoclingResult,
+  projection: CompanyKnowledgeDoclingMarkdownProjection,
+): ExtractionRevisionData {
+  const sourceSpans: RevisionSourceSpan[] = [];
+  for (const item of result.structuredDocument?.items.values() ?? []) {
+    item.provenance.forEach((provenance, assertionIndex) => {
+      const segment = verifiedSegmentForAssertion(
+        result,
+        projection,
+        item.ref,
+        assertionIndex,
+        provenance,
+      );
+      sourceSpans.push({
+        sourceKind: 'DOCLING_ITEM',
+        coordinateSystem: 'DOCLING_ITEM_CODEPOINT',
+        sourceItemRef: item.ref,
+        sourceCharStart: provenance.sourceCharStart,
+        sourceCharEnd: provenance.sourceCharEnd,
+        revisionStartUtf16: segment?.markdownStartUtf16 ?? null,
+        revisionEndUtf16: segment?.markdownEndUtf16 ?? null,
+        pageNumber: provenance.pageNumber,
+        boundingBox: {
+          l: provenance.boundingBox.l,
+          t: provenance.boundingBox.t,
+          r: provenance.boundingBox.r,
+          b: provenance.boundingBox.b,
+          coordOrigin: provenance.boundingBox.coordOrigin,
+        },
+        mappingStatus: segment ? 'VERIFIED' : 'UNVERIFIED',
+      });
+    });
+  }
+
+  const provenanceStatus =
+    sourceSpans.length === 0
+      ? 'UNAVAILABLE'
+      : result.provenanceStatus === 'VERIFIED' &&
+          projection.projectionEquality === 'MATCH' &&
+          projection.mappingStatus === 'VERIFIED'
+        ? 'VERIFIED'
+        : 'PARTIAL';
+
+  return {
+    text: result.markdown,
+    extractorVersion: DOCLING_EXTRACTOR_VERSION,
+    normalizationVersion: IDENTITY_NORMALIZATION_VERSION,
+    projectionVersion: projection.version,
+    provenanceStatus,
+    sourceSpans,
+  };
+}
+
+function localRevisionData(
+  text: string,
+  contentType: string,
+): ExtractionRevisionData {
+  const isTextFile =
+    contentType === 'text/plain' || contentType === 'text/markdown';
+  const sourceSpans: RevisionSourceSpan[] =
+    isTextFile && text.length > 0
+      ? [
+          {
+            sourceKind: 'TEXT_FILE',
+            coordinateSystem: 'REVISION_UTF16',
+            sourceCharStart: 0,
+            sourceCharEnd: text.length,
+            revisionStartUtf16: 0,
+            revisionEndUtf16: text.length,
+            mappingStatus: 'VERIFIED',
+          },
+        ]
+      : [];
+  return {
+    text,
+    extractorVersion: isTextFile
+      ? LOCAL_TEXT_EXTRACTOR_VERSION
+      : LOCAL_PDF_EXTRACTOR_VERSION,
+    normalizationVersion: IDENTITY_NORMALIZATION_VERSION,
+    projectionVersion: NOT_APPLICABLE_PROJECTION_VERSION,
+    provenanceStatus: sourceSpans.length > 0 ? 'VERIFIED' : 'UNAVAILABLE',
+    sourceSpans,
+  };
+}
 
 @Injectable()
 export class CompanyKnowledgeProcessingWorker
@@ -154,7 +321,8 @@ export class CompanyKnowledgeProcessingWorker
         FROM candidate
         WHERE version."id" = candidate."id"
         RETURNING version."id", version."documentId", version."storageKey",
-                  version."contentType", version."processingStartedAt",
+                  version."contentType", version."sha256",
+                  version."processingStartedAt",
                   version."updatedAt", candidate."status" AS "previousStatus"
       `;
       const row = rows[0];
@@ -359,9 +527,9 @@ export class CompanyKnowledgeProcessingWorker
         return;
       }
 
-      let markdown: unknown;
+      let result: CompanyKnowledgeDoclingResult;
       try {
-        markdown = await this.doclingTasks!.getMarkdown(taskId);
+        result = await this.doclingTasks!.getResult(taskId);
       } catch {
         this.logger.warn(
           `Docling result retrieval failed for Company Knowledge version ${claim.id}`,
@@ -369,7 +537,11 @@ export class CompanyKnowledgeProcessingWorker
         return;
       }
       if (hasLostLease()) return;
-      if (typeof markdown !== 'string' || markdown.trim().length === 0) {
+      if (
+        !result ||
+        typeof result.markdown !== 'string' ||
+        result.markdown.trim().length === 0
+      ) {
         await this.failDoclingAttempt(
           claim,
           attemptId,
@@ -378,7 +550,12 @@ export class CompanyKnowledgeProcessingWorker
         );
         return;
       }
-      await this.completeDoclingAttempt(claim, attemptId, taskId, markdown);
+      const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+      await this.completeRevision(
+        claim,
+        doclingRevisionData(result, projection),
+        { id: attemptId, taskId },
+      );
       return;
     }
   }
@@ -454,61 +631,6 @@ export class CompanyKnowledgeProcessingWorker
     if (result) await this.emitVersionStatus(result, 'FAILED');
   }
 
-  private async completeDoclingAttempt(
-    claim: ClaimedVersion,
-    attemptId: number,
-    taskId: string,
-    markdown: string,
-  ) {
-    const result = await this.prisma.$transaction(async (db) => {
-      const owned = await db.$queryRaw<Array<{ id: number }>>`
-        SELECT "id"
-        FROM "CompanyKnowledgeDocumentVersion"
-        WHERE "id" = ${claim.id}
-          AND "status" = 'PROCESSING'
-          AND "processingWorkerId" = ${this.workerId}::uuid
-          AND "processingLeaseToken" = ${claim.leaseToken}::uuid
-          AND "processingLeaseExpiresAt" > CURRENT_TIMESTAMP
-        FOR UPDATE
-      `;
-      if (owned.length === 0) return null;
-
-      await db.companyKnowledgeExtractedText.create({
-        data: { versionId: claim.id, text: markdown },
-      });
-      const attemptUpdated = await db.$executeRaw`
-        UPDATE "CompanyKnowledgeDoclingAttempt"
-        SET "state" = 'COMPLETED',
-            "completedAt" = CURRENT_TIMESTAMP,
-            "updatedAt" = CURRENT_TIMESTAMP
-        WHERE "id" = ${attemptId}
-          AND "state" = 'SUBMITTED'
-          AND "doclingTaskId" = ${taskId}
-      `;
-      if (attemptUpdated !== 1)
-        throw new Error('Docling attempt changed during completion');
-      const updated = await db.$queryRaw<UpdatedVersion[]>`
-        UPDATE "CompanyKnowledgeDocumentVersion"
-        SET "status" = 'READY_FOR_REVIEW',
-            "processingWorkerId" = NULL,
-            "processingLeaseToken" = NULL,
-            "processingLeaseExpiresAt" = NULL,
-            "processingError" = NULL,
-            "updatedAt" = CURRENT_TIMESTAMP
-        WHERE "id" = ${claim.id}
-          AND "status" = 'PROCESSING'
-          AND "processingWorkerId" = ${this.workerId}::uuid
-          AND "processingLeaseToken" = ${claim.leaseToken}::uuid
-          AND "processingLeaseExpiresAt" > CURRENT_TIMESTAMP
-        RETURNING "id", "documentId", "processingStartedAt", "updatedAt"
-      `;
-      if (!updated[0])
-        throw new Error('Company Knowledge lease expired during completion');
-      return updated[0];
-    });
-    if (result) await this.emitVersionStatus(result, 'READY_FOR_REVIEW');
-  }
-
   private async failDoclingAttempt(
     claim: ClaimedVersion,
     attemptId: number,
@@ -567,8 +689,73 @@ export class CompanyKnowledgeProcessingWorker
     if (updated[0]) await this.emitVersionStatus(updated[0], 'FAILED');
   }
 
-  private async completeLegacy(claim: ClaimedVersion, text: string) {
+  private async completeRevision(
+    claim: ClaimedVersion,
+    revisionData: ExtractionRevisionData,
+    attempt?: { id: number; taskId: string },
+  ) {
     const result = await this.prisma.$transaction(async (db) => {
+      const owned = await db.$queryRaw<Array<{ id: number }>>`
+        SELECT "id"
+        FROM "CompanyKnowledgeDocumentVersion"
+        WHERE "id" = ${claim.id}
+          AND "status" = 'PROCESSING'
+          AND "processingWorkerId" = ${this.workerId}::uuid
+          AND "processingLeaseToken" = ${claim.leaseToken}::uuid
+          AND "processingLeaseExpiresAt" > CURRENT_TIMESTAMP
+        FOR UPDATE
+      `;
+      if (owned.length === 0) return null;
+
+      const previousRevision =
+        await db.companyKnowledgeExtractionRevision.aggregate({
+          where: { versionId: claim.id },
+          _max: { revisionNumber: true },
+        });
+      const revision = await db.companyKnowledgeExtractionRevision.create({
+        data: {
+          versionId: claim.id,
+          revisionNumber: (previousRevision._max.revisionNumber ?? 0) + 1,
+          text: revisionData.text,
+          sourceSha256: claim.sha256,
+          extractorVersion: revisionData.extractorVersion,
+          normalizationVersion: revisionData.normalizationVersion,
+          projectionVersion: revisionData.projectionVersion,
+          provenanceStatus: revisionData.provenanceStatus,
+        },
+        select: { id: true },
+      });
+
+      if (revisionData.sourceSpans.length > 0) {
+        await db.companyKnowledgeRevisionSourceSpan.createMany({
+          data: revisionData.sourceSpans.map((span, index) => ({
+            ...span,
+            revisionId: revision.id,
+            ordinal: index + 1,
+          })),
+        });
+      }
+
+      await db.companyKnowledgeExtractedText.upsert({
+        where: { versionId: claim.id },
+        create: { versionId: claim.id, text: revisionData.text },
+        update: { text: revisionData.text },
+      });
+
+      if (attempt) {
+        const attemptUpdated = await db.$executeRaw`
+          UPDATE "CompanyKnowledgeDoclingAttempt"
+          SET "state" = 'COMPLETED',
+              "completedAt" = CURRENT_TIMESTAMP,
+              "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "id" = ${attempt.id}
+            AND "state" = 'SUBMITTED'
+            AND "doclingTaskId" = ${attempt.taskId}
+        `;
+        if (attemptUpdated !== 1)
+          throw new Error('Docling attempt changed during completion');
+      }
+
       const updated = await db.$queryRaw<UpdatedVersion[]>`
         UPDATE "CompanyKnowledgeDocumentVersion"
         SET "status" = 'READY_FOR_REVIEW',
@@ -584,13 +771,18 @@ export class CompanyKnowledgeProcessingWorker
           AND "processingLeaseExpiresAt" > CURRENT_TIMESTAMP
         RETURNING "id", "documentId", "processingStartedAt", "updatedAt"
       `;
-      if (!updated[0]) return null;
-      await db.companyKnowledgeExtractedText.create({
-        data: { versionId: claim.id, text },
-      });
+      if (!updated[0])
+        throw new Error('Company Knowledge lease expired during completion');
       return updated[0];
     });
     if (result) await this.emitVersionStatus(result, 'READY_FOR_REVIEW');
+  }
+
+  private completeLegacy(claim: ClaimedVersion, text: string) {
+    return this.completeRevision(
+      claim,
+      localRevisionData(text, claim.contentType),
+    );
   }
 
   private async failLegacy(claim: ClaimedVersion) {

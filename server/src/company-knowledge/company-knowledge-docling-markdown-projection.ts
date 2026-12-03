@@ -16,6 +16,7 @@ export type CompanyKnowledgeDoclingMarkdownMappingStatus =
 
 export interface CompanyKnowledgeDoclingMarkdownSourceSegment {
   sourceItemRef: string;
+  assertionIndex: number;
   sourceCharStart: number;
   sourceCharEnd: number;
   pageNumber: number;
@@ -196,6 +197,7 @@ function renderSourceText(
 function mapProvenance(
   item: CompanyKnowledgeDoclingItem,
   provenance: CompanyKnowledgeDoclingProvenance,
+  assertionIndex: number,
   sourceRanges: readonly (SourceOutputRange | undefined)[],
   markdownOffset: number,
 ): {
@@ -221,6 +223,7 @@ function mapProvenance(
     )
       segments.push({
         sourceItemRef: item.ref,
+        assertionIndex,
         sourceCharStart: runStart,
         sourceCharEnd: runEnd,
         pageNumber: provenance.pageNumber,
@@ -372,6 +375,7 @@ function renderItem(
     const mapped = mapProvenance(
       item,
       provenance,
+      index,
       renderedSourceText.sourceRanges,
       prefix.length,
     );

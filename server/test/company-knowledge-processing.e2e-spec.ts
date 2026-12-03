@@ -14,6 +14,7 @@ import { CompanyKnowledgeStorage } from '../src/company-knowledge/company-knowle
 import { CompanyKnowledgeService } from '../src/company-knowledge/company-knowledge.service';
 import { CompanyKnowledgeTextExtractionService } from '../src/company-knowledge/company-knowledge-text-extraction.service';
 import type { CompanyKnowledgeDoclingTaskPort } from '../src/company-knowledge/company-knowledge-docling-task.port';
+import type { CompanyKnowledgeDoclingResult } from '../src/company-knowledge/company-knowledge-docling-result.dto';
 
 type Deferred<T> = {
   promise: Promise<T>;
@@ -54,6 +55,15 @@ function deferred<T>(): Deferred<T> {
     reject = rej;
   });
   return { promise, resolve, reject };
+}
+
+function doclingResult(markdown: string): CompanyKnowledgeDoclingResult {
+  return {
+    markdown,
+    structuredDocument: null,
+    provenanceStatus: 'UNAVAILABLE',
+    validationIssues: ['STRUCTURED_DOCUMENT_INVALID'],
+  };
 }
 
 async function waitForStart(started: Promise<void>, operation: string) {
@@ -662,19 +672,20 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       );
       triggerCreated = true;
 
-      const getMarkdown = jest.fn().mockResolvedValue('# validated Markdown');
+      const getResult = jest
+        .fn()
+        .mockResolvedValue(doclingResult('# validated Markdown'));
       const port: CompanyKnowledgeDoclingTaskPort = {
         submit: jest.fn().mockResolvedValue('rollback-test-task'),
         poll: jest.fn().mockResolvedValue('SUCCEEDED'),
-        getResult: jest.fn(),
-        getMarkdown,
+        getResult,
       };
       const worker = makeWorker(jest.fn(), port);
       workers.push(worker);
 
       await runWorker(worker);
 
-      expect(getMarkdown).toHaveBeenCalledWith('rollback-test-task');
+      expect(getResult).toHaveBeenCalledWith('rollback-test-task');
       const persistedAttempt =
         await client().companyKnowledgeDoclingAttempt.findFirstOrThrow({
           where: { versionId: version.id },
@@ -740,8 +751,9 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
           stalePollStarted.resolve(undefined);
           return stalePoll.promise;
         }),
-        getResult: jest.fn(),
-        getMarkdown: jest.fn().mockResolvedValue('# stale Markdown'),
+        getResult: jest
+          .fn()
+          .mockResolvedValue(doclingResult('# stale Markdown')),
       };
       const staleWorker = makeWorker(jest.fn(), stalePort);
       workers.push(staleWorker);
@@ -781,8 +793,9 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
           currentPollStarted.resolve(undefined);
           return currentPoll.promise;
         }),
-        getResult: jest.fn(),
-        getMarkdown: jest.fn().mockResolvedValue('# current Markdown'),
+        getResult: jest
+          .fn()
+          .mockResolvedValue(doclingResult('# current Markdown')),
       };
       const currentWorker = makeWorker(jest.fn(), currentPort);
       workers.push(currentWorker);
@@ -882,8 +895,7 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
           firstPollStarted.resolve(undefined);
           return firstPoll.promise;
         }),
-        getResult: jest.fn(),
-        getMarkdown: jest.fn().mockResolvedValue('# stale output'),
+        getResult: jest.fn().mockResolvedValue(doclingResult('# stale output')),
       };
       const firstWorker = makeWorker(jest.fn(), firstPort);
       workers.push(firstWorker);
@@ -908,12 +920,13 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       });
       const secondSubmit = jest.fn();
       const secondPoll = jest.fn().mockResolvedValue('SUCCEEDED');
-      const secondGetMarkdown = jest.fn().mockResolvedValue('# current output');
+      const secondGetResult = jest
+        .fn()
+        .mockResolvedValue(doclingResult('# current output'));
       const secondPort: CompanyKnowledgeDoclingTaskPort = {
         submit: secondSubmit,
         poll: secondPoll,
-        getResult: jest.fn(),
-        getMarkdown: secondGetMarkdown,
+        getResult: secondGetResult,
       };
       const secondWorker = makeWorker(jest.fn(), secondPort);
       workers.push(secondWorker);
@@ -969,7 +982,6 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
         submit: ambiguousSubmit,
         poll: jest.fn(),
         getResult: jest.fn(),
-        getMarkdown: jest.fn(),
       });
       workers.push(ambiguousWorker);
       const ambiguousRun = runWorker(ambiguousWorker);
@@ -1019,8 +1031,9 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       const resumedAfterResolutionPort: CompanyKnowledgeDoclingTaskPort = {
         submit: jest.fn().mockResolvedValue('after-resolution-task'),
         poll: jest.fn().mockResolvedValue('SUCCEEDED'),
-        getResult: jest.fn(),
-        getMarkdown: jest.fn().mockResolvedValue('# explicit retry output'),
+        getResult: jest
+          .fn()
+          .mockResolvedValue(doclingResult('# explicit retry output')),
       };
       const resumedAfterResolutionWorker = makeWorker(
         jest.fn(),
@@ -1052,7 +1065,6 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
         submit: jest.fn().mockResolvedValue('terminal-task'),
         poll: jest.fn().mockResolvedValue('FAILED'),
         getResult: jest.fn(),
-        getMarkdown: jest.fn(),
       };
       const failureWorker = makeWorker(jest.fn(), failurePort);
       workers.push(failureWorker);
@@ -1084,8 +1096,9 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       const retryPort: CompanyKnowledgeDoclingTaskPort = {
         submit: retrySubmit,
         poll: jest.fn().mockResolvedValue('SUCCEEDED'),
-        getResult: jest.fn(),
-        getMarkdown: jest.fn().mockResolvedValue('# retried output'),
+        getResult: jest
+          .fn()
+          .mockResolvedValue(doclingResult('# retried output')),
       };
       const retryWorker = makeWorker(jest.fn(), retryPort);
       workers.push(retryWorker);

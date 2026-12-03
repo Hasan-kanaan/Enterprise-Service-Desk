@@ -307,10 +307,6 @@ export class CompanyKnowledgeDoclingHttpAdapter implements CompanyKnowledgeDocli
     }
   }
 
-  async getMarkdown(taskId: string): Promise<unknown> {
-    return (await this.getResult(taskId)).markdown;
-  }
-
   private jsonHeaders(): Headers {
     const headers = new Headers({ Accept: 'application/json' });
     if (this.config.apiKey) headers.set('X-Api-Key', this.config.apiKey);

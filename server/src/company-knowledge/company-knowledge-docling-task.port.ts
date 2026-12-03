@@ -10,6 +10,4 @@ export interface CompanyKnowledgeDoclingTaskPort {
   submit(storageKey: string): Promise<string>;
   poll(taskId: string): Promise<CompanyKnowledgeDoclingTaskStatus>;
   getResult(taskId: string): Promise<CompanyKnowledgeDoclingResult>;
-  /** @deprecated Retained until the worker is integrated with the result DTO. */
-  getMarkdown(taskId: string): Promise<unknown>;
 }

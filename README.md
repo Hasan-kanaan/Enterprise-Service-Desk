@@ -86,9 +86,9 @@ WHERE "state" = 'SUBMISSION_UNKNOWN'
 ORDER BY "createdAt" ASC;
 ```
 
-After confirming it is safe to abandon, submit an authenticated request as `SUPER_ADMIN` to `POST /company-knowledge/versions/{versionId}/docling-attempts/{attemptId}/resolve-unknown` with a non-empty `reason` (maximum 1000 characters). The reason should record the operational evidence, not document contents, credentials, or raw upstream errors. The service records the administrator, timestamp, and reason on the attempt. Abandonment does not submit or retry the PDF; after the Docling task adapter is wired, a separate explicit request to `POST /company-knowledge/versions/{versionId}/retry` is required to create a new attempt.
+After confirming it is safe to abandon, submit an authenticated request as `SUPER_ADMIN` to `POST /company-knowledge/versions/{versionId}/docling-attempts/{attemptId}/resolve-unknown` with a non-empty `reason` (maximum 1000 characters). The reason should record the operational evidence, not document contents, credentials, or raw upstream errors. The service records the administrator, timestamp, and reason on the attempt. Abandonment does not submit or retry the PDF; when Docling is enabled, a separate explicit request to `POST /company-knowledge/versions/{versionId}/retry` is required to create a new attempt.
 
-The durable task lifecycle is separated from its HTTP transport. The standalone Docling HTTP adapter is disabled by default and is not registered or wired into the worker. PDFs without an attempt continue through the existing extraction path; versions that already have a durable Docling attempt are left queued rather than being processed through a different path.
+The durable task lifecycle is separated from its HTTP transport. The Docling HTTP adapter is disabled by default and is registered with the Company Knowledge worker only when `COMPANY_KNOWLEDGE_DOCLING_ENABLED=true`. With Docling disabled, PDFs without an existing Docling attempt continue through the local extraction path; versions with a durable attempt remain queued rather than being rerouted. When enabled, the worker resumes durable Docling attempts and stores each successful extraction as an immutable revision while maintaining the legacy extracted-text record.
 
 ## Technology and architecture
 
