@@ -40,6 +40,12 @@ function jsonResponse(value: unknown, status = 200): Response {
   });
 }
 
+function requestUrl(input: RequestInfo | URL): string {
+  if (input instanceof URL) return input.href;
+  if (typeof input === 'string') return input;
+  return input.url;
+}
+
 function structuredDocument() {
   return {
     schema_name: 'DoclingDocument',
@@ -156,7 +162,7 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
   });
 
   it.each([
-    ['oversized', 'x'.repeat(513)],
+    ['oversized', 'x'.repeat(256)],
     ['control-character', 'task-\n-1'],
     ['leading-newline', '\ntask-1'],
     ['trailing-newline', 'task-1\n'],
@@ -182,6 +188,40 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
       });
     },
   );
+
+  it('accepts 255-character task IDs consistently for submit, polling, and results', async () => {
+    const taskId = 't'.repeat(255);
+    const fetcher: typeof fetch = (input: RequestInfo | URL) =>
+      Promise.resolve(
+        requestUrl(input).includes('/v1/result/')
+          ? jsonResponse({
+              task_id: taskId,
+              task_status: 'success',
+              document: {
+                md_content: 'Extracted',
+                json_content: structuredDocument(),
+              },
+            })
+          : jsonResponse({ task_id: taskId, task_status: 'pending' }),
+      );
+    const adapter = new CompanyKnowledgeDoclingHttpAdapter(
+      new FixtureCompanyKnowledgeStorage(),
+      config(),
+      fetcher,
+    );
+
+    await expect(adapter.submit('storage-key')).resolves.toBe(taskId);
+    await expect(adapter.poll(taskId)).resolves.toBe('PENDING');
+    await expect(adapter.getResult(taskId)).resolves.toMatchObject({
+      markdown: 'Extracted',
+    });
+    await expect(adapter.poll('t'.repeat(256))).rejects.toMatchObject({
+      kind: 'invalid response',
+    });
+    await expect(adapter.getResult('t'.repeat(256))).rejects.toMatchObject({
+      kind: 'invalid response',
+    });
+  });
 
   it('omits the API-key header when no key is configured', async () => {
     let requestInit: RequestInit | undefined;

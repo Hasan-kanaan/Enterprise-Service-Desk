@@ -7,6 +7,9 @@ export interface CompanyKnowledgeDoclingConfig {
   resultTimeoutMs: number;
 }
 
+export const COMPANY_KNOWLEDGE_DOCLING_CONFIG =
+  'COMPANY_KNOWLEDGE_DOCLING_CONFIG';
+
 const DEFAULT_TIMEOUTS = {
   submissionTimeoutMs: 120_000,
   pollingTimeoutMs: 30_000,
@@ -50,9 +53,14 @@ function parseTimeout(
 }
 
 function parseBaseUrl(value: string, nodeEnv: string | undefined): string {
+  if (containsControlCharacters(value))
+    throw new Error(
+      'COMPANY_KNOWLEDGE_DOCLING_BASE_URL contains invalid characters',
+    );
+  const normalizedValue = value.trim();
   let url: URL;
   try {
-    url = new URL(value);
+    url = new URL(normalizedValue);
   } catch {
     throw new Error(
       'COMPANY_KNOWLEDGE_DOCLING_BASE_URL must be an absolute HTTP(S) URL',
@@ -63,8 +71,8 @@ function parseBaseUrl(value: string, nodeEnv: string | undefined): string {
     (url.protocol !== 'http:' && url.protocol !== 'https:') ||
     url.username ||
     url.password ||
-    value.includes('?') ||
-    value.includes('#') ||
+    normalizedValue.includes('?') ||
+    normalizedValue.includes('#') ||
     url.search ||
     url.hash ||
     url.pathname !== '/'
@@ -92,25 +100,31 @@ export function companyKnowledgeDoclingConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): CompanyKnowledgeDoclingConfig {
   const enabled = parseEnabled(env.COMPANY_KNOWLEDGE_DOCLING_ENABLED);
-  const configuredBaseUrl = env.COMPANY_KNOWLEDGE_DOCLING_BASE_URL?.trim();
+  const rawBaseUrl = env.COMPANY_KNOWLEDGE_DOCLING_BASE_URL;
+  if (rawBaseUrl !== undefined && containsControlCharacters(rawBaseUrl))
+    throw new Error(
+      'COMPANY_KNOWLEDGE_DOCLING_BASE_URL contains invalid characters',
+    );
+  const configuredBaseUrl = rawBaseUrl?.trim();
   if (enabled && !configuredBaseUrl)
     throw new Error(
       'COMPANY_KNOWLEDGE_DOCLING_BASE_URL is required when Docling is enabled',
     );
 
-  const apiKey = env.COMPANY_KNOWLEDGE_DOCLING_API_KEY?.trim();
-  if (apiKey && containsControlCharacters(apiKey))
+  const rawApiKey = env.COMPANY_KNOWLEDGE_DOCLING_API_KEY;
+  if (rawApiKey !== undefined && containsControlCharacters(rawApiKey))
     throw new Error(
       'COMPANY_KNOWLEDGE_DOCLING_API_KEY contains invalid characters',
     );
+  const apiKey = rawApiKey?.trim();
+  const baseUrl =
+    rawBaseUrl !== undefined && configuredBaseUrl
+      ? parseBaseUrl(rawBaseUrl, env.NODE_ENV)
+      : undefined;
 
   return {
     enabled,
-    ...(configuredBaseUrl
-      ? {
-          baseUrl: parseBaseUrl(configuredBaseUrl, env.NODE_ENV),
-        }
-      : {}),
+    ...(baseUrl ? { baseUrl } : {}),
     ...(apiKey ? { apiKey } : {}),
     submissionTimeoutMs: parseTimeout(
       env,

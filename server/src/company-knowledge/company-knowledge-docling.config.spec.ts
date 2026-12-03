@@ -46,21 +46,50 @@ describe('companyKnowledgeDoclingConfig', () => {
     ).toThrow('COMPANY_KNOWLEDGE_DOCLING_BASE_URL');
   });
 
-  it('trims an optional API key and supports explicit timeout overrides', () => {
+  it.each(['\nhttps://docling.example', 'https://docling.example\t'])(
+    'rejects raw control characters in the base URL: %s',
+    (baseUrl) => {
+      expect(() =>
+        companyKnowledgeDoclingConfig({
+          NODE_ENV: 'production',
+          COMPANY_KNOWLEDGE_DOCLING_ENABLED: 'true',
+          COMPANY_KNOWLEDGE_DOCLING_BASE_URL: baseUrl,
+        }),
+      ).toThrow(
+        'COMPANY_KNOWLEDGE_DOCLING_BASE_URL contains invalid characters',
+      );
+    },
+  );
+
+  it('trims ordinary surrounding whitespace from URL and API key', () => {
     expect(
       companyKnowledgeDoclingConfig({
         NODE_ENV: 'production',
         COMPANY_KNOWLEDGE_DOCLING_ENABLED: 'true',
-        COMPANY_KNOWLEDGE_DOCLING_BASE_URL: 'https://docling.example/',
+        COMPANY_KNOWLEDGE_DOCLING_BASE_URL: '  https://docling.example/  ',
         COMPANY_KNOWLEDGE_DOCLING_API_KEY: '  private-key  ',
-        COMPANY_KNOWLEDGE_DOCLING_SUBMISSION_TIMEOUT_MS: '150000',
-        COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS: '45000',
-        COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS: '240000',
       }),
     ).toEqual({
       enabled: true,
       baseUrl: 'https://docling.example',
       apiKey: 'private-key',
+      submissionTimeoutMs: 120_000,
+      pollingTimeoutMs: 30_000,
+      resultTimeoutMs: 180_000,
+    });
+  });
+
+  it('supports explicit timeout overrides', () => {
+    expect(
+      companyKnowledgeDoclingConfig({
+        NODE_ENV: 'production',
+        COMPANY_KNOWLEDGE_DOCLING_ENABLED: 'true',
+        COMPANY_KNOWLEDGE_DOCLING_BASE_URL: 'https://docling.example',
+        COMPANY_KNOWLEDGE_DOCLING_SUBMISSION_TIMEOUT_MS: '150000',
+        COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS: '45000',
+        COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS: '240000',
+      }),
+    ).toMatchObject({
       submissionTimeoutMs: 150_000,
       pollingTimeoutMs: 45_000,
       resultTimeoutMs: 240_000,
@@ -80,8 +109,33 @@ describe('companyKnowledgeDoclingConfig', () => {
     ).toThrow('COMPANY_KNOWLEDGE_DOCLING_API_KEY');
     expect(() =>
       companyKnowledgeDoclingConfig({
+        COMPANY_KNOWLEDGE_DOCLING_API_KEY: '\tprivate-key',
+      }),
+    ).toThrow('COMPANY_KNOWLEDGE_DOCLING_API_KEY');
+    expect(() =>
+      companyKnowledgeDoclingConfig({
         COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS: '0',
       }),
     ).toThrow('COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS');
+  });
+
+  it('accepts both inclusive timeout bounds', () => {
+    expect(
+      companyKnowledgeDoclingConfig({
+        COMPANY_KNOWLEDGE_DOCLING_SUBMISSION_TIMEOUT_MS: '1000',
+        COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS: '600000',
+      }),
+    ).toMatchObject({
+      submissionTimeoutMs: 1_000,
+      pollingTimeoutMs: 600_000,
+    });
+  });
+
+  it.each(['999', '600001'])('rejects timeout outside bounds: %s', (value) => {
+    expect(() =>
+      companyKnowledgeDoclingConfig({
+        COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS: value,
+      }),
+    ).toThrow('COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS');
   });
 });

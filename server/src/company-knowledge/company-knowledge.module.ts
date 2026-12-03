@@ -12,6 +12,16 @@ import { CompanyKnowledgeService } from './company-knowledge.service';
 import { CompanyKnowledgeTextExtractionService } from './company-knowledge-text-extraction.service';
 import { CompanyKnowledgeProcessingWorker } from './company-knowledge-processing.worker';
 import { CompanyKnowledgeStatusGateway } from './company-knowledge-status.gateway';
+import { CompanyKnowledgeDoclingHttpAdapter } from './company-knowledge-docling-http.adapter';
+import {
+  COMPANY_KNOWLEDGE_DOCLING_CONFIG,
+  companyKnowledgeDoclingConfig,
+  type CompanyKnowledgeDoclingConfig,
+} from './company-knowledge-docling.config';
+import {
+  COMPANY_KNOWLEDGE_DOCLING_TASK_PORT,
+  type CompanyKnowledgeDoclingTaskPort,
+} from './company-knowledge-docling-task.port';
 
 @Module({
   imports: [JwtModule.register({ secret: jwtConstants.secret })],
@@ -26,6 +36,21 @@ import { CompanyKnowledgeStatusGateway } from './company-knowledge-status.gatewa
     {
       provide: CompanyKnowledgeStorage,
       useFactory: () => createCompanyKnowledgeStorage(),
+    },
+    {
+      provide: COMPANY_KNOWLEDGE_DOCLING_CONFIG,
+      useFactory: () => companyKnowledgeDoclingConfig(),
+    },
+    {
+      provide: COMPANY_KNOWLEDGE_DOCLING_TASK_PORT,
+      inject: [COMPANY_KNOWLEDGE_DOCLING_CONFIG, CompanyKnowledgeStorage],
+      useFactory: (
+        config: CompanyKnowledgeDoclingConfig,
+        storage: CompanyKnowledgeStorage,
+      ): CompanyKnowledgeDoclingTaskPort | undefined =>
+        config.enabled
+          ? new CompanyKnowledgeDoclingHttpAdapter(storage, config)
+          : undefined,
     },
   ],
 })

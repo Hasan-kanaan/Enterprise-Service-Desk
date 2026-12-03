@@ -336,7 +336,7 @@ export class CompanyKnowledgeDoclingHttpAdapter implements CompanyKnowledgeDocli
       );
     const hasControlCharacters = containsControlCharacters(taskId);
     const id = taskId.trim();
-    if (hasControlCharacters || !id || id.length > 512)
+    if (hasControlCharacters || !id || id.length > 255)
       throw new CompanyKnowledgeDoclingTransportError(
         operation,
         'invalid response',
