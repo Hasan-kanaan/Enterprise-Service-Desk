@@ -88,7 +88,7 @@ ORDER BY "createdAt" ASC;
 
 After confirming it is safe to abandon, submit an authenticated request as `SUPER_ADMIN` to `POST /company-knowledge/versions/{versionId}/docling-attempts/{attemptId}/resolve-unknown` with a non-empty `reason` (maximum 1000 characters). The reason should record the operational evidence, not document contents, credentials, or raw upstream errors. The service records the administrator, timestamp, and reason on the attempt. Abandonment does not submit or retry the PDF; after the Docling task adapter is wired, a separate explicit request to `POST /company-knowledge/versions/{versionId}/retry` is required to create a new attempt.
 
-The durable task lifecycle is separated from its HTTP transport. Until a Docling task adapter is wired into the backend, PDFs without an attempt continue through the existing extraction path. Versions that already have a durable Docling attempt are left queued rather than being processed through a different path. No Docling service is contacted by this slice.
+The durable task lifecycle is separated from its HTTP transport. The standalone Docling HTTP adapter is disabled by default and is not registered or wired into the worker. PDFs without an attempt continue through the existing extraction path; versions that already have a durable Docling attempt are left queued rather than being processed through a different path.
 
 ## Technology and architecture
 
@@ -139,7 +139,7 @@ This invokes the root script to install the server and client independently usin
 
 Copy `server/.env.example` to `server/.env` and `client/.env.example` to `client/.env`. Configure local values in those ignored files. The backend uses `DATABASE_URL` for PostgreSQL and requires `INITIAL_SETUP_SECRET`; configure `JWT_SECRET`, `ALLOWED_ORIGINS`, and other values as appropriate for your environment. `start:dev` loads `server/.env`. The client-side `VITE_API_URL` is public configuration and must not contain secrets.
 
-Optional integration variables are listed by name in the examples: `GEMINI_API_KEY`, `AI_MODEL`, `MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_PUBLIC_URL`, `STORAGE_PROVIDER`, `ATTACHMENT_STORAGE_DIR`, `GCS_BUCKET_NAME`, and `GCS_PROJECT_ID`. GCS uses standard Google Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS` is optional); do not commit credential files. Review all options and security constraints in the [server environment example](server/.env.example) and [client environment example](client/.env.example).
+Optional integration variables are listed by name in the examples: `GEMINI_API_KEY`, `AI_MODEL`, `MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_PUBLIC_URL`, `STORAGE_PROVIDER`, `ATTACHMENT_STORAGE_DIR`, `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `COMPANY_KNOWLEDGE_DOCLING_ENABLED`, `COMPANY_KNOWLEDGE_DOCLING_BASE_URL`, `COMPANY_KNOWLEDGE_DOCLING_API_KEY`, `COMPANY_KNOWLEDGE_DOCLING_SUBMISSION_TIMEOUT_MS`, `COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS`, and `COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS`. GCS uses standard Google Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS` is optional); do not commit credential files. Review all options and security constraints in the [server environment example](server/.env.example) and [client environment example](client/.env.example).
 
 ### Prepare the database
 
