@@ -124,7 +124,7 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
       requestUrl = input;
       requestInit = init;
       return Promise.resolve(
-        jsonResponse({ task_id: 'task-1', task_status: 'pending' }),
+        jsonResponse({ task_id: ' task-1 ', task_status: 'pending' }),
       );
     };
     const adapter = new CompanyKnowledgeDoclingHttpAdapter(
@@ -154,6 +154,30 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
     expect(body).toContain('pdf bytes');
     expect(body).not.toContain('optional-secret');
   });
+
+  it.each([
+    ['oversized', 'x'.repeat(513)],
+    ['control-character', 'task-\n-1'],
+  ])(
+    'rejects a returned %s task ID as an ambiguous submission',
+    async (_kind, taskId) => {
+      const fetcher: typeof fetch = () =>
+        Promise.resolve(
+          jsonResponse({ task_id: taskId, task_status: 'pending' }),
+        );
+      const adapter = new CompanyKnowledgeDoclingHttpAdapter(
+        new FixtureCompanyKnowledgeStorage(),
+        config(),
+        fetcher,
+      );
+
+      await expect(adapter.submit('storage-key')).rejects.toMatchObject({
+        operation: 'submission',
+        kind: 'invalid response',
+        submissionOutcomeUnknown: true,
+      });
+    },
+  );
 
   it('omits the API-key header when no key is configured', async () => {
     let requestInit: RequestInit | undefined;

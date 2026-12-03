@@ -150,19 +150,11 @@ async function cancelResponseBody(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => undefined);
 }
 
-async function readBoundedJson(
-  response: Response,
+async function readBoundedBytes(
+  body: ReadableStream<Uint8Array>,
   limit: number,
-): Promise<unknown> {
-  if (!response.body) throw new InvalidResponseBodyError();
-
-  const contentLength = response.headers.get('content-length');
-  if (/^\d+$/.test(contentLength ?? '') && Number(contentLength) > limit) {
-    await cancelResponseBody(response);
-    throw new OversizedResponseBodyError();
-  }
-
-  const reader = response.body.getReader();
+): Promise<Buffer> {
+  const reader = body.getReader();
   const chunks: Buffer[] = [];
   let size = 0;
   try {
@@ -180,10 +172,26 @@ async function readBoundedJson(
     reader.releaseLock();
   }
 
+  const bytes = Buffer.concat(chunks, size);
+  chunks.length = 0;
+  return bytes;
+}
+
+async function readBoundedJson(
+  response: Response,
+  limit: number,
+): Promise<unknown> {
+  if (!response.body) throw new InvalidResponseBodyError();
+
+  const contentLength = response.headers.get('content-length');
+  if (/^\d+$/.test(contentLength ?? '') && Number(contentLength) > limit) {
+    await cancelResponseBody(response);
+    throw new OversizedResponseBodyError();
+  }
+
+  const bytes = await readBoundedBytes(response.body, limit);
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(
-      Buffer.concat(chunks, size),
-    );
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     return JSON.parse(text) as unknown;
   } catch {
     throw new InvalidResponseBodyError();
@@ -230,21 +238,14 @@ export class CompanyKnowledgeDoclingHttpAdapter implements CompanyKnowledgeDocli
       SUBMISSION_AND_STATUS_RESPONSE_LIMIT,
     );
 
-    if (!isRecord(response) || typeof response['task_id'] !== 'string')
+    if (!isRecord(response))
       throw new CompanyKnowledgeDoclingTransportError(
         'submission',
         'invalid response',
         undefined,
         true,
       );
-    const id = response['task_id'].trim();
-    if (!id)
-      throw new CompanyKnowledgeDoclingTransportError(
-        'submission',
-        'invalid response',
-        undefined,
-        true,
-      );
+    const id = this.validateTaskId(response['task_id'], 'submission', true);
     validatedTaskStatus(response['task_status'], 'submission', true);
     return id;
   }
@@ -321,12 +322,25 @@ export class CompanyKnowledgeDoclingHttpAdapter implements CompanyKnowledgeDocli
       throw new CompanyKnowledgeDoclingTransportError(operation, 'disabled');
   }
 
-  private validateTaskId(taskId: string, operation: DoclingOperation): string {
+  private validateTaskId(
+    taskId: unknown,
+    operation: DoclingOperation,
+    submissionOutcomeUnknown = false,
+  ): string {
+    if (typeof taskId !== 'string')
+      throw new CompanyKnowledgeDoclingTransportError(
+        operation,
+        'invalid response',
+        undefined,
+        submissionOutcomeUnknown,
+      );
     const id = taskId.trim();
     if (!id || id.length > 512 || containsControlCharacters(id))
       throw new CompanyKnowledgeDoclingTransportError(
         operation,
         'invalid response',
+        undefined,
+        submissionOutcomeUnknown,
       );
     return id;
   }
