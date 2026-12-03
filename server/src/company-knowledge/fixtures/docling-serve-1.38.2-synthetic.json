@@ -1,0 +1,587 @@
+{
+  "md_content": "## Docling Projection Synthetic Fixture\n\n## Section Heading\n\nOrdinary paragraph with the same phrase: repeated marker orange kite.\n\nUnicode: café, näive, 東京, and emoji 🧪.\n\nRepeated marker orange kite.\n\n<!-- image -->\n\n| Item      |   Count |\n|-----------|---------|\n| Apples    |       3 |\n| Oranges 5 |         |\n\n- First list entry\n- Second list entry\n\n## Second Page\n\nRepeated marker orange kite.\n\nEnd of synthetic test document.",
+  "json_content": {
+    "schema_name": "DoclingDocument",
+    "body": {
+      "children": [
+        {
+          "$ref": "#/texts/0"
+        },
+        {
+          "$ref": "#/texts/1"
+        },
+        {
+          "$ref": "#/texts/2"
+        },
+        {
+          "$ref": "#/texts/3"
+        },
+        {
+          "$ref": "#/groups/0"
+        },
+        {
+          "$ref": "#/texts/4"
+        },
+        {
+          "$ref": "#/texts/5"
+        },
+        {
+          "$ref": "#/pictures/0"
+        },
+        {
+          "$ref": "#/tables/0"
+        },
+        {
+          "$ref": "#/groups/1"
+        },
+        {
+          "$ref": "#/texts/11"
+        },
+        {
+          "$ref": "#/texts/12"
+        },
+        {
+          "$ref": "#/texts/13"
+        },
+        {
+          "$ref": "#/texts/14"
+        },
+        {
+          "$ref": "#/texts/15"
+        },
+        {
+          "$ref": "#/texts/16"
+        }
+      ]
+    },
+    "pages": {
+      "1": {
+        "page_no": 1
+      },
+      "2": {
+        "page_no": 2
+      }
+    },
+    "groups": [
+      {
+        "self_ref": "#/groups/0",
+        "label": "key_value_area",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "body"
+      },
+      {
+        "self_ref": "#/groups/1",
+        "label": "list",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [
+          {
+            "$ref": "#/texts/9"
+          },
+          {
+            "$ref": "#/texts/10"
+          }
+        ],
+        "content_layer": "body"
+      }
+    ],
+    "texts": [
+      {
+        "self_ref": "#/texts/0",
+        "label": "page_header",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "furniture",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 23.999999,
+              "t": 776.7376616529398,
+              "r": 84.8915108038524,
+              "b": 767.805748130181,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              16
+            ]
+          }
+        ],
+        "text": "12/3/26, 1:43 PM"
+      },
+      {
+        "self_ref": "#/texts/1",
+        "label": "section_header",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 77.99999675,
+              "t": 704.6637561354103,
+              "r": 456.8980666867297,
+              "b": 680.0884251281325,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              36
+            ]
+          }
+        ],
+        "text": "Docling Projection Synthetic Fixture",
+        "level": 1
+      },
+      {
+        "self_ref": "#/texts/2",
+        "label": "section_header",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 77.99999675,
+              "t": 665.4821171279787,
+              "r": 203.33185754323893,
+              "b": 647.6099108414039,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              15
+            ]
+          }
+        ],
+        "text": "Section Heading",
+        "level": 1
+      },
+      {
+        "self_ref": "#/texts/3",
+        "label": "text",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 77.99999675,
+              "t": 633.3632878898633,
+              "r": 460.20115070495143,
+              "b": 619.9570384484571,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              69
+            ]
+          }
+        ],
+        "text": "Ordinary paragraph with the same phrase: repeated marker orange kite."
+      },
+      {
+        "self_ref": "#/texts/4",
+        "label": "text",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 77.99999675,
+              "t": 607.4472733296973,
+              "r": 299.24413189149396,
+              "b": 591.6093833496094,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              40
+            ]
+          }
+        ],
+        "text": "Unicode: café, näive, 東京, and emoji 🧪."
+      },
+      {
+        "self_ref": "#/texts/5",
+        "label": "text",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 77.99999675,
+              "t": 580.1132901086132,
+              "r": 236.75389557525398,
+              "b": 566.707040667207,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              28
+            ]
+          }
+        ],
+        "text": "Repeated marker orange kite."
+      },
+      {
+        "self_ref": "#/texts/6",
+        "label": "text",
+        "parent": {
+          "$ref": "#/pictures/0"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 92.42577739892577,
+              "t": 550.8632913273633,
+              "r": 166.93358664443357,
+              "b": 537.4570418859571,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              10
+            ]
+          }
+        ],
+        "text": "Item Count"
+      },
+      {
+        "self_ref": "#/texts/7",
+        "label": "text",
+        "parent": {
+          "$ref": "#/pictures/0"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 81.74999659375,
+              "t": 532.8632920773632,
+              "r": 138.95507229020507,
+              "b": 519.457042635957,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              8
+            ]
+          }
+        ],
+        "text": "Apples 3"
+      },
+      {
+        "self_ref": "#/texts/8",
+        "label": "text",
+        "parent": {
+          "$ref": "#/pictures/0"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 81.74999659375,
+              "t": 514.8632928273632,
+              "r": 138.95507229020507,
+              "b": 501.45704338595704,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              9
+            ]
+          }
+        ],
+        "text": "Oranges 5"
+      },
+      {
+        "self_ref": "#/texts/9",
+        "label": "list_item",
+        "parent": {
+          "$ref": "#/groups/1"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 107.99999549999998,
+              "t": 485.61329404611325,
+              "r": 179.33788292758788,
+              "b": 472.207044604707,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              16
+            ]
+          }
+        ],
+        "text": "First list entry"
+      },
+      {
+        "self_ref": "#/texts/10",
+        "label": "list_item",
+        "parent": {
+          "$ref": "#/groups/1"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 107.99999549999998,
+              "t": 472.1132946086133,
+              "r": 196.71092900371096,
+              "b": 458.707045167207,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              17
+            ]
+          }
+        ],
+        "text": "Second list entry"
+      },
+      {
+        "self_ref": "#/texts/11",
+        "label": "page_footer",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "furniture",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 23.999999,
+              "t": 23.737693027939827,
+              "r": 587.9932883751558,
+              "b": 14.805779505180908,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              125
+            ]
+          }
+        ],
+        "text": "data:text/html;charset=utf-8,%3C!doctype%20html%3E%3Chtml%3E%3Chead%3E%3Cmeta%20charset%3D%22utf-8%22%3E%3Cstyle%3E%40pa… 1/2"
+      },
+      {
+        "self_ref": "#/texts/12",
+        "label": "page_header",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "furniture",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 23.999999,
+              "t": 776.7376616529398,
+              "r": 84.8915108038524,
+              "b": 767.805748130181,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              16
+            ]
+          }
+        ],
+        "text": "12/3/26, 1:43 PM"
+      },
+      {
+        "self_ref": "#/texts/13",
+        "label": "section_header",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 77.99999675,
+              "t": 706.7321154092288,
+              "r": 178.4607717732842,
+              "b": 688.8599091226541,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              11
+            ]
+          }
+        ],
+        "text": "Second Page",
+        "level": 1
+      },
+      {
+        "self_ref": "#/texts/14",
+        "label": "text",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 77.99999675,
+              "t": 675.3632861398634,
+              "r": 236.75389557525398,
+              "b": 661.9570366984572,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              28
+            ]
+          }
+        ],
+        "text": "Repeated marker orange kite."
+      },
+      {
+        "self_ref": "#/texts/15",
+        "label": "text",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 77.99999675,
+              "t": 649.8632872023634,
+              "r": 245.42577033392587,
+              "b": 636.4570377609572,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              31
+            ]
+          }
+        ],
+        "text": "End of synthetic test document."
+      },
+      {
+        "self_ref": "#/texts/16",
+        "label": "page_footer",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "furniture",
+        "prov": [
+          {
+            "page_no": 2,
+            "bbox": {
+              "l": 23.999999,
+              "t": 23.737693027939827,
+              "r": 587.9932883751558,
+              "b": 14.805779505180908,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              125
+            ]
+          }
+        ],
+        "text": "data:text/html;charset=utf-8,%3C!doctype%20html%3E%3Chtml%3E%3Chead%3E%3Cmeta%20charset%3D%22utf-8%22%3E%3Cstyle%3E%40pa… 2/2"
+      }
+    ],
+    "pictures": [
+      {
+        "self_ref": "#/pictures/0",
+        "label": "picture",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "children": [
+          {
+            "$ref": "#/texts/6"
+          },
+          {
+            "$ref": "#/texts/7"
+          },
+          {
+            "$ref": "#/texts/8"
+          }
+        ],
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 78.13429260253906,
+              "t": 554.7049865722656,
+              "r": 170.63294982910156,
+              "b": 497.57391357421875,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    ],
+    "tables": [
+      {
+        "self_ref": "#/tables/0",
+        "label": "table",
+        "parent": {
+          "$ref": "#/body"
+        },
+        "content_layer": "body",
+        "prov": [
+          {
+            "page_no": 1,
+            "bbox": {
+              "l": 78.13429260253906,
+              "t": 554.7049865722656,
+              "r": 170.63294982910156,
+              "b": 497.57391357421875,
+              "coord_origin": "BOTTOMLEFT"
+            },
+            "charspan": [
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    ],
+    "key_value_items": [],
+    "form_items": []
+  }
+}

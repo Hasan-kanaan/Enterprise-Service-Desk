@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   CompanyKnowledgeDoclingResultValidationError,
   parseCompanyKnowledgeDoclingResult,
@@ -89,6 +91,19 @@ function rawResult(
         },
       } as const),
   };
+}
+
+function isGenuineDoclingFixture(
+  value: unknown,
+): value is { md_content: string; json_content: unknown } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    'md_content' in value &&
+    typeof value.md_content === 'string' &&
+    'json_content' in value
+  );
 }
 
 describe('Company Knowledge Docling result validation', () => {
@@ -709,5 +724,50 @@ describe('docling-markdown-projection-v1', () => {
     expect(
       result.structuredDocument?.items.get('#/texts/0')?.provenance,
     ).toHaveLength(1);
+  });
+
+  it('preserves genuine Docling Markdown and provenance when structures are unprojectable', () => {
+    // Genuine conversion from quay.io/docling-project/docling-serve-cu130:v1.38.2;
+    // runtime metadata reported docling-core 2.104.0 but no `docling` distribution.
+    const fixtureValue: unknown = JSON.parse(
+      readFileSync(
+        join(__dirname, 'fixtures', 'docling-serve-1.38.2-synthetic.json'),
+        'utf8',
+      ),
+    );
+    if (!isGenuineDoclingFixture(fixtureValue))
+      throw new Error('Genuine Docling fixture is invalid');
+    const fixture = fixtureValue;
+    const result = parseCompanyKnowledgeDoclingResult(fixture);
+    const projection = projectCompanyKnowledgeDoclingMarkdown(result);
+
+    expect(result.markdown).toBe(fixture.md_content);
+    expect(result.markdown).toContain('emoji 🧪');
+    expect(result.provenanceStatus).toBe('PARTIAL');
+    expect(result.validationIssues).toEqual(
+      expect.arrayContaining(['PROVENANCE_INVALID', 'ITEM_PROVENANCE_MISSING']),
+    );
+    expect(
+      result.structuredDocument?.items.get('#/texts/9')?.provenance[0],
+    ).toMatchObject({
+      sourceCharStart: 0,
+      sourceCharEnd: 16,
+      sourceTextBoundsStatus: 'VERIFIED',
+    });
+    expect(
+      result.structuredDocument?.items.get('#/tables/0')?.provenance,
+    ).toEqual([]);
+    expect(projection).toMatchObject({
+      projectionEquality: 'UNPROJECTABLE',
+      provenanceStatus: 'PARTIAL',
+      mappingStatus: 'UNAVAILABLE',
+      provenanceAccounting: {
+        inScopeAssertions: 13,
+        unmappableAssertions: 13,
+        outsideScopeAssertions: 4,
+      },
+      sourceSegments: [],
+    });
+    expect(projection.projectedMarkdown).toBeNull();
   });
 });
