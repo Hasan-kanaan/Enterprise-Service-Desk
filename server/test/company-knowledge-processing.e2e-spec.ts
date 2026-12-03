@@ -13,6 +13,7 @@ import { CompanyKnowledgeStatusGateway } from '../src/company-knowledge/company-
 import { CompanyKnowledgeStorage } from '../src/company-knowledge/company-knowledge.storage';
 import { CompanyKnowledgeService } from '../src/company-knowledge/company-knowledge.service';
 import { CompanyKnowledgeTextExtractionService } from '../src/company-knowledge/company-knowledge-text-extraction.service';
+import { parseCompanyKnowledgeDoclingResult } from '../src/company-knowledge/company-knowledge-docling-result.dto';
 import type { CompanyKnowledgeDoclingTaskPort } from '../src/company-knowledge/company-knowledge-docling-task.port';
 import type { CompanyKnowledgeDoclingResult } from '../src/company-knowledge/company-knowledge-docling-result.dto';
 
@@ -64,6 +65,63 @@ function doclingResult(markdown: string): CompanyKnowledgeDoclingResult {
     provenanceStatus: 'UNAVAILABLE',
     validationIssues: ['STRUCTURED_DOCUMENT_INVALID'],
   };
+}
+
+function mappedDoclingResult(
+  markdown: string,
+  includeUnverifiedTable = false,
+): CompanyKnowledgeDoclingResult {
+  const bbox = {
+    l: 10,
+    t: 10,
+    r: 40,
+    b: 20,
+    coord_origin: 'TOPLEFT',
+  };
+  const jsonDocument = {
+    schema_name: 'DoclingDocument',
+    version: '1.0.0',
+    name: 'integration-test',
+    body: {
+      self_ref: '#/body',
+      children: [{ $ref: '#/texts/0' }],
+    },
+    texts: [
+      {
+        self_ref: '#/texts/0',
+        parent: { $ref: '#/body' },
+        label: 'text',
+        text: markdown,
+        orig: markdown,
+        children: [],
+        content_layer: 'body',
+        prov: [
+          {
+            page_no: 1,
+            charspan: [0, Array.from(markdown).length],
+            bbox,
+          },
+        ],
+      },
+    ],
+    tables: includeUnverifiedTable
+      ? [
+          {
+            self_ref: '#/tables/0',
+            parent: null,
+            label: 'table',
+            children: [],
+            content_layer: 'body',
+            prov: [{ page_no: 1, charspan: [1, 2], bbox }],
+          },
+        ]
+      : [],
+    pages: { '1': { page_no: 1, size: { width: 100, height: 100 } } },
+  };
+  return parseCompanyKnowledgeDoclingResult({
+    md_content: markdown,
+    json_content: jsonDocument,
+  });
 }
 
 async function waitForStart(started: Promise<void>, operation: string) {
@@ -230,6 +288,12 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
 
   async function cleanupFixture(fixture: TestFixture) {
     if (fixture.versionIds.length > 0) {
+      const revisionCount =
+        await client().companyKnowledgeExtractionRevision.count({
+          where: { versionId: { in: fixture.versionIds } },
+        });
+      // Revisions are append-only and restrict version deletion; schema teardown removes them.
+      if (revisionCount > 0) return;
       await client().companyKnowledgeExtractedText.deleteMany({
         where: { versionId: { in: fixture.versionIds } },
       });
@@ -248,10 +312,315 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       );
   }
 
+  it('persists local text revisions with identity provenance and legacy API compatibility', async () => {
+    const fixture = await createFixture();
+    let worker: CompanyKnowledgeProcessingWorker | undefined;
+    try {
+      const text = 'Policy text 😀\n';
+      const version = await createVersion(fixture, fixture.userIds[0]);
+      worker = makeWorker(() => Promise.resolve(text));
+      await runWorker(worker);
+
+      const revision =
+        await client().companyKnowledgeExtractionRevision.findUniqueOrThrow({
+          where: {
+            versionId_revisionNumber: {
+              versionId: version.id,
+              revisionNumber: 1,
+            },
+          },
+        });
+      expect(revision).toMatchObject({
+        text,
+        sourceSha256: 'a'.repeat(64),
+        extractorVersion: 'company-knowledge-local-text-v1',
+        normalizationVersion: 'identity-v1',
+        projectionVersion: 'not-applicable-v1',
+        provenanceStatus: 'VERIFIED',
+      });
+
+      const spans = await client().companyKnowledgeRevisionSourceSpan.findMany({
+        where: { revisionId: revision.id },
+        orderBy: { ordinal: 'asc' },
+      });
+      expect(spans).toHaveLength(1);
+      expect(spans[0]).toMatchObject({
+        sourceKind: 'TEXT_FILE',
+        coordinateSystem: 'REVISION_UTF16',
+        sourceCharStart: 0,
+        sourceCharEnd: text.length,
+        revisionStartUtf16: 0,
+        revisionEndUtf16: text.length,
+        mappingStatus: 'VERIFIED',
+      });
+      expect(
+        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+          where: { id: version.id },
+          select: { status: true },
+        }),
+      ).toEqual({ status: CompanyKnowledgeVersionStatus.READY_FOR_REVIEW });
+      await expect(makeService().extractedText(version.id)).resolves.toEqual({
+        text,
+      });
+    } finally {
+      await worker?.onModuleDestroy();
+      await cleanupFixture(fixture);
+    }
+  });
+
+  it('persists local PDF text without fabricated provenance', async () => {
+    const fixture = await createFixture();
+    let worker: CompanyKnowledgeProcessingWorker | undefined;
+    try {
+      const version = await createVersion(fixture, fixture.userIds[0], {
+        contentType: 'application/pdf',
+      });
+      worker = makeWorker(() => Promise.resolve('PDF extracted text'));
+      await runWorker(worker);
+
+      const revision =
+        await client().companyKnowledgeExtractionRevision.findUniqueOrThrow({
+          where: {
+            versionId_revisionNumber: {
+              versionId: version.id,
+              revisionNumber: 1,
+            },
+          },
+        });
+      expect(revision).toMatchObject({
+        text: 'PDF extracted text',
+        extractorVersion: 'company-knowledge-local-pdf-text-v1',
+        provenanceStatus: 'UNAVAILABLE',
+      });
+      expect(
+        await client().companyKnowledgeRevisionSourceSpan.count({
+          where: { revision: { versionId: version.id } },
+        }),
+      ).toBe(0);
+      await expect(makeService().extractedText(version.id)).resolves.toEqual({
+        text: 'PDF extracted text',
+      });
+      expect(
+        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+          where: { id: version.id },
+          select: { status: true },
+        }),
+      ).toEqual({ status: CompanyKnowledgeVersionStatus.READY_FOR_REVIEW });
+    } finally {
+      await worker?.onModuleDestroy();
+      await cleanupFixture(fixture);
+    }
+  });
+
+  it('numbers later revisions from the existing maximum and updates the legacy text row', async () => {
+    const fixture = await createFixture();
+    const workers: CompanyKnowledgeProcessingWorker[] = [];
+    try {
+      const version = await createVersion(fixture, fixture.userIds[0]);
+      const firstWorker = makeWorker(() => Promise.resolve('first extraction'));
+      workers.push(firstWorker);
+      await runWorker(firstWorker);
+
+      const firstRevision =
+        await client().companyKnowledgeExtractionRevision.findUniqueOrThrow({
+          where: {
+            versionId_revisionNumber: {
+              versionId: version.id,
+              revisionNumber: 1,
+            },
+          },
+        });
+      await client().companyKnowledgeExtractionRevision.create({
+        data: {
+          versionId: version.id,
+          revisionNumber: 2,
+          text: 'another prior immutable revision',
+          sourceSha256: 'a'.repeat(64),
+          extractorVersion: 'test-existing-revision',
+          normalizationVersion: 'identity-v1',
+          projectionVersion: 'not-applicable-v1',
+          provenanceStatus: 'UNAVAILABLE',
+        },
+      });
+
+      await client().companyKnowledgeDocumentVersion.update({
+        where: { id: version.id },
+        data: { status: CompanyKnowledgeVersionStatus.FAILED },
+      });
+      await expect(makeService().retry(version.id)).resolves.toEqual({
+        versionId: version.id,
+        status: 'UPLOADED',
+      });
+      const legacyBefore = await client().companyKnowledgeExtractedText.create({
+        data: { versionId: version.id, text: 'existing compatibility row' },
+      });
+
+      const nextWorker = makeWorker(() => Promise.resolve('second extraction'));
+      workers.push(nextWorker);
+      await runWorker(nextWorker);
+
+      const revisions =
+        await client().companyKnowledgeExtractionRevision.findMany({
+          where: { versionId: version.id },
+          orderBy: { revisionNumber: 'asc' },
+        });
+      expect(
+        revisions.map(({ revisionNumber, text }) => [revisionNumber, text]),
+      ).toEqual([
+        [1, 'first extraction'],
+        [2, 'another prior immutable revision'],
+        [3, 'second extraction'],
+      ]);
+      expect(revisions[0]).toMatchObject({
+        id: firstRevision.id,
+        text: 'first extraction',
+      });
+      const legacyAfter =
+        await client().companyKnowledgeExtractedText.findUniqueOrThrow({
+          where: { versionId: version.id },
+        });
+      expect(legacyAfter).toMatchObject({
+        id: legacyBefore.id,
+        text: 'second extraction',
+      });
+      await expect(makeService().extractedText(version.id)).resolves.toEqual({
+        text: 'second extraction',
+      });
+    } finally {
+      await Promise.all(workers.map((worker) => worker.onModuleDestroy()));
+      await cleanupFixture(fixture);
+    }
+  });
+
+  it('persists fully mapped Docling provenance with exact astral Unicode UTF-16 offsets', async () => {
+    const fixture = await createFixture();
+    let worker: CompanyKnowledgeProcessingWorker | undefined;
+    try {
+      const markdown = 'Text 😀';
+      const version = await createVersion(fixture, fixture.userIds[0], {
+        contentType: 'application/pdf',
+      });
+      const getResult = jest
+        .fn()
+        .mockResolvedValue(mappedDoclingResult(markdown));
+      const port: CompanyKnowledgeDoclingTaskPort = {
+        submit: jest.fn().mockResolvedValue('mapped-task'),
+        poll: jest.fn().mockResolvedValue('SUCCEEDED'),
+        getResult,
+      };
+      worker = makeWorker(jest.fn(), port);
+      await runWorker(worker);
+
+      const revision =
+        await client().companyKnowledgeExtractionRevision.findUniqueOrThrow({
+          where: {
+            versionId_revisionNumber: {
+              versionId: version.id,
+              revisionNumber: 1,
+            },
+          },
+        });
+      expect(revision).toMatchObject({
+        text: markdown,
+        provenanceStatus: 'VERIFIED',
+        projectionVersion: 'docling-markdown-projection-v1',
+      });
+      const span =
+        await client().companyKnowledgeRevisionSourceSpan.findFirstOrThrow({
+          where: { revisionId: revision.id },
+        });
+      expect(span).toMatchObject({
+        sourceKind: 'DOCLING_ITEM',
+        coordinateSystem: 'DOCLING_ITEM_CODEPOINT',
+        sourceItemRef: '#/texts/0',
+        sourceCharStart: 0,
+        sourceCharEnd: Array.from(markdown).length,
+        revisionStartUtf16: 0,
+        revisionEndUtf16: markdown.length,
+        mappingStatus: 'VERIFIED',
+      });
+      expect(
+        await client().companyKnowledgeDoclingAttempt.findFirstOrThrow({
+          where: { versionId: version.id },
+        }),
+      ).toMatchObject({
+        state: 'COMPLETED',
+        doclingTaskId: 'mapped-task',
+      });
+      await expect(makeService().extractedText(version.id)).resolves.toEqual({
+        text: markdown,
+      });
+      expect(getResult).toHaveBeenCalledWith('mapped-task');
+    } finally {
+      await worker?.onModuleDestroy();
+      await cleanupFixture(fixture);
+    }
+  });
+
+  it('persists out-of-scope Docling provenance as unverified while retaining exact Markdown', async () => {
+    const fixture = await createFixture();
+    let worker: CompanyKnowledgeProcessingWorker | undefined;
+    try {
+      const markdown = 'A😀B';
+      const version = await createVersion(fixture, fixture.userIds[0], {
+        contentType: 'application/pdf',
+      });
+      const port: CompanyKnowledgeDoclingTaskPort = {
+        submit: jest.fn().mockResolvedValue('partial-task'),
+        poll: jest.fn().mockResolvedValue('SUCCEEDED'),
+        getResult: jest
+          .fn()
+          .mockResolvedValue(mappedDoclingResult(markdown, true)),
+      };
+      worker = makeWorker(jest.fn(), port);
+      await runWorker(worker);
+
+      const revision =
+        await client().companyKnowledgeExtractionRevision.findUniqueOrThrow({
+          where: {
+            versionId_revisionNumber: {
+              versionId: version.id,
+              revisionNumber: 1,
+            },
+          },
+        });
+      expect(revision).toMatchObject({
+        text: markdown,
+        provenanceStatus: 'PARTIAL',
+      });
+      const spans = await client().companyKnowledgeRevisionSourceSpan.findMany({
+        where: { revisionId: revision.id },
+        orderBy: { ordinal: 'asc' },
+      });
+      expect(spans).toHaveLength(2);
+      expect(spans[0]).toMatchObject({
+        sourceItemRef: '#/texts/0',
+        sourceCharStart: 0,
+        sourceCharEnd: 3,
+        revisionStartUtf16: 0,
+        revisionEndUtf16: 4,
+        mappingStatus: 'VERIFIED',
+      });
+      expect(spans[1]).toMatchObject({
+        sourceItemRef: '#/tables/0',
+        sourceCharStart: 1,
+        sourceCharEnd: 2,
+        revisionStartUtf16: null,
+        revisionEndUtf16: null,
+        mappingStatus: 'UNVERIFIED',
+      });
+    } finally {
+      await worker?.onModuleDestroy();
+      await cleanupFixture(fixture);
+    }
+  });
+
   it('validates mapped and unmapped chunk source associations in PostgreSQL', async () => {
     const fixture = await createFixture();
     const userId = fixture.userIds[0];
-    const version = await createVersion(fixture, userId);
+    const version = await createVersion(fixture, userId, {
+      status: CompanyKnowledgeVersionStatus.READY_FOR_REVIEW,
+    });
     const revision = await client().companyKnowledgeExtractionRevision.create({
       data: {
         versionId: version.id,
@@ -316,6 +685,31 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       }),
     ).resolves.toMatchObject({ mappingStatus: 'MAPPED' });
 
+    const unverifiedSpan =
+      await client().companyKnowledgeRevisionSourceSpan.create({
+        data: {
+          revisionId: revision.id,
+          ordinal: 2,
+          sourceKind: 'DOCLING_ITEM',
+          coordinateSystem: 'DOCLING_ITEM_CODEPOINT',
+          sourceItemRef: 'item-unverified',
+          sourceCharStart: 0,
+          sourceCharEnd: 1,
+          mappingStatus: 'UNVERIFIED',
+        },
+      });
+    await expect(
+      client().companyKnowledgeChunkSourceAssociation.create({
+        data: {
+          ...mapped,
+          ordinal: 8,
+          sourceSpanId: unverifiedSpan.id,
+          sourceCharStart: 0,
+          sourceCharEnd: 1,
+        },
+      }),
+    ).rejects.toThrow();
+
     await expect(
       client().companyKnowledgeChunkSourceAssociation.create({
         data: { ...mapped, ordinal: 2, sourceCharStart: null },
@@ -365,6 +759,81 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
     }
   });
 
+  it('enforces append-only revision and source-span constraints in PostgreSQL', async () => {
+    const fixture = await createFixture();
+    try {
+      const version = await createVersion(fixture, fixture.userIds[0], {
+        status: CompanyKnowledgeVersionStatus.READY_FOR_REVIEW,
+      });
+      const revision = await client().companyKnowledgeExtractionRevision.create(
+        {
+          data: {
+            versionId: version.id,
+            revisionNumber: 1,
+            text: 'Immutable text',
+            sourceSha256: 'a'.repeat(64),
+            extractorVersion: 'test',
+            normalizationVersion: 'test',
+            projectionVersion: 'test',
+            provenanceStatus: 'PARTIAL',
+          },
+        },
+      );
+      const span = await client().companyKnowledgeRevisionSourceSpan.create({
+        data: {
+          revisionId: revision.id,
+          ordinal: 1,
+          sourceKind: 'DOCLING_ITEM',
+          coordinateSystem: 'DOCLING_ITEM_CODEPOINT',
+          sourceItemRef: '#/tables/0',
+          sourceCharStart: 2,
+          sourceCharEnd: 4,
+          mappingStatus: 'UNVERIFIED',
+        },
+      });
+
+      await expect(
+        client().companyKnowledgeExtractionRevision.update({
+          where: { id: revision.id },
+          data: { text: 'Mutated text' },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        client().companyKnowledgeExtractionRevision.delete({
+          where: { id: revision.id },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        client().companyKnowledgeRevisionSourceSpan.update({
+          where: { id: span.id },
+          data: { sourceCharEnd: 5 },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        client().companyKnowledgeRevisionSourceSpan.delete({
+          where: { id: span.id },
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        client().companyKnowledgeExtractionRevision.findUniqueOrThrow({
+          where: { id: revision.id },
+        }),
+      ).resolves.toMatchObject({ text: 'Immutable text' });
+      await expect(
+        client().companyKnowledgeRevisionSourceSpan.findUniqueOrThrow({
+          where: { id: span.id },
+        }),
+      ).resolves.toMatchObject({
+        sourceCharStart: 2,
+        sourceCharEnd: 4,
+        mappingStatus: 'UNVERIFIED',
+      });
+    } finally {
+      await cleanupFixture(fixture);
+    }
+  });
+
   function makeWorker(
     extract: (storageKey: string, contentType: string) => Promise<string>,
     doclingTasks?: CompanyKnowledgeDoclingTaskPort,
@@ -380,6 +849,16 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
         emitStatus: () => Promise.resolve(),
       } as unknown as CompanyKnowledgeStatusGateway,
       doclingTasks,
+    );
+  }
+
+  function makeService() {
+    return new CompanyKnowledgeService(
+      client() as unknown as PrismaService,
+      {} as CompanyKnowledgeStorage,
+      {
+        emitStatus: () => Promise.resolve(),
+      } as unknown as CompanyKnowledgeStatusGateway,
     );
   }
 
@@ -626,6 +1105,16 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
           where: { versionId: version.id },
         }),
       ).toBe(0);
+      expect(
+        await client().companyKnowledgeExtractionRevision.count({
+          where: { versionId: version.id },
+        }),
+      ).toBe(0);
+      expect(
+        await client().companyKnowledgeRevisionSourceSpan.count({
+          where: { revision: { versionId: version.id } },
+        }),
+      ).toBe(0);
 
       newResult.resolve('current worker complete text');
       await newRun;
@@ -644,6 +1133,11 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
         CompanyKnowledgeVersionStatus.READY_FOR_REVIEW,
       );
       expect(extracted).toEqual({ text: 'current worker complete text' });
+      expect(
+        await client().companyKnowledgeExtractionRevision.count({
+          where: { versionId: version.id },
+        }),
+      ).toBe(1);
     } finally {
       oldResult.resolve('test cleanup');
       newResult.resolve('test cleanup');
@@ -653,85 +1147,139 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
     }
   });
 
-  it('rolls back Docling completion writes when the version transition fails', async () => {
-    const fixture = await createFixture();
-    const workers: CompanyKnowledgeProcessingWorker[] = [];
-    const triggerName = `docling_completion_rollback_${fixture.userIds[0]}`;
-    let functionCreated = false;
-    let triggerCreated = false;
-    try {
-      const version = await createVersion(fixture, fixture.userIds[0], {
-        contentType: 'application/pdf',
-      });
-      await connection().query(
-        `CREATE FUNCTION "${triggerName}"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."id" = ${version.id} AND NEW."status" = 'READY_FOR_REVIEW' THEN RAISE EXCEPTION 'Injected Docling completion rollback'; END IF; RETURN NEW; END $$`,
-      );
-      functionCreated = true;
-      await connection().query(
-        `CREATE TRIGGER "${triggerName}" BEFORE UPDATE ON "CompanyKnowledgeDocumentVersion" FOR EACH ROW EXECUTE FUNCTION "${triggerName}"()`,
-      );
-      triggerCreated = true;
-
-      const getResult = jest
-        .fn()
-        .mockResolvedValue(doclingResult('# validated Markdown'));
-      const port: CompanyKnowledgeDoclingTaskPort = {
-        submit: jest.fn().mockResolvedValue('rollback-test-task'),
-        poll: jest.fn().mockResolvedValue('SUCCEEDED'),
-        getResult,
-      };
-      const worker = makeWorker(jest.fn(), port);
-      workers.push(worker);
-
-      await runWorker(worker);
-
-      expect(getResult).toHaveBeenCalledWith('rollback-test-task');
-      const persistedAttempt =
-        await client().companyKnowledgeDoclingAttempt.findFirstOrThrow({
-          where: { versionId: version.id },
+  it.each([
+    'revision creation',
+    'source-span creation',
+    'legacy text upsert',
+    'attempt completion',
+    'final version transition',
+  ] as const)(
+    'rolls back all Docling completion writes when PostgreSQL rejects %s',
+    async (failurePoint) => {
+      const fixture = await createFixture();
+      const workers: CompanyKnowledgeProcessingWorker[] = [];
+      const triggerSuffix = randomUUID().replaceAll('-', '').slice(0, 10);
+      const triggerName = `ck_rollback_${triggerSuffix}`;
+      const functionName = `${triggerName}_fn`;
+      let triggerTable:
+        | 'CompanyKnowledgeExtractionRevision'
+        | 'CompanyKnowledgeRevisionSourceSpan'
+        | 'CompanyKnowledgeExtractedText'
+        | 'CompanyKnowledgeDoclingAttempt'
+        | 'CompanyKnowledgeDocumentVersion'
+        | undefined;
+      let functionCreated = false;
+      let triggerCreated = false;
+      try {
+        const version = await createVersion(fixture, fixture.userIds[0], {
+          contentType: 'application/pdf',
         });
-      const persistedVersion =
-        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
-          where: { id: version.id },
-          select: {
-            status: true,
-            processingWorkerId: true,
-            processingLeaseToken: true,
-            processingLeaseExpiresAt: true,
+        const failure = {
+          'revision creation': {
+            table: 'CompanyKnowledgeExtractionRevision' as const,
+            event: 'INSERT',
+            condition: `NEW."versionId" = ${version.id}`,
           },
-        });
-
-      expect(persistedAttempt).toMatchObject({
-        state: 'SUBMITTED',
-        doclingTaskId: 'rollback-test-task',
-        completedAt: null,
-      });
-      expect(
-        await client().companyKnowledgeExtractedText.count({
-          where: { versionId: version.id },
-        }),
-      ).toBe(0);
-      expect(persistedVersion.status).toBe(
-        CompanyKnowledgeVersionStatus.PROCESSING,
-      );
-      expect(persistedVersion.processingWorkerId).not.toBeNull();
-      expect(persistedVersion.processingLeaseToken).not.toBeNull();
-      expect(
-        persistedVersion.processingLeaseExpiresAt!.getTime(),
-      ).toBeGreaterThan(Date.now());
-    } finally {
-      if (triggerCreated) {
+          'source-span creation': {
+            table: 'CompanyKnowledgeRevisionSourceSpan' as const,
+            event: 'INSERT',
+            condition: 'TRUE',
+          },
+          'legacy text upsert': {
+            table: 'CompanyKnowledgeExtractedText' as const,
+            event: 'INSERT OR UPDATE',
+            condition: `NEW."versionId" = ${version.id}`,
+          },
+          'attempt completion': {
+            table: 'CompanyKnowledgeDoclingAttempt' as const,
+            event: 'UPDATE',
+            condition: `NEW."versionId" = ${version.id} AND NEW."state" = 'COMPLETED'`,
+          },
+          'final version transition': {
+            table: 'CompanyKnowledgeDocumentVersion' as const,
+            event: 'UPDATE',
+            condition: `NEW."id" = ${version.id} AND NEW."status" = 'READY_FOR_REVIEW'`,
+          },
+        }[failurePoint];
+        triggerTable = failure.table;
         await connection().query(
-          `DROP TRIGGER IF EXISTS "${triggerName}" ON "CompanyKnowledgeDocumentVersion"`,
+          `CREATE FUNCTION "${functionName}"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF ${failure.condition} THEN RAISE EXCEPTION 'Injected ${failurePoint} failure'; END IF; RETURN NEW; END $$`,
         );
+        functionCreated = true;
+        await connection().query(
+          `CREATE TRIGGER "${triggerName}" BEFORE ${failure.event} ON "${failure.table}" FOR EACH ROW EXECUTE FUNCTION "${functionName}"()`,
+        );
+        triggerCreated = true;
+
+        const getResult = jest
+          .fn()
+          .mockResolvedValue(mappedDoclingResult('Rollback 😀'));
+        const port: CompanyKnowledgeDoclingTaskPort = {
+          submit: jest.fn().mockResolvedValue('rollback-test-task'),
+          poll: jest.fn().mockResolvedValue('SUCCEEDED'),
+          getResult,
+        };
+        const worker = makeWorker(jest.fn(), port);
+        workers.push(worker);
+        await runWorker(worker);
+
+        expect(getResult).toHaveBeenCalledWith('rollback-test-task');
+        expect(
+          await client().companyKnowledgeExtractionRevision.count({
+            where: { versionId: version.id },
+          }),
+        ).toBe(0);
+        expect(
+          await client().companyKnowledgeRevisionSourceSpan.count({
+            where: { revision: { versionId: version.id } },
+          }),
+        ).toBe(0);
+        expect(
+          await client().companyKnowledgeExtractedText.count({
+            where: { versionId: version.id },
+          }),
+        ).toBe(0);
+        expect(
+          await client().companyKnowledgeDoclingAttempt.findFirstOrThrow({
+            where: { versionId: version.id },
+          }),
+        ).toMatchObject({
+          state: 'SUBMITTED',
+          doclingTaskId: 'rollback-test-task',
+          completedAt: null,
+        });
+        const persistedVersion =
+          await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+            where: { id: version.id },
+            select: {
+              status: true,
+              processingWorkerId: true,
+              processingLeaseToken: true,
+              processingLeaseExpiresAt: true,
+            },
+          });
+        expect(persistedVersion.status).toBe(
+          CompanyKnowledgeVersionStatus.PROCESSING,
+        );
+        expect(persistedVersion.processingWorkerId).not.toBeNull();
+        expect(persistedVersion.processingLeaseToken).not.toBeNull();
+        expect(
+          persistedVersion.processingLeaseExpiresAt!.getTime(),
+        ).toBeGreaterThan(Date.now());
+      } finally {
+        if (triggerCreated && triggerTable)
+          await connection().query(
+            `DROP TRIGGER IF EXISTS "${triggerName}" ON "${triggerTable}"`,
+          );
+        if (functionCreated)
+          await connection().query(
+            `DROP FUNCTION IF EXISTS "${functionName}"()`,
+          );
+        await Promise.all(workers.map((worker) => worker.onModuleDestroy()));
+        await cleanupFixture(fixture);
       }
-      if (functionCreated) {
-        await connection().query(`DROP FUNCTION IF EXISTS "${triggerName}"()`);
-      }
-      await Promise.all(workers.map((worker) => worker.onModuleDestroy()));
-      await cleanupFixture(fixture);
-    }
-  });
+    },
+  );
 
   it('rejects stale Docling terminal failure after another worker reclaims the lease', async () => {
     const fixture = await createFixture();
@@ -883,6 +1431,8 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
     const fixture = await createFixture();
     const firstPoll = deferred<'PENDING' | 'SUCCEEDED' | 'FAILED'>();
     const firstPollStarted = deferred<void>();
+    const secondPollResult = deferred<'PENDING' | 'SUCCEEDED' | 'FAILED'>();
+    const secondPollStarted = deferred<void>();
     const workers: CompanyKnowledgeProcessingWorker[] = [];
     const running: Promise<void>[] = [];
     try {
@@ -919,7 +1469,10 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
         },
       });
       const secondSubmit = jest.fn();
-      const secondPoll = jest.fn().mockResolvedValue('SUCCEEDED');
+      const secondPoll = jest.fn(() => {
+        secondPollStarted.resolve(undefined);
+        return secondPollResult.promise;
+      });
       const secondGetResult = jest
         .fn()
         .mockResolvedValue(doclingResult('# current output'));
@@ -932,13 +1485,50 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       workers.push(secondWorker);
       const secondRun = runWorker(secondWorker);
       running.push(secondRun);
-      await secondRun;
+      await waitForStart(
+        secondPollStarted.promise,
+        'the recovered Docling poll',
+      );
 
       expect(secondSubmit).not.toHaveBeenCalled();
       expect(secondPoll).toHaveBeenCalledWith('durable-task-id');
       firstPoll.resolve('SUCCEEDED');
       await firstRun;
 
+      const stillOwned =
+        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+          where: { id: version.id },
+          select: {
+            status: true,
+            processingLeaseToken: true,
+          },
+        });
+      expect(stillOwned.status).toBe(CompanyKnowledgeVersionStatus.PROCESSING);
+      expect(stillOwned.processingLeaseToken).not.toBeNull();
+      expect(
+        await client().companyKnowledgeExtractionRevision.count({
+          where: { versionId: version.id },
+        }),
+      ).toBe(0);
+      expect(
+        await client().companyKnowledgeRevisionSourceSpan.count({
+          where: { revision: { versionId: version.id } },
+        }),
+      ).toBe(0);
+      expect(
+        await client().companyKnowledgeExtractedText.count({
+          where: { versionId: version.id },
+        }),
+      ).toBe(0);
+      expect(
+        await client().companyKnowledgeDoclingAttempt.findUniqueOrThrow({
+          where: { id: persisted.id },
+          select: { state: true, completedAt: true },
+        }),
+      ).toEqual({ state: 'SUBMITTED', completedAt: null });
+
+      secondPollResult.resolve('SUCCEEDED');
+      await secondRun;
       const completed =
         await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
           where: { id: version.id },
@@ -959,8 +1549,14 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       );
       expect(attempt.state).toBe('COMPLETED');
       expect(extracted).toEqual({ text: '# current output' });
+      expect(
+        await client().companyKnowledgeExtractionRevision.count({
+          where: { versionId: version.id },
+        }),
+      ).toBe(1);
     } finally {
       firstPoll.resolve('SUCCEEDED');
+      secondPollResult.resolve('SUCCEEDED');
       await Promise.allSettled(running);
       await Promise.all(workers.map((worker) => worker.onModuleDestroy()));
       await cleanupFixture(fixture);
