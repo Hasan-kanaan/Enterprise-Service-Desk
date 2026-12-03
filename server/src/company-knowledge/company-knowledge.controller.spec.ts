@@ -8,12 +8,13 @@ import { CompanyKnowledgeController } from './company-knowledge.controller';
 describe('CompanyKnowledgeController authorization', () => {
   const reflector = new Reflector();
 
-  it.each(['retry', 'extractedText'])(
+  it.each(['retry', 'extractedText', 'resolveUnknownDoclingAttempt'])(
     'restricts %s to SUPER_ADMIN',
     (methodName) => {
       const handler =
         CompanyKnowledgeController.prototype[
-          methodName as 'retry' | 'extractedText'
+          methodName as
+            'retry' | 'extractedText' | 'resolveUnknownDoclingAttempt'
         ];
       expect(
         reflector.getAllAndOverride<string[]>(ROLES_KEY, [

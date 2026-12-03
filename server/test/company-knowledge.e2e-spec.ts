@@ -372,4 +372,82 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
     ).toEqual(Buffer.from('knowledge file'));
     await ticketStorage.remove(ticketKey);
   });
+
+  it('restricts unknown-submission resolution to SUPER_ADMIN and records its audit fields', async () => {
+    const uploaded = await upload(
+      '/company-knowledge/documents',
+      'superAdmin',
+      Buffer.from('Resolution audit fixture\n'),
+      'resolution-audit.txt',
+      'text/plain',
+    ).expect(201);
+    const versionId = uploaded.body.versions[0].id;
+    await db.companyKnowledgeDocumentVersion.update({
+      where: { id: versionId },
+      data: {
+        status: 'FAILED',
+        processingWorkerId: null,
+        processingLeaseToken: null,
+        processingLeaseExpiresAt: null,
+        processingError: 'Docling submission outcome is unknown.',
+      },
+    });
+    const attempt = await db.companyKnowledgeDoclingAttempt.create({
+      data: {
+        versionId,
+        attemptNumber: 1,
+        state: 'SUBMISSION_UNKNOWN',
+      },
+    });
+    const endpoint = `/company-knowledge/versions/${versionId}/docling-attempts/${attempt.id}/resolve-unknown`;
+
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Authorization', `Bearer ${token('admin')}`)
+      .send({ reason: 'Confirmed no task was accepted.' })
+      .expect(403);
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Authorization', `Bearer ${token('superAdmin')}`)
+      .send({ reason: '   ' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .set('Authorization', `Bearer ${token('superAdmin')}`)
+      .send({ reason: '  Confirmed no task was accepted.  ' })
+      .expect(201)
+      .expect(({ body }) =>
+        expect(body).toEqual({
+          versionId,
+          attemptId: attempt.id,
+          state: 'ABANDONED',
+        }),
+      );
+
+    const resolved = await db.companyKnowledgeDoclingAttempt.findUniqueOrThrow({
+      where: { id: attempt.id },
+    });
+    expect(resolved).toMatchObject({
+      state: 'ABANDONED',
+      resolvedById: users.superAdmin.id,
+      resolutionReason: 'Confirmed no task was accepted.',
+    });
+    expect(resolved.resolvedAt).toBeInstanceOf(Date);
+    expect(
+      await db.companyKnowledgeDocumentVersion.findUniqueOrThrow({
+        where: { id: versionId },
+        select: { status: true, processingError: true },
+      }),
+    ).toEqual({
+      status: 'FAILED',
+      processingError:
+        'Docling submission was resolved. Explicitly retry to process this document.',
+    });
+    expect(
+      await db.companyKnowledgeDoclingAttempt.count({
+        where: { versionId },
+      }),
+    ).toBe(1);
+  });
 });

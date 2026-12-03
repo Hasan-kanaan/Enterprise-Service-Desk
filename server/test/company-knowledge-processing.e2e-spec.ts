@@ -11,7 +11,9 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { CompanyKnowledgeProcessingWorker } from '../src/company-knowledge/company-knowledge-processing.worker';
 import { CompanyKnowledgeStatusGateway } from '../src/company-knowledge/company-knowledge-status.gateway';
 import { CompanyKnowledgeStorage } from '../src/company-knowledge/company-knowledge.storage';
+import { CompanyKnowledgeService } from '../src/company-knowledge/company-knowledge.service';
 import { CompanyKnowledgeTextExtractionService } from '../src/company-knowledge/company-knowledge-text-extraction.service';
+import type { CompanyKnowledgeDoclingTaskPort } from '../src/company-knowledge/company-knowledge-docling-task.port';
 
 type Deferred<T> = {
   promise: Promise<T>;
@@ -34,8 +36,14 @@ type WorkerClaim = {
 
 type WorkerLeaseOperations = {
   renewLease(claim: WorkerClaim): Promise<boolean>;
-  complete(claim: WorkerClaim, text: string): Promise<void>;
-  fail(claim: WorkerClaim): Promise<void>;
+  completeLegacy(claim: WorkerClaim, text: string): Promise<void>;
+  failLegacy(claim: WorkerClaim): Promise<void>;
+  failDoclingAttempt(
+    claim: WorkerClaim,
+    attemptId: number,
+    taskId: string,
+    error: string,
+  ): Promise<void>;
 };
 
 function deferred<T>(): Deferred<T> {
@@ -118,6 +126,9 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       '20261127120000_company_knowledge_documents',
       '20261127230000_company_knowledge_processing_queue',
       '20261128000000_company_knowledge_processing_started_at',
+      '20261201130000_company_knowledge_docling_attempts',
+      '20261202215410_company_knowledge_provenance_schema',
+      '20261203112543_company_knowledge_mapped_source_association_validation',
     ]) {
       const migrationSql = readFileSync(
         join(__dirname, '../prisma/migrations', migration, 'migration.sql'),
@@ -173,6 +184,7 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       leaseToken?: string;
       leaseExpiresAt?: Date;
       processingStartedAt?: Date;
+      contentType?: string;
     } = {},
   ) {
     const createdAt = options.createdAt ?? new Date();
@@ -189,7 +201,7 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
         versionNumber: 1,
         uploadedById: userId,
         originalName: 'queue-test.txt',
-        contentType: 'text/plain',
+        contentType: options.contentType ?? 'text/plain',
         byteSize: 1,
         sha256: 'a'.repeat(64),
         storageKey: randomUUID(),
@@ -226,8 +238,126 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       );
   }
 
+  it('validates mapped and unmapped chunk source associations in PostgreSQL', async () => {
+    const fixture = await createFixture();
+    const userId = fixture.userIds[0];
+    const version = await createVersion(fixture, userId);
+    const revision = await client().companyKnowledgeExtractionRevision.create({
+      data: {
+        versionId: version.id,
+        revisionNumber: 1,
+        text: '0123456789abcdefghij',
+        sourceSha256: 'a'.repeat(64),
+        extractorVersion: 'test',
+        normalizationVersion: 'test',
+        projectionVersion: 'test',
+        provenanceStatus: 'VERIFIED',
+      },
+    });
+    const sourceSpan = await client().companyKnowledgeRevisionSourceSpan.create(
+      {
+        data: {
+          revisionId: revision.id,
+          ordinal: 1,
+          sourceKind: 'DOCLING_ITEM',
+          coordinateSystem: 'DOCLING_ITEM_CODEPOINT',
+          sourceItemRef: 'item-1',
+          sourceCharStart: 0,
+          sourceCharEnd: 10,
+          revisionStartUtf16: 10,
+          revisionEndUtf16: 20,
+          pageNumber: 1,
+          mappingStatus: 'VERIFIED',
+        },
+      },
+    );
+    const run = await client().companyKnowledgeChunkingRun.create({
+      data: {
+        revisionId: revision.id,
+        algorithm: 'test',
+        algorithmVersion: '1',
+        configurationHash: 'b'.repeat(64),
+      },
+    });
+    const chunk = await client().companyKnowledgeChunk.create({
+      data: {
+        runId: run.id,
+        revisionId: revision.id,
+        ordinal: 1,
+        startUtf16: 10,
+        endUtf16: 20,
+      },
+    });
+
+    const mapped = {
+      chunkId: chunk.id,
+      revisionId: revision.id,
+      sourceSpanId: sourceSpan.id,
+      startUtf16: 12,
+      endUtf16: 16,
+      sourceCharStart: 2,
+      sourceCharEnd: 6,
+      mappingStatus: 'MAPPED' as const,
+    };
+
+    await expect(
+      client().companyKnowledgeChunkSourceAssociation.create({
+        data: { ...mapped, ordinal: 1 },
+      }),
+    ).resolves.toMatchObject({ mappingStatus: 'MAPPED' });
+
+    await expect(
+      client().companyKnowledgeChunkSourceAssociation.create({
+        data: { ...mapped, ordinal: 2, sourceCharStart: null },
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      client().companyKnowledgeChunkSourceAssociation.create({
+        data: { ...mapped, ordinal: 3, sourceCharEnd: null },
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      client().companyKnowledgeChunkSourceAssociation.create({
+        data: { ...mapped, ordinal: 4, startUtf16: 9, endUtf16: 12 },
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      client().companyKnowledgeChunkSourceAssociation.create({
+        data: {
+          ...mapped,
+          ordinal: 5,
+          sourceCharStart: 8,
+          sourceCharEnd: 11,
+        },
+      }),
+    ).rejects.toThrow();
+
+    for (const [ordinal, mappingStatus] of [
+      [6, 'UNMAPPED'],
+      [7, 'UNVERIFIED'],
+    ] as const) {
+      await expect(
+        client().companyKnowledgeChunkSourceAssociation.create({
+          data: {
+            chunkId: chunk.id,
+            revisionId: revision.id,
+            ordinal,
+            startUtf16: 12,
+            endUtf16: 16,
+            mappingStatus,
+            unmappedReason: 'No verified source mapping',
+          },
+        }),
+      ).resolves.toMatchObject({ mappingStatus });
+    }
+  });
+
   function makeWorker(
     extract: (storageKey: string, contentType: string) => Promise<string>,
+    doclingTasks?: CompanyKnowledgeDoclingTaskPort,
   ) {
     const extraction = new CompanyKnowledgeTextExtractionService({
       stream: jest.fn(),
@@ -239,6 +369,7 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       {
         emitStatus: () => Promise.resolve(),
       } as unknown as CompanyKnowledgeStatusGateway,
+      doclingTasks,
     );
   }
 
@@ -463,11 +594,11 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
       expect(await leaseOperations(oldWorker).renewLease(staleClaim)).toBe(
         false,
       );
-      await leaseOperations(oldWorker).complete(
+      await leaseOperations(oldWorker).completeLegacy(
         staleClaim,
         'stale extracted text',
       );
-      await leaseOperations(oldWorker).fail(staleClaim);
+      await leaseOperations(oldWorker).failLegacy(staleClaim);
 
       oldResult.reject(new Error('stale extraction failure'));
       await oldRun;
@@ -506,6 +637,473 @@ describe('Company Knowledge processing worker (isolated PostgreSQL)', () => {
     } finally {
       oldResult.resolve('test cleanup');
       newResult.resolve('test cleanup');
+      await Promise.allSettled(running);
+      await Promise.all(workers.map((worker) => worker.onModuleDestroy()));
+      await cleanupFixture(fixture);
+    }
+  });
+
+  it('rolls back Docling completion writes when the version transition fails', async () => {
+    const fixture = await createFixture();
+    const workers: CompanyKnowledgeProcessingWorker[] = [];
+    const triggerName = `docling_completion_rollback_${fixture.userIds[0]}`;
+    let functionCreated = false;
+    let triggerCreated = false;
+    try {
+      const version = await createVersion(fixture, fixture.userIds[0], {
+        contentType: 'application/pdf',
+      });
+      await connection().query(
+        `CREATE FUNCTION "${triggerName}"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."id" = ${version.id} AND NEW."status" = 'READY_FOR_REVIEW' THEN RAISE EXCEPTION 'Injected Docling completion rollback'; END IF; RETURN NEW; END $$`,
+      );
+      functionCreated = true;
+      await connection().query(
+        `CREATE TRIGGER "${triggerName}" BEFORE UPDATE ON "CompanyKnowledgeDocumentVersion" FOR EACH ROW EXECUTE FUNCTION "${triggerName}"()`,
+      );
+      triggerCreated = true;
+
+      const getMarkdown = jest.fn().mockResolvedValue('# validated Markdown');
+      const port: CompanyKnowledgeDoclingTaskPort = {
+        submit: jest.fn().mockResolvedValue('rollback-test-task'),
+        poll: jest.fn().mockResolvedValue('SUCCEEDED'),
+        getResult: jest.fn(),
+        getMarkdown,
+      };
+      const worker = makeWorker(jest.fn(), port);
+      workers.push(worker);
+
+      await runWorker(worker);
+
+      expect(getMarkdown).toHaveBeenCalledWith('rollback-test-task');
+      const persistedAttempt =
+        await client().companyKnowledgeDoclingAttempt.findFirstOrThrow({
+          where: { versionId: version.id },
+        });
+      const persistedVersion =
+        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+          where: { id: version.id },
+          select: {
+            status: true,
+            processingWorkerId: true,
+            processingLeaseToken: true,
+            processingLeaseExpiresAt: true,
+          },
+        });
+
+      expect(persistedAttempt).toMatchObject({
+        state: 'SUBMITTED',
+        doclingTaskId: 'rollback-test-task',
+        completedAt: null,
+      });
+      expect(
+        await client().companyKnowledgeExtractedText.count({
+          where: { versionId: version.id },
+        }),
+      ).toBe(0);
+      expect(persistedVersion.status).toBe(
+        CompanyKnowledgeVersionStatus.PROCESSING,
+      );
+      expect(persistedVersion.processingWorkerId).not.toBeNull();
+      expect(persistedVersion.processingLeaseToken).not.toBeNull();
+      expect(
+        persistedVersion.processingLeaseExpiresAt!.getTime(),
+      ).toBeGreaterThan(Date.now());
+    } finally {
+      if (triggerCreated) {
+        await connection().query(
+          `DROP TRIGGER IF EXISTS "${triggerName}" ON "CompanyKnowledgeDocumentVersion"`,
+        );
+      }
+      if (functionCreated) {
+        await connection().query(`DROP FUNCTION IF EXISTS "${triggerName}"()`);
+      }
+      await Promise.all(workers.map((worker) => worker.onModuleDestroy()));
+      await cleanupFixture(fixture);
+    }
+  });
+
+  it('rejects stale Docling terminal failure after another worker reclaims the lease', async () => {
+    const fixture = await createFixture();
+    const stalePoll = deferred<'PENDING' | 'SUCCEEDED' | 'FAILED'>();
+    const currentPoll = deferred<'PENDING' | 'SUCCEEDED' | 'FAILED'>();
+    const stalePollStarted = deferred<void>();
+    const currentPollStarted = deferred<void>();
+    const workers: CompanyKnowledgeProcessingWorker[] = [];
+    const running: Promise<void>[] = [];
+    try {
+      const version = await createVersion(fixture, fixture.userIds[0], {
+        contentType: 'application/pdf',
+      });
+      const stalePort: CompanyKnowledgeDoclingTaskPort = {
+        submit: jest.fn().mockResolvedValue('stale-failure-task'),
+        poll: jest.fn(() => {
+          stalePollStarted.resolve(undefined);
+          return stalePoll.promise;
+        }),
+        getResult: jest.fn(),
+        getMarkdown: jest.fn().mockResolvedValue('# stale Markdown'),
+      };
+      const staleWorker = makeWorker(jest.fn(), stalePort);
+      workers.push(staleWorker);
+      const staleRun = runWorker(staleWorker);
+      running.push(staleRun);
+      await waitForStart(stalePollStarted.promise, 'the stale Docling poll');
+
+      const staleOwnership =
+        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+          where: { id: version.id },
+          select: { processingWorkerId: true, processingLeaseToken: true },
+        });
+      if (
+        !staleOwnership.processingWorkerId ||
+        !staleOwnership.processingLeaseToken
+      )
+        throw new Error('Expected the original Docling worker lease');
+      const persistedAttempt =
+        await client().companyKnowledgeDoclingAttempt.findFirstOrThrow({
+          where: { versionId: version.id },
+        });
+      expect(persistedAttempt).toMatchObject({
+        state: 'SUBMITTED',
+        doclingTaskId: 'stale-failure-task',
+      });
+
+      await client().companyKnowledgeDocumentVersion.update({
+        where: { id: version.id },
+        data: {
+          processingLeaseExpiresAt: new Date(Date.now() - 60_000),
+        },
+      });
+
+      const currentPort: CompanyKnowledgeDoclingTaskPort = {
+        submit: jest.fn(),
+        poll: jest.fn(() => {
+          currentPollStarted.resolve(undefined);
+          return currentPoll.promise;
+        }),
+        getResult: jest.fn(),
+        getMarkdown: jest.fn().mockResolvedValue('# current Markdown'),
+      };
+      const currentWorker = makeWorker(jest.fn(), currentPort);
+      workers.push(currentWorker);
+      const currentRun = runWorker(currentWorker);
+      running.push(currentRun);
+      await waitForStart(
+        currentPollStarted.promise,
+        'the reclaimed Docling poll',
+      );
+
+      const currentOwnership =
+        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+          where: { id: version.id },
+          select: {
+            status: true,
+            processingWorkerId: true,
+            processingLeaseToken: true,
+            processingLeaseExpiresAt: true,
+          },
+        });
+      expect(currentOwnership.status).toBe(
+        CompanyKnowledgeVersionStatus.PROCESSING,
+      );
+      expect(currentOwnership.processingWorkerId).not.toBe(
+        staleOwnership.processingWorkerId,
+      );
+      expect(currentOwnership.processingLeaseToken).not.toBe(
+        staleOwnership.processingLeaseToken,
+      );
+
+      await leaseOperations(staleWorker).failDoclingAttempt(
+        {
+          id: version.id,
+          storageKey: version.storageKey,
+          contentType: 'application/pdf',
+          leaseToken: staleOwnership.processingLeaseToken,
+        },
+        persistedAttempt.id,
+        'stale-failure-task',
+        'Injected stale-worker failure',
+      );
+
+      const afterStaleFailure =
+        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+          where: { id: version.id },
+          select: {
+            status: true,
+            processingWorkerId: true,
+            processingLeaseToken: true,
+            processingLeaseExpiresAt: true,
+          },
+        });
+      const attemptAfterStaleFailure =
+        await client().companyKnowledgeDoclingAttempt.findUniqueOrThrow({
+          where: { id: persistedAttempt.id },
+          select: { state: true, failedAt: true },
+        });
+      expect(afterStaleFailure).toMatchObject({
+        status: CompanyKnowledgeVersionStatus.PROCESSING,
+        processingWorkerId: currentOwnership.processingWorkerId,
+        processingLeaseToken: currentOwnership.processingLeaseToken,
+      });
+      expect(
+        afterStaleFailure.processingLeaseExpiresAt!.getTime(),
+      ).toBeGreaterThan(Date.now());
+      expect(attemptAfterStaleFailure).toEqual({
+        state: 'SUBMITTED',
+        failedAt: null,
+      });
+
+      currentPoll.resolve('SUCCEEDED');
+      await currentRun;
+      stalePoll.resolve('FAILED');
+      await staleRun;
+    } finally {
+      stalePoll.resolve('FAILED');
+      currentPoll.resolve('SUCCEEDED');
+      await Promise.allSettled(running);
+      await Promise.all(workers.map((worker) => worker.onModuleDestroy()));
+      await cleanupFixture(fixture);
+    }
+  });
+
+  it('resumes a persisted Docling task after lease expiry and commits only the current result', async () => {
+    const fixture = await createFixture();
+    const firstPoll = deferred<'PENDING' | 'SUCCEEDED' | 'FAILED'>();
+    const firstPollStarted = deferred<void>();
+    const workers: CompanyKnowledgeProcessingWorker[] = [];
+    const running: Promise<void>[] = [];
+    try {
+      const version = await createVersion(fixture, fixture.userIds[0], {
+        contentType: 'application/pdf',
+      });
+      const firstPort: CompanyKnowledgeDoclingTaskPort = {
+        submit: jest.fn().mockResolvedValue('durable-task-id'),
+        poll: jest.fn(() => {
+          firstPollStarted.resolve(undefined);
+          return firstPoll.promise;
+        }),
+        getResult: jest.fn(),
+        getMarkdown: jest.fn().mockResolvedValue('# stale output'),
+      };
+      const firstWorker = makeWorker(jest.fn(), firstPort);
+      workers.push(firstWorker);
+      const firstRun = runWorker(firstWorker);
+      running.push(firstRun);
+      await waitForStart(firstPollStarted.promise, 'the first Docling poll');
+
+      const persisted =
+        await client().companyKnowledgeDoclingAttempt.findFirstOrThrow({
+          where: { versionId: version.id },
+        });
+      expect(persisted).toMatchObject({
+        state: 'SUBMITTED',
+        doclingTaskId: 'durable-task-id',
+      });
+
+      await client().companyKnowledgeDocumentVersion.update({
+        where: { id: version.id },
+        data: {
+          processingLeaseExpiresAt: new Date(Date.now() - 60_000),
+        },
+      });
+      const secondSubmit = jest.fn();
+      const secondPoll = jest.fn().mockResolvedValue('SUCCEEDED');
+      const secondGetMarkdown = jest.fn().mockResolvedValue('# current output');
+      const secondPort: CompanyKnowledgeDoclingTaskPort = {
+        submit: secondSubmit,
+        poll: secondPoll,
+        getResult: jest.fn(),
+        getMarkdown: secondGetMarkdown,
+      };
+      const secondWorker = makeWorker(jest.fn(), secondPort);
+      workers.push(secondWorker);
+      const secondRun = runWorker(secondWorker);
+      running.push(secondRun);
+      await secondRun;
+
+      expect(secondSubmit).not.toHaveBeenCalled();
+      expect(secondPoll).toHaveBeenCalledWith('durable-task-id');
+      firstPoll.resolve('SUCCEEDED');
+      await firstRun;
+
+      const completed =
+        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+          where: { id: version.id },
+          select: { status: true },
+        });
+      const attempt =
+        await client().companyKnowledgeDoclingAttempt.findUniqueOrThrow({
+          where: { id: persisted.id },
+        });
+      const extracted = await client().companyKnowledgeExtractedText.findUnique(
+        {
+          where: { versionId: version.id },
+          select: { text: true },
+        },
+      );
+      expect(completed.status).toBe(
+        CompanyKnowledgeVersionStatus.READY_FOR_REVIEW,
+      );
+      expect(attempt.state).toBe('COMPLETED');
+      expect(extracted).toEqual({ text: '# current output' });
+    } finally {
+      firstPoll.resolve('SUCCEEDED');
+      await Promise.allSettled(running);
+      await Promise.all(workers.map((worker) => worker.onModuleDestroy()));
+      await cleanupFixture(fixture);
+    }
+  });
+
+  it('preserves ambiguous submissions and retries only after a known terminal failure', async () => {
+    const fixture = await createFixture();
+    const workers: CompanyKnowledgeProcessingWorker[] = [];
+    const running: Promise<void>[] = [];
+    try {
+      const ambiguous = await createVersion(fixture, fixture.userIds[0], {
+        contentType: 'application/pdf',
+      });
+      const ambiguousSubmit = jest
+        .fn()
+        .mockRejectedValue(new Error('submission response lost'));
+      const ambiguousWorker = makeWorker(jest.fn(), {
+        submit: ambiguousSubmit,
+        poll: jest.fn(),
+        getResult: jest.fn(),
+        getMarkdown: jest.fn(),
+      });
+      workers.push(ambiguousWorker);
+      const ambiguousRun = runWorker(ambiguousWorker);
+      running.push(ambiguousRun);
+      await ambiguousRun;
+
+      const unknown =
+        await client().companyKnowledgeDoclingAttempt.findFirstOrThrow({
+          where: { versionId: ambiguous.id },
+        });
+      expect(unknown.state).toBe('SUBMISSION_UNKNOWN');
+      expect(unknown.doclingTaskId).toBeNull();
+
+      const service = new CompanyKnowledgeService(
+        client() as unknown as PrismaService,
+        {} as CompanyKnowledgeStorage,
+        { emitStatus: jest.fn().mockResolvedValue(undefined) } as never,
+      );
+      await expect(service.retry(ambiguous.id)).rejects.toThrow(
+        'Resolve the unknown Docling submission before retrying',
+      );
+      expect(
+        await client().companyKnowledgeDoclingAttempt.count({
+          where: { versionId: ambiguous.id },
+        }),
+      ).toBe(1);
+      expect(
+        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+          where: { id: ambiguous.id },
+          select: { status: true },
+        }),
+      ).toEqual({ status: CompanyKnowledgeVersionStatus.FAILED });
+
+      await client().companyKnowledgeDoclingAttempt.update({
+        where: { id: unknown.id },
+        data: {
+          state: 'ABANDONED',
+          resolvedAt: new Date(),
+          resolvedById: fixture.userIds[0],
+          resolutionReason: 'Test reconciliation confirmed no active task.',
+        },
+      });
+      await expect(service.retry(ambiguous.id)).resolves.toEqual({
+        versionId: ambiguous.id,
+        status: 'UPLOADED',
+      });
+      const resumedAfterResolutionPort: CompanyKnowledgeDoclingTaskPort = {
+        submit: jest.fn().mockResolvedValue('after-resolution-task'),
+        poll: jest.fn().mockResolvedValue('SUCCEEDED'),
+        getResult: jest.fn(),
+        getMarkdown: jest.fn().mockResolvedValue('# explicit retry output'),
+      };
+      const resumedAfterResolutionWorker = makeWorker(
+        jest.fn(),
+        resumedAfterResolutionPort,
+      );
+      workers.push(resumedAfterResolutionWorker);
+      const resumedAfterResolutionRun = runWorker(resumedAfterResolutionWorker);
+      running.push(resumedAfterResolutionRun);
+      await resumedAfterResolutionRun;
+      const resolvedAttempts =
+        await client().companyKnowledgeDoclingAttempt.findMany({
+          where: { versionId: ambiguous.id },
+          orderBy: { attemptNumber: 'asc' },
+        });
+      expect(
+        resolvedAttempts.map(({ attemptNumber, state }) => [
+          attemptNumber,
+          state,
+        ]),
+      ).toEqual([
+        [1, 'ABANDONED'],
+        [2, 'COMPLETED'],
+      ]);
+
+      const knownFailure = await createVersion(fixture, fixture.userIds[0], {
+        contentType: 'application/pdf',
+      });
+      const failurePort: CompanyKnowledgeDoclingTaskPort = {
+        submit: jest.fn().mockResolvedValue('terminal-task'),
+        poll: jest.fn().mockResolvedValue('FAILED'),
+        getResult: jest.fn(),
+        getMarkdown: jest.fn(),
+      };
+      const failureWorker = makeWorker(jest.fn(), failurePort);
+      workers.push(failureWorker);
+      const failureRun = runWorker(failureWorker);
+      running.push(failureRun);
+      await failureRun;
+
+      const failedAttempt =
+        await client().companyKnowledgeDoclingAttempt.findFirstOrThrow({
+          where: { versionId: knownFailure.id },
+        });
+      expect(failedAttempt.state).toBe('FAILED');
+      await expect(service.retry(knownFailure.id)).resolves.toEqual({
+        versionId: knownFailure.id,
+        status: 'UPLOADED',
+      });
+      const requeued =
+        await client().companyKnowledgeDocumentVersion.findUniqueOrThrow({
+          where: { id: knownFailure.id },
+          select: { status: true },
+        });
+      expect(requeued.status).toBe(CompanyKnowledgeVersionStatus.UPLOADED);
+      expect(
+        await client().companyKnowledgeDoclingAttempt.count({
+          where: { versionId: knownFailure.id },
+        }),
+      ).toBe(1);
+      const retrySubmit = jest.fn().mockResolvedValue('retry-task');
+      const retryPort: CompanyKnowledgeDoclingTaskPort = {
+        submit: retrySubmit,
+        poll: jest.fn().mockResolvedValue('SUCCEEDED'),
+        getResult: jest.fn(),
+        getMarkdown: jest.fn().mockResolvedValue('# retried output'),
+      };
+      const retryWorker = makeWorker(jest.fn(), retryPort);
+      workers.push(retryWorker);
+      const retryRun = runWorker(retryWorker);
+      running.push(retryRun);
+      await retryRun;
+      expect(retrySubmit).toHaveBeenCalledTimes(1);
+      const attempts = await client().companyKnowledgeDoclingAttempt.findMany({
+        where: { versionId: knownFailure.id },
+        orderBy: { attemptNumber: 'asc' },
+      });
+      expect(
+        attempts.map(({ attemptNumber, state }) => [attemptNumber, state]),
+      ).toEqual([
+        [1, 'FAILED'],
+        [2, 'COMPLETED'],
+      ]);
+    } finally {
       await Promise.allSettled(running);
       await Promise.all(workers.map((worker) => worker.onModuleDestroy()));
       await cleanupFixture(fixture);

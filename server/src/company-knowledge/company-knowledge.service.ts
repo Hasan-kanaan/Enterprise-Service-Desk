@@ -1,5 +1,7 @@
 import {
+  BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -7,10 +9,12 @@ import {
 import { randomUUID } from 'node:crypto';
 import {
   Prisma,
+  UserRole,
   type CompanyKnowledgeVersionStatus,
 } from '../../generated/prisma/client';
 import { after, listPage, listWindow, ListQuery } from '../common/list-query';
 import { PrismaService } from '../prisma/prisma.service';
+import { requireActiveActor } from '../prisma/transactions';
 import { CompanyKnowledgeStorage } from './company-knowledge.storage';
 import { CompanyKnowledgeUpload } from './company-knowledge-upload.interceptor';
 import {
@@ -44,6 +48,9 @@ const documentMetadataSelect = {
 } satisfies Prisma.CompanyKnowledgeDocumentSelect;
 
 type UploadActor = { id: number };
+type ResolutionActor = { id: number; role: UserRole; sessionVersion?: number };
+const RESOLVED_DOCLING_SUBMISSION_ERROR =
+  'Docling submission was resolved. Explicitly retry to process this document.';
 
 @Injectable()
 export class CompanyKnowledgeService {
@@ -212,7 +219,34 @@ export class CompanyKnowledgeService {
 
   async retry(versionId: number) {
     const version = await this.prisma.$transaction(async (db) => {
-      const version = await db.companyKnowledgeDocumentVersion.updateMany({
+      const locked = await db.$queryRaw<Array<{ id: number }>>`
+        SELECT "id"
+        FROM "CompanyKnowledgeDocumentVersion"
+        WHERE "id" = ${versionId}
+          AND "status" = 'FAILED'
+        FOR UPDATE
+      `;
+      if (locked.length === 0) return null;
+
+      const latestAttempt = await db.companyKnowledgeDoclingAttempt.findFirst({
+        where: { versionId },
+        orderBy: { attemptNumber: 'desc' },
+        select: { state: true },
+      });
+      if (
+        latestAttempt?.state === 'SUBMISSION_UNKNOWN' ||
+        latestAttempt?.state === 'SUBMITTING'
+      )
+        throw new ConflictException(
+          'Resolve the unknown Docling submission before retrying',
+        );
+
+      if (latestAttempt?.state === 'COMPLETED')
+        throw new ConflictException(
+          'The latest Docling attempt cannot be retried from this state',
+        );
+
+      const updated = await db.companyKnowledgeDocumentVersion.updateMany({
         where: { id: versionId, status: 'FAILED' },
         data: {
           status: 'UPLOADED',
@@ -220,7 +254,7 @@ export class CompanyKnowledgeService {
           processingStartedAt: null,
         },
       });
-      if (version.count === 0) return null;
+      if (updated.count === 0) return null;
       await db.companyKnowledgeExtractedText.deleteMany({
         where: { versionId },
       });
@@ -241,6 +275,84 @@ export class CompanyKnowledgeService {
       );
     await this.emitStatus(version.documentId, version);
     return { versionId, status: 'UPLOADED' as const };
+  }
+
+  async resolveUnknownDoclingAttempt(
+    versionId: number,
+    attemptId: number,
+    reason: string,
+    actor: ResolutionActor,
+  ) {
+    if (actor.role !== UserRole.SUPER_ADMIN)
+      throw new ForbiddenException('SUPER_ADMIN access required');
+    const resolutionReason = typeof reason === 'string' ? reason.trim() : '';
+    if (!resolutionReason || resolutionReason.length > 1000)
+      throw new BadRequestException('A resolution reason is required');
+
+    const resolved = await this.prisma.$transaction(async (db) => {
+      await requireActiveActor(db, actor);
+      const updated = await db.companyKnowledgeDoclingAttempt.updateMany({
+        where: {
+          id: attemptId,
+          versionId,
+          state: 'SUBMISSION_UNKNOWN',
+          doclingTaskId: null,
+          resolvedAt: null,
+          resolvedById: null,
+        },
+        data: {
+          state: 'ABANDONED',
+          resolvedAt: new Date(),
+          resolvedById: actor.id,
+          resolutionReason,
+        },
+      });
+      if (updated.count !== 1)
+        throw new ConflictException(
+          'Only unresolved Docling submissions can be resolved',
+        );
+      const versionUpdated =
+        await db.companyKnowledgeDocumentVersion.updateMany({
+          where: { id: versionId, status: 'FAILED' },
+          data: { processingError: RESOLVED_DOCLING_SUBMISSION_ERROR },
+        });
+      if (versionUpdated.count !== 1)
+        throw new ConflictException(
+          'The failed document version is no longer available for resolution',
+        );
+      const version = await db.companyKnowledgeDocumentVersion.findUnique({
+        where: { id: versionId },
+        select: {
+          id: true,
+          documentId: true,
+          status: true,
+          processingStartedAt: true,
+          updatedAt: true,
+        },
+      });
+      if (!version)
+        throw new ConflictException(
+          'The failed document version is no longer available for resolution',
+        );
+      return {
+        attemptId,
+        state: 'ABANDONED' as const,
+        version,
+      };
+    });
+    await this.statusGateway.emitStatus({
+      documentId: resolved.version.documentId,
+      versionId,
+      status: resolved.version.status,
+      stage: null,
+      processingStartedAt: resolved.version.processingStartedAt,
+      updatedAt: resolved.version.updatedAt,
+    });
+    return {
+      versionId,
+      attemptId: resolved.attemptId,
+      state: resolved.state,
+    };
   }
 
   async extractedText(versionId: number) {

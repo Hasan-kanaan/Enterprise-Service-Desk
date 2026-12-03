@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   Logger,
@@ -24,6 +25,7 @@ import {
   CompanyKnowledgeFileInterceptor,
   CompanyKnowledgeUploadInterceptor,
 } from './company-knowledge-upload.interceptor';
+import { ResolveDoclingAttemptDto } from './dto/resolve-docling-attempt.dto';
 import type { CompanyKnowledgeUpload } from './company-knowledge-upload.interceptor';
 import {
   CompanyKnowledgeStorage,
@@ -77,6 +79,26 @@ export class CompanyKnowledgeController {
   @Post('versions/:versionId/retry')
   retry(@Param('versionId', ParseIntPipe) versionId: number) {
     return this.service.retry(versionId);
+  }
+
+  @Post('versions/:versionId/docling-attempts/:attemptId/resolve-unknown')
+  resolveUnknownDoclingAttempt(
+    @Param('versionId', ParseIntPipe) versionId: number,
+    @Param('attemptId', ParseIntPipe) attemptId: number,
+    @Body() body: ResolveDoclingAttemptDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const actor = request.user!;
+    return this.service.resolveUnknownDoclingAttempt(
+      versionId,
+      attemptId,
+      body.reason,
+      {
+        id: actor.sub,
+        role: actor.role,
+        sessionVersion: actor.sessionVersion,
+      },
+    );
   }
 
   @Get('versions/:versionId/extracted-text')

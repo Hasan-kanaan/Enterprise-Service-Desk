@@ -104,6 +104,57 @@ enum CompanyKnowledgeVersionStatus {
   PUBLISHED
   DEACTIVATED
   FAILED
+  REJECTED
+}
+
+enum CompanyKnowledgeDoclingAttemptState {
+  SUBMITTING
+  SUBMISSION_UNKNOWN
+  SUBMITTED
+  COMPLETED
+  FAILED
+  ABANDONED
+}
+
+enum CompanyKnowledgeRevisionProvenanceStatus {
+  VERIFIED
+  PARTIAL
+  UNAVAILABLE
+}
+
+enum CompanyKnowledgeSourceKind {
+  DOCLING_ITEM
+  TEXT_FILE
+}
+
+enum CompanyKnowledgeSourceCoordinateSystem {
+  DOCLING_ITEM_CODEPOINT
+  REVISION_UTF16
+}
+
+enum CompanyKnowledgeSourceMappingStatus {
+  VERIFIED
+  UNVERIFIED
+}
+
+enum CompanyKnowledgeChunkMappingStatus {
+  MAPPED
+  UNMAPPED
+  UNVERIFIED
+}
+
+enum CompanyKnowledgePublicationAction {
+  PUBLISH
+  REJECT
+  DEACTIVATE
+  REACTIVATE
+  REPROCESS
+}
+
+enum CompanyKnowledgeReprocessPhase {
+  STARTED
+  SUCCEEDED
+  FAILED
 }
 
 model Notification {
@@ -128,50 +179,54 @@ model Notification {
 }
 
 model User {
-  uploadedAttachments     Attachment[]
-  companyKnowledgeUploads CompanyKnowledgeDocumentVersion[]
-  notifications           Notification[]                    @relation("NotificationRecipient")
-  causedNotifications     Notification[]                    @relation("NotificationActor")
-  id                      Int                               @id @default(autoincrement())
-  displayName             String                            @db.VarChar(100)
-  jobTitle                String?                           @db.VarChar(100)
-  email                   String                            @unique @db.VarChar(255)
-  password                String?                           @db.VarChar(255)
-  activatedAt             DateTime?
-  emailVerifiedAt         DateTime?
-  phoneNumber             String?                           @db.VarChar(16)
-  phoneVerifiedAt         DateTime?
-  accountActionTokens     AccountActionToken[]
-  role                    UserRole                          @default(EMPLOYEE)
-  status                  UserStatus                        @default(ACTIVE)
-  sessionVersion          Int                               @default(0)
-  passwordChangeRequired  Boolean                           @default(false)
-  regionId                Int?
-  departmentId            Int?
-  createdAt               DateTime                          @default(now())
-  updatedAt               DateTime                          @updatedAt
-  sessions                UserSession[]
-  refreshTokens           RefreshToken[]
-  region                  Region?                           @relation("UserHomeRegion", fields: [regionId], references: [id], onDelete: SetNull)
-  department              Department?                       @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  teamMemberships         TeamMember[]
-  managedTeams            TeamManager[]
-  ledTeam                 Team?                             @relation("TeamLead")
-  specialties             UserSpecialty[]
-  requestedTickets        Ticket[]                          @relation("TicketRequester")
-  assignedTickets         Ticket[]                          @relation("TicketAssignedAgent")
-  responsibleTickets      Ticket[]                          @relation("TicketAssignedManager")
-  assignedSubtasks        Subtask[]                         @relation("SubtaskAssignedAgent")
-  suggestedTickets        Ticket[]                          @relation("TicketSuggestedAgent")
-  aiReviewedTickets       Ticket[]                          @relation("TicketAiReviewer")
-  startedCycles           TicketWorkCycle[]                 @relation("CycleStarter")
-  ticketMessages          TicketMessage[]
-  ticketInternalNotes     TicketInternalNote[]
-  endedCycles             TicketWorkCycle[]                 @relation("CycleEnder")
-  closedCycles            TicketWorkCycle[]                 @relation("CycleCloser")
-  managedCycles           TicketWorkCycle[]                 @relation("CycleManager")
-  assignedCycles          TicketWorkCycle[]                 @relation("CycleAgent")
-  completedSubtasks       Subtask[]                         @relation("SubtaskCompleter")
+  uploadedAttachments               Attachment[]
+  companyKnowledgeUploads           CompanyKnowledgeDocumentVersion[]
+  companyKnowledgeApprovals         CompanyKnowledgeDocumentVersion[]  @relation("CompanyKnowledgeVersionApprover")
+  companyKnowledgeActiveReprocesses CompanyKnowledgeDocumentVersion[]  @relation("CompanyKnowledgeActiveReprocessActor")
+  companyKnowledgePublicationEvents CompanyKnowledgePublicationEvent[] @relation("CompanyKnowledgePublicationActor")
+  notifications                     Notification[]                     @relation("NotificationRecipient")
+  causedNotifications               Notification[]                     @relation("NotificationActor")
+  id                                Int                                @id @default(autoincrement())
+  displayName                       String                             @db.VarChar(100)
+  jobTitle                          String?                            @db.VarChar(100)
+  email                             String                             @unique @db.VarChar(255)
+  password                          String?                            @db.VarChar(255)
+  activatedAt                       DateTime?
+  emailVerifiedAt                   DateTime?
+  phoneNumber                       String?                            @db.VarChar(16)
+  phoneVerifiedAt                   DateTime?
+  accountActionTokens               AccountActionToken[]
+  role                              UserRole                           @default(EMPLOYEE)
+  status                            UserStatus                         @default(ACTIVE)
+  sessionVersion                    Int                                @default(0)
+  passwordChangeRequired            Boolean                            @default(false)
+  regionId                          Int?
+  departmentId                      Int?
+  createdAt                         DateTime                           @default(now())
+  updatedAt                         DateTime                           @updatedAt
+  sessions                          UserSession[]
+  refreshTokens                     RefreshToken[]
+  region                            Region?                            @relation("UserHomeRegion", fields: [regionId], references: [id], onDelete: SetNull)
+  department                        Department?                        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  teamMemberships                   TeamMember[]
+  managedTeams                      TeamManager[]
+  ledTeam                           Team?                              @relation("TeamLead")
+  specialties                       UserSpecialty[]
+  requestedTickets                  Ticket[]                           @relation("TicketRequester")
+  assignedTickets                   Ticket[]                           @relation("TicketAssignedAgent")
+  responsibleTickets                Ticket[]                           @relation("TicketAssignedManager")
+  assignedSubtasks                  Subtask[]                          @relation("SubtaskAssignedAgent")
+  suggestedTickets                  Ticket[]                           @relation("TicketSuggestedAgent")
+  aiReviewedTickets                 Ticket[]                           @relation("TicketAiReviewer")
+  startedCycles                     TicketWorkCycle[]                  @relation("CycleStarter")
+  ticketMessages                    TicketMessage[]
+  ticketInternalNotes               TicketInternalNote[]
+  endedCycles                       TicketWorkCycle[]                  @relation("CycleEnder")
+  closedCycles                      TicketWorkCycle[]                  @relation("CycleCloser")
+  managedCycles                     TicketWorkCycle[]                  @relation("CycleManager")
+  assignedCycles                    TicketWorkCycle[]                  @relation("CycleAgent")
+  completedSubtasks                 Subtask[]                          @relation("SubtaskCompleter")
+  resolvedDoclingAttempts           CompanyKnowledgeDoclingAttempt[]   @relation("CompanyKnowledgeDoclingAttemptResolver")
 
   @@index([role, status, id])
 }
@@ -612,30 +667,62 @@ model CompanyKnowledgeDocument {
 }
 
 model CompanyKnowledgeDocumentVersion {
-  id                       Int                            @id @default(autoincrement())
-  documentId               Int
-  versionNumber            Int
-  uploadedById             Int
-  originalName             String                         @db.VarChar(200)
-  contentType              String                         @db.VarChar(100)
-  byteSize                 Int
-  sha256                   String                         @db.Char(64)
-  storageKey               String                         @unique @db.Uuid
-  status                   CompanyKnowledgeVersionStatus  @default(UPLOADED)
-  processingWorkerId       String?                        @db.Uuid
-  processingLeaseToken     String?                        @db.Uuid
-  processingLeaseExpiresAt DateTime?
-  processingStartedAt      DateTime?
-  processingError          String?                        @db.VarChar(500)
-  createdAt                DateTime                       @default(now())
-  updatedAt                DateTime                       @updatedAt
-  document                 CompanyKnowledgeDocument       @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  uploadedBy               User                           @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
-  extractedText            CompanyKnowledgeExtractedText?
+  id                           Int                                  @id @default(autoincrement())
+  documentId                   Int
+  versionNumber                Int
+  uploadedById                 Int
+  originalName                 String                               @db.VarChar(200)
+  contentType                  String                               @db.VarChar(100)
+  byteSize                     Int
+  sha256                       String                               @db.Char(64)
+  storageKey                   String                               @unique @db.Uuid
+  status                       CompanyKnowledgeVersionStatus        @default(UPLOADED)
+  processingWorkerId           String?                              @db.Uuid
+  processingLeaseToken         String?                              @db.Uuid
+  processingLeaseExpiresAt     DateTime?
+  processingStartedAt          DateTime?
+  processingError              String?                              @db.VarChar(500)
+  approvedExtractionRevisionId Int?
+  approvedById                 Int?
+  approvedAt                   DateTime?
+  activeReprocessOperationId   String?                              @db.Uuid
+  activeReprocessActorId       Int?
+  createdAt                    DateTime                             @default(now())
+  updatedAt                    DateTime                             @updatedAt
+  document                     CompanyKnowledgeDocument             @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  uploadedBy                   User                                 @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  approvedExtractionRevision   CompanyKnowledgeExtractionRevision?  @relation("CompanyKnowledgeApprovedRevision", fields: [id, approvedExtractionRevisionId], references: [versionId, id], onDelete: Restrict, map: "CompanyKnowledgeDocumentVersion_approvedRevision_fkey")
+  approvedBy                   User?                                @relation("CompanyKnowledgeVersionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  activeReprocessActor         User?                                @relation("CompanyKnowledgeActiveReprocessActor", fields: [activeReprocessActorId], references: [id], onDelete: Restrict)
+  extractedText                CompanyKnowledgeExtractedText?
+  doclingAttempts              CompanyKnowledgeDoclingAttempt[]
+  extractionRevisions          CompanyKnowledgeExtractionRevision[] @relation("CompanyKnowledgeVersionRevisions")
+  publicationEvents            CompanyKnowledgePublicationEvent[]
 
   @@unique([documentId, versionNumber])
   @@index([status, createdAt, id])
   @@index([uploadedById])
+}
+
+model CompanyKnowledgeDoclingAttempt {
+  id               Int                                 @id @default(autoincrement())
+  versionId        Int
+  attemptNumber    Int
+  state            CompanyKnowledgeDoclingAttemptState @default(SUBMITTING)
+  doclingTaskId    String?                             @unique @db.VarChar(255)
+  createdAt        DateTime                            @default(now())
+  updatedAt        DateTime                            @updatedAt
+  submittedAt      DateTime?
+  completedAt      DateTime?
+  failedAt         DateTime?
+  resolvedAt       DateTime?
+  resolvedById     Int?
+  resolutionReason String?                             @db.VarChar(1000)
+  version          CompanyKnowledgeDocumentVersion     @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  resolvedBy       User?                               @relation("CompanyKnowledgeDoclingAttemptResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+
+  @@unique([versionId, attemptNumber])
+  @@index([versionId, state])
 }
 
 model CompanyKnowledgeExtractedText {
@@ -645,4 +732,120 @@ model CompanyKnowledgeExtractedText {
   createdAt DateTime                        @default(now())
   updatedAt DateTime                        @updatedAt
   version   CompanyKnowledgeDocumentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+}
+
+model CompanyKnowledgeExtractionRevision {
+  id                     Int                                      @id @default(autoincrement())
+  versionId              Int
+  revisionNumber         Int
+  text                   String                                   @db.Text
+  sourceSha256           String                                   @db.Char(64)
+  extractorVersion       String                                   @db.VarChar(100)
+  normalizationVersion   String                                   @db.VarChar(100)
+  projectionVersion      String                                   @db.VarChar(100)
+  provenanceStatus       CompanyKnowledgeRevisionProvenanceStatus
+  createdAt              DateTime                                 @default(now())
+  version                CompanyKnowledgeDocumentVersion          @relation("CompanyKnowledgeVersionRevisions", fields: [versionId], references: [id], onDelete: Restrict)
+  approvedForVersions    CompanyKnowledgeDocumentVersion[]        @relation("CompanyKnowledgeApprovedRevision")
+  sourceSpans            CompanyKnowledgeRevisionSourceSpan[]
+  chunkingRuns           CompanyKnowledgeChunkingRun[]
+  publicationEvents      CompanyKnowledgePublicationEvent[]       @relation("CompanyKnowledgePublicationRevision")
+  priorPublicationEvents CompanyKnowledgePublicationEvent[]       @relation("CompanyKnowledgePublicationPriorRevision")
+
+  @@unique([versionId, revisionNumber])
+  @@unique([versionId, id])
+  @@index([versionId, createdAt, id])
+}
+
+model CompanyKnowledgeRevisionSourceSpan {
+  id                 Int                                      @id @default(autoincrement())
+  revisionId         Int
+  ordinal            Int
+  sourceKind         CompanyKnowledgeSourceKind
+  coordinateSystem   CompanyKnowledgeSourceCoordinateSystem
+  sourceItemRef      String?                                  @db.VarChar(500)
+  sourceCharStart    Int
+  sourceCharEnd      Int
+  revisionStartUtf16 Int?
+  revisionEndUtf16   Int?
+  pageNumber         Int?
+  boundingBox        Json?
+  mappingStatus      CompanyKnowledgeSourceMappingStatus
+  revision           CompanyKnowledgeExtractionRevision       @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  chunkAssociations  CompanyKnowledgeChunkSourceAssociation[]
+
+  @@unique([revisionId, ordinal])
+  @@unique([revisionId, id])
+  @@index([revisionId, pageNumber, ordinal])
+}
+
+model CompanyKnowledgeChunkingRun {
+  id                Int                                @id @default(autoincrement())
+  revisionId        Int
+  algorithm         String                             @db.VarChar(100)
+  algorithmVersion  String                             @db.VarChar(100)
+  configurationHash String                             @db.Char(64)
+  createdAt         DateTime                           @default(now())
+  revision          CompanyKnowledgeExtractionRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  chunks            CompanyKnowledgeChunk[]
+
+  @@unique([revisionId, algorithm, algorithmVersion, configurationHash])
+  @@unique([id, revisionId])
+  @@index([revisionId, createdAt])
+}
+
+model CompanyKnowledgeChunk {
+  id                 Int                                      @id @default(autoincrement())
+  runId              Int
+  revisionId         Int
+  ordinal            Int
+  startUtf16         Int
+  endUtf16           Int
+  sectionPath        Json?
+  run                CompanyKnowledgeChunkingRun              @relation(fields: [runId, revisionId], references: [id, revisionId], onDelete: Restrict, map: "CompanyKnowledgeChunk_runId_revisionId_fkey")
+  sourceAssociations CompanyKnowledgeChunkSourceAssociation[]
+
+  @@unique([runId, ordinal])
+  @@unique([id, revisionId])
+  @@index([revisionId, startUtf16, endUtf16])
+}
+
+model CompanyKnowledgeChunkSourceAssociation {
+  id              Int                                 @id @default(autoincrement())
+  chunkId         Int
+  revisionId      Int
+  sourceSpanId    Int?
+  ordinal         Int
+  startUtf16      Int
+  endUtf16        Int
+  sourceCharStart Int?
+  sourceCharEnd   Int?
+  mappingStatus   CompanyKnowledgeChunkMappingStatus
+  unmappedReason  String?                             @db.VarChar(100)
+  chunk           CompanyKnowledgeChunk               @relation(fields: [chunkId, revisionId], references: [id, revisionId], onDelete: Restrict, map: "CompanyKnowledgeChunkSourceAssociation_chunk_fkey")
+  sourceSpan      CompanyKnowledgeRevisionSourceSpan? @relation(fields: [revisionId, sourceSpanId], references: [revisionId, id], onDelete: Restrict, map: "CompanyKnowledgeChunkSourceAssociation_sourceSpan_fkey")
+
+  @@unique([chunkId, ordinal])
+  @@index([revisionId, sourceSpanId])
+}
+
+model CompanyKnowledgePublicationEvent {
+  id              Int                                 @id @default(autoincrement())
+  versionId       Int
+  revisionId      Int?
+  priorRevisionId Int?
+  actorId         Int
+  action          CompanyKnowledgePublicationAction
+  phase           CompanyKnowledgeReprocessPhase?
+  operationId     String?                             @db.Uuid
+  evidence        String?                             @db.VarChar(1000)
+  createdAt       DateTime                            @default(now())
+  version         CompanyKnowledgeDocumentVersion     @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  revision        CompanyKnowledgeExtractionRevision? @relation("CompanyKnowledgePublicationRevision", fields: [versionId, revisionId], references: [versionId, id], onDelete: Restrict, map: "CompanyKnowledgePublicationEvent_revision_fkey")
+  priorRevision   CompanyKnowledgeExtractionRevision? @relation("CompanyKnowledgePublicationPriorRevision", fields: [versionId, priorRevisionId], references: [versionId, id], onDelete: Restrict, map: "CompanyKnowledgePublicationEvent_priorRevision_fkey")
+  actor           User                                @relation("CompanyKnowledgePublicationActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([versionId, operationId, phase])
+  @@index([versionId, createdAt, id])
+  @@index([actorId, createdAt])
 }

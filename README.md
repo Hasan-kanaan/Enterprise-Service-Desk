@@ -72,6 +72,24 @@ Decisions:
 - **Limits.** The knowledge feature has its own quota, separate from requester drafting and Manager AI routing.
 
 The human-review policy for automatically prepared ticket-derived cases before indexing remains to be decided. Do not implement ticket-case publication until that policy is approved.
+
+### Company document conversion operations
+
+PDF conversion attempts are recorded per Company Knowledge document version. A `SUBMISSION_UNKNOWN` attempt means the API request may have been accepted but its task ID was not durably received. The worker must not submit that attempt again. Do not resolve an unknown attempt merely because time has passed.
+
+Before resolving one, a `SUPER_ADMIN` must use the Docling deployment's operational records to establish that the ambiguous request was not accepted or that no corresponding task can still run. If that cannot be established, leave the attempt unresolved and escalate rather than risk duplicate processing. Use the attempt ID and version ID from the database, without reading or copying document contents:
+
+```sql
+SELECT "id", "versionId", "attemptNumber", "state", "createdAt"
+FROM "CompanyKnowledgeDoclingAttempt"
+WHERE "state" = 'SUBMISSION_UNKNOWN'
+ORDER BY "createdAt" ASC;
+```
+
+After confirming it is safe to abandon, submit an authenticated request as `SUPER_ADMIN` to `POST /company-knowledge/versions/{versionId}/docling-attempts/{attemptId}/resolve-unknown` with a non-empty `reason` (maximum 1000 characters). The reason should record the operational evidence, not document contents, credentials, or raw upstream errors. The service records the administrator, timestamp, and reason on the attempt. Abandonment does not submit or retry the PDF; after the Docling task adapter is wired, a separate explicit request to `POST /company-knowledge/versions/{versionId}/retry` is required to create a new attempt.
+
+The durable task lifecycle is separated from its HTTP transport. Until a Docling task adapter is wired into the backend, PDFs without an attempt continue through the existing extraction path. Versions that already have a durable Docling attempt are left queued rather than being processed through a different path. No Docling service is contacted by this slice.
+
 ## Technology and architecture
 
 | Area | Technology |
