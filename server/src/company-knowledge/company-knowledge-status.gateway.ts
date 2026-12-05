@@ -8,6 +8,7 @@ import {
 import type { DefaultEventsMap, Server, Socket } from 'socket.io';
 import {
   UserRole,
+  type CompanyKnowledgeSearchIndexStatus,
   type CompanyKnowledgeVersionStatus,
 } from '../../generated/prisma/client';
 import { jwtConstants } from '../auth/auth.constants';
@@ -24,6 +25,7 @@ export type CompanyKnowledgeStatusPayload = {
   stage: string | null;
   processingStartedAt: Date | null;
   updatedAt: Date;
+  searchIndexStatus?: CompanyKnowledgeSearchIndexStatus | null;
 };
 
 type CompanyKnowledgeSocketData = {
@@ -124,6 +126,7 @@ export class CompanyKnowledgeStatusGateway implements OnGatewayInit {
             status: true,
             processingStartedAt: true,
             updatedAt: true,
+            searchIndexStatus: true,
           },
         });
       if (!version || version.documentId !== payload.documentId) return;
@@ -137,6 +140,7 @@ export class CompanyKnowledgeStatusGateway implements OnGatewayInit {
             : null,
         processingStartedAt: version.processingStartedAt,
         updatedAt: version.updatedAt,
+        searchIndexStatus: version.searchIndexStatus,
       };
 
       for (const { socket, identity } of active) {

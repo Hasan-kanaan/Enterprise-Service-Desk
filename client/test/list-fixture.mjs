@@ -1,4 +1,3 @@
-// Browser-only API fixture: filter before slicing, and expose the real envelope.
 export function pageFixture(rows, url, dated = true) {
   const p = url.searchParams
   const search = (p.get('search') ?? '').trim().toLowerCase()

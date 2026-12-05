@@ -1,4 +1,5 @@
 import type {
+  CompanyKnowledgeSearchIndexStatus,
   CompanyKnowledgeStatusUpdate,
   CompanyKnowledgeVersion,
   CompanyKnowledgeVersionStatus,
@@ -8,6 +9,7 @@ export function companyKnowledgeStatusDisplay(
   status: CompanyKnowledgeVersionStatus,
   processingStartedAt: string | null,
   now: number,
+  searchIndexStatus: CompanyKnowledgeSearchIndexStatus | null = null,
 ) {
   switch (status) {
     case 'UPLOADED':
@@ -23,9 +25,22 @@ export function companyKnowledgeStatusDisplay(
     case 'FAILED':
       return { label: 'Failed', processing: false, elapsedMinutes: null }
     case 'PUBLISHED':
-      return { label: 'Published', processing: false, elapsedMinutes: null }
+      return {
+        label:
+          searchIndexStatus === 'READY'
+            ? 'Published'
+            : searchIndexStatus === 'PENDING'
+              ? 'Approved · preparing for search'
+              : searchIndexStatus === 'FAILED'
+                ? 'Approved · search setup failed'
+                : 'Approved',
+        processing: searchIndexStatus === 'PENDING',
+        elapsedMinutes: null,
+      }
     case 'DEACTIVATED':
       return { label: 'Deactivated', processing: false, elapsedMinutes: null }
+    case 'REJECTED':
+      return { label: 'Rejected', processing: false, elapsedMinutes: null }
   }
 }
 
@@ -69,5 +84,40 @@ export function applyCompanyKnowledgeStatus(
     status: update.status,
     processingStartedAt: update.processingStartedAt,
     updatedAt: update.updatedAt,
+    ...(update.searchIndexStatus !== undefined
+      ? { searchIndexStatus: update.searchIndexStatus }
+      : {}),
   }
+}
+
+export function formatElapsedMinutes(minutes: number) {
+  if (minutes < 1) return 'Started less than a minute ago'
+  if (minutes < 60) return `${minutes} min elapsed`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest === 0
+    ? `${hours} h elapsed`
+    : `${hours} h ${rest} min elapsed`
+}
+
+export function companyKnowledgeQueueAhead(
+  version: Pick<CompanyKnowledgeVersion, 'id' | 'status' | 'createdAt'>,
+  versions: readonly Pick<CompanyKnowledgeVersion, 'id' | 'status' | 'createdAt'>[],
+) {
+  if (version.status !== 'UPLOADED') return null
+  const created = Date.parse(version.createdAt)
+  return versions.filter((other) => {
+    if (other.id === version.id) return false
+    if (other.status === 'PROCESSING') return true
+    if (other.status !== 'UPLOADED') return false
+    const otherCreated = Date.parse(other.createdAt)
+    return (
+      otherCreated < created || (otherCreated === created && other.id < version.id)
+    )
+  }).length
+}
+
+export function formatQueueAhead(ahead: number) {
+  if (ahead === 0) return 'Next in line'
+  return ahead === 1 ? '1 document ahead' : `${ahead} documents ahead`
 }

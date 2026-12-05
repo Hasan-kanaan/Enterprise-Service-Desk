@@ -17,6 +17,24 @@ import {
   AI_UNAVAILABLE_MESSAGE,
 } from '../ai/ai-unavailable.exception';
 
+export const COMPANY_KNOWLEDGE_REVISION_BODY_LIMIT = 4 * 1024 * 1024;
+const COMPANY_KNOWLEDGE_REVISION_PATH =
+  /^\/company-knowledge\/versions\/\d+\/revisions\/?$/i;
+
+export function isCompanyKnowledgeRevisionJson(request: {
+  method?: string;
+  url?: string;
+  headers: Record<string, string | string[] | undefined>;
+}): boolean {
+  const contentType = request.headers['content-type'];
+  return (
+    request.method === 'POST' &&
+    COMPANY_KNOWLEDGE_REVISION_PATH.test((request.url ?? '').split('?')[0]) &&
+    typeof contentType === 'string' &&
+    /^application\/json(?:\s*;|$)/i.test(contentType)
+  );
+}
+
 @Catch()
 export class SafeHttpErrors implements ExceptionFilter {
   private readonly logger = new Logger('HttpErrors');
@@ -28,15 +46,15 @@ export class SafeHttpErrors implements ExceptionFilter {
         .status(503)
         .json({ statusCode: 503, message: AI_UNAVAILABLE_MESSAGE });
     } else if (status === 503) {
-      // Preserve service-unavailable semantics without exposing upstream details.
-      response
-        .status(503)
-        .json({ statusCode: 503, message: 'Voice or AI service is temporarily unavailable.' });
+      response.status(503).json({
+        statusCode: 503,
+        message: 'Voice or AI service is temporarily unavailable.',
+      });
     } else if (status >= 500) {
-      // Do not serialize error messages/stacks: drivers can embed SQL, paths or secrets.
       const req = host.switchToHttp().getRequest<Request>();
       const route = (req.route as { path?: unknown } | undefined)?.path;
-      const errorType = error instanceof Error ? error.constructor.name : typeof error;
+      const errorType =
+        error instanceof Error ? error.constructor.name : typeof error;
       this.logger.error(
         `Unhandled server request failure: ${req.method} ${typeof route === 'string' ? route : '(unmatched route)'} (${errorType})`,
       );
@@ -115,7 +133,6 @@ export function configureHttpSecurity(
   });
   const limiter = new RateLimiter(config.maxKeys);
   app.use((req: Request, res: Response, next: NextFunction) => {
-    // Express routing is case-insensitive and accepts a trailing slash by default.
     const path = req.path.toLowerCase().replace(/\/+$/, '');
     const sensitive =
       req.method === 'POST' &&
@@ -135,12 +152,8 @@ export function configureHttpSecurity(
       if (referer) {
         try {
           allowed = config.origins.includes(new URL(referer).origin);
-        } catch {
-          /* Reject malformed provenance. */
-        }
+        } catch {}
       } else {
-        // Non-simple header permits CLI clients without trusting spoofable browser detection.
-        // A browser attacker must preflight it, which our exact allowlist rejects.
         allowed = req.get('X-Requested-With') === 'service-desk';
       }
       if (!allowed) {
@@ -177,6 +190,11 @@ export function configureHttpSecurity(
       return;
     }
     next();
+  });
+  app.useBodyParser('json', {
+    limit: COMPANY_KNOWLEDGE_REVISION_BODY_LIMIT,
+    inflate: false,
+    type: isCompanyKnowledgeRevisionJson,
   });
   app.useBodyParser('json', { limit: config.bodyLimit, inflate: false });
   app.useBodyParser('urlencoded', {

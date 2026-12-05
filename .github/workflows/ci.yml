@@ -2,7 +2,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, master, develop]
+    branches: [main, master, development]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci-isolated-only
@@ -80,7 +80,6 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 11.9.0
-      # High/critical runtime advisories gate CI. Lower/dev findings stay visible.
       - run: pnpm audit --prod --audit-level high
         working-directory: ${{ matrix.app }}
       - run: pnpm audit --audit-level low

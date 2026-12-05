@@ -34,8 +34,6 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
     team: number,
     specialty: number;
   const ids: number[] = [];
-  // Exact recursive allowlist: extra fields fail even if they are not displayed
-  // by React or do not match a known sensitive-field spelling.
   const exactKeys = (value: unknown, keys: string[]) => {
     expect(value).not.toBeNull();
     expect(typeof value).toBe('object');
@@ -117,11 +115,9 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
           expect(key).not.toMatch(
             /^(id|.*Id|.*Ids|displayName|email|phone|phoneNumber|jobTitle|activatedAt|emailVerifiedAt|session.*|password.*|role|members|agents|users|manager|teamLead|requester|homeRegion|homeDepartment|userSpecialties|title|description|message.*|content|internalNotes?|attachments?|filename|fileName|storageKey|objectKey|bucket|resolutionSummary|startReason)$/i,
           );
-          // 'bucket' is allowed only as the explicit aging label, checked above.
           visit(item);
         }
     };
-    // Check aging separately because its non-storage bucket labels are public.
     const { aging, ...otherSections } = body;
     visit(otherSections);
     expect(aging.map((row) => row.bucket)).toEqual([
@@ -258,7 +254,6 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       });
       ids.push(t.id);
     }
-    // Reopen events survive later reopenings; current Ticket timestamps do not.
     await db.ticketWorkCycle.update({
       where: {
         ticketId_sequenceNumber: { ticketId: ids[2], sequenceNumber: 1 },
@@ -294,7 +289,6 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       },
       data: { startedAt: ago(2), endedAt: ago(1.5), outcome: 'RESOLVED' },
     });
-    // Migrated closed row without resolution timestamp: count closure, never guess duration.
     await db.ticketWorkCycle.update({
       where: {
         ticketId_sequenceNumber: { ticketId: ids[6], sequenceNumber: 1 },
@@ -341,7 +335,6 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       .spyOn(service, 'overview')
       .mockImplementationOnce((query) => realService.overview(query, now));
     const response = await get('/analytics?days=7').expect(200);
-    // Inspect bytes serialized by Nest, not the service return type alone.
     const body = JSON.parse(response.text) as AnalyticsResponse;
     assertPrivateContract(body);
     expect(response.headers['cache-control']).toBe('no-store');
@@ -648,7 +641,6 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
           browser.once('error', reject);
           browser.once('exit', accept);
         }).finally(() => clearTimeout(timer));
-        // Keep aggregate payloads and test credentials out of logs, including failures.
         if (code !== 0)
           throw new Error(
             `Analytics browser review exited ${code}; output omitted to preserve payload privacy`,
@@ -690,7 +682,6 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       await db.$executeRaw`
       INSERT INTO "TicketTagOnTicket" ("ticketId", "tagId", "createdAt")
       SELECT id, ${tag}, "createdAt" FROM "Ticket" WHERE title = ${`${prefix}-scale`} AND "categoryId" = ${category}`;
-      // More than the response cap in every catalog, including multi-scope joins.
       for (let i = 0; i < 60; i++) {
         const name = `${prefix}-${i}`;
         const c = await db.ticketCategory.create({ data: { name } });
@@ -749,7 +740,6 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
         'TeamMember',
         'User',
       ]) {
-        // Identifiers come exclusively from this fixed list, never request data.
         await db.$executeRaw(Prisma.sql`ANALYZE ${Prisma.raw(`"${table}"`)}`);
       }
       const sql = analyticsSql(ago(7), now);

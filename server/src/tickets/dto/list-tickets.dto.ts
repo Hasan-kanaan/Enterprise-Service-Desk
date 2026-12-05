@@ -1,10 +1,4 @@
-import {
-  IsIn,
-  ValidateIf,
-  IsOptional,
-  IsInt,
-  Min,
-} from 'class-validator';
+import { IsIn, ValidateIf, IsOptional, IsInt, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ListQuery } from '../../common/list-query';
 

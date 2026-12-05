@@ -170,7 +170,6 @@ export class TicketsService {
       if (batch && created) batch.used = true;
       return result;
     } catch (error) {
-      // Resolve a committed competing creation with a fresh read, never retry a mutation.
       if (
         !(error instanceof ConflictException) &&
         !(
@@ -331,8 +330,6 @@ export class TicketsService {
       this.authorization.assertCanAssignTicket(user, ticket, teamId);
       this.assertExpectedVersion(ticket, dto.expectedUpdatedAt);
       if (this.authorization.isResponsibleManager(user, ticket)) {
-        // Hold organizational responsibility through this assignment, including
-        // when an administrator concurrently removes the TeamManager relation.
         await db.$queryRaw`SELECT "teamId" FROM "TeamManager" WHERE "teamId" = ${teamId} FOR SHARE`;
       }
       await this.validateAssignment(db, teamId, agentId);
@@ -464,7 +461,6 @@ export class TicketsService {
     dto: UpdateSubtaskDto,
   ) {
     this.authorization.assertServiceDeskUser(user);
-    // Parent ID is immutable. Re-read the subtask after locking its parent.
     const parent = await this.prisma.subtask.findUnique({
       where: { id: subtaskId },
       select: { ticketId: true },
@@ -501,7 +497,6 @@ export class TicketsService {
         );
         await this.validateAssignment(db, assignedTeamId, assignedAgentId);
       }
-      // Reopening completed work is new operational use, even without an assignment edit.
       if (dto.status === 'TODO' || dto.status === 'IN_PROGRESS')
         await this.validateAssignment(db, assignedTeamId, assignedAgentId);
       const result = await db.subtask.update({

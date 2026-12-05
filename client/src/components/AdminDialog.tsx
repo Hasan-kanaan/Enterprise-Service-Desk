@@ -25,7 +25,6 @@ export function AdminDialog({
   const submitting = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
-  // A conflict needs explicit stale-state evidence before locking the draft.
   const stale = !!onReload && requiresAdministrationReload(getApiStatus(error), getApiErrorMessage(error, ''))
   return (
     <Modal

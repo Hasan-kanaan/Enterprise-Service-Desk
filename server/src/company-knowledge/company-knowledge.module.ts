@@ -12,6 +12,14 @@ import { CompanyKnowledgeService } from './company-knowledge.service';
 import { CompanyKnowledgeTextExtractionService } from './company-knowledge-text-extraction.service';
 import { CompanyKnowledgeProcessingWorker } from './company-knowledge-processing.worker';
 import { CompanyKnowledgeStatusGateway } from './company-knowledge-status.gateway';
+import { CompanyKnowledgeEmbeddingProvider } from './company-knowledge-embedding.provider';
+import { CompanyKnowledgeRerankProvider } from './company-knowledge-rerank.provider';
+import { CompanyKnowledgeSearchService } from './company-knowledge-search.service';
+import {
+  COMPANY_KNOWLEDGE_EMBEDDING_LIMITS,
+  CompanyKnowledgeEmbeddingWorker,
+  companyKnowledgeEmbeddingLimits,
+} from './company-knowledge-embedding.worker';
 import { CompanyKnowledgeDoclingHttpAdapter } from './company-knowledge-docling-http.adapter';
 import {
   COMPANY_KNOWLEDGE_DOCLING_CONFIG,
@@ -32,7 +40,21 @@ import {
     CompanyKnowledgeService,
     CompanyKnowledgeTextExtractionService,
     CompanyKnowledgeProcessingWorker,
+    CompanyKnowledgeEmbeddingWorker,
     CompanyKnowledgeStatusGateway,
+    CompanyKnowledgeSearchService,
+    {
+      provide: CompanyKnowledgeEmbeddingProvider,
+      useFactory: () => new CompanyKnowledgeEmbeddingProvider(),
+    },
+    {
+      provide: CompanyKnowledgeRerankProvider,
+      useFactory: () => new CompanyKnowledgeRerankProvider(),
+    },
+    {
+      provide: COMPANY_KNOWLEDGE_EMBEDDING_LIMITS,
+      useFactory: () => companyKnowledgeEmbeddingLimits(),
+    },
     {
       provide: CompanyKnowledgeStorage,
       useFactory: () => createCompanyKnowledgeStorage(),
@@ -53,5 +75,6 @@ import {
           : undefined,
     },
   ],
+  exports: [CompanyKnowledgeSearchService],
 })
 export class CompanyKnowledgeModule {}

@@ -1,38 +1,119 @@
-.company-knowledge-page {
-  max-width: 1080px;
-}
-
-.company-knowledge-upload {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+.ck-upload {
+  display: grid;
+  gap: 12px;
   padding: 18px 20px;
 }
 
-.company-knowledge-upload > div {
-  flex: 1;
-}
-
-.company-knowledge-upload h2,
+.ck-upload h2,
 .company-knowledge-list-heading h2 {
-  margin: 0 0 5px;
+  margin: 0;
   font-size: 15px;
 }
 
-.company-knowledge-upload p {
-  margin: 0;
+.ck-dropzone {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 28px 20px;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--muted-foreground);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 
-.company-knowledge-file {
-  display: grid;
-  gap: 5px;
-  max-width: min(100%, 360px);
-  color: var(--muted-foreground);
+.ck-dropzone strong {
+  color: var(--foreground);
+  font-size: 14px;
+}
+
+.ck-dropzone:hover,
+.ck-dropzone:focus-visible {
+  border-color: var(--primary);
+  outline: none;
+}
+
+.ck-dropzone.dragging {
+  border-color: var(--primary);
+  background: var(--muted);
+}
+
+.ck-dropzone.disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.ck-dropzone-link {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.ck-upload-problem {
+  margin: 0;
+  color: var(--danger);
   font-size: 13px;
 }
 
-.company-knowledge-file input {
-  max-width: 100%;
+.ck-upload-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ck-upload-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ck-upload-item > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ck-upload-invalid,
+.ck-upload-failed {
+  border-color: var(--danger);
+}
+
+.ck-upload-invalid > svg,
+.ck-upload-failed > svg {
+  color: var(--danger);
+}
+
+.ck-upload-invalid .ck-upload-name strong {
+  color: var(--muted-foreground);
+}
+
+.ck-upload-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ck-upload-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.ck-upload-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .company-knowledge-list-heading {
@@ -44,9 +125,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-.company-knowledge-list-heading h2 {
-  margin: 0;
-}
 
 .company-knowledge-items {
   list-style: none;
@@ -109,8 +187,13 @@
   color: var(--success);
 }
 
-.company-knowledge-status-failed {
+.company-knowledge-status-failed,
+.company-knowledge-status-rejected {
   color: var(--danger);
+}
+
+.company-knowledge-status-deactivated {
+  color: var(--muted-foreground);
 }
 
 .company-knowledge-error {
@@ -145,13 +228,8 @@
 }
 
 @media (max-width: 700px) {
-  .company-knowledge-upload {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .company-knowledge-upload .button {
-    align-self: flex-start;
+  .ck-upload-actions {
+    justify-content: flex-start;
   }
 
   .company-knowledge-item {
@@ -170,5 +248,406 @@
 @media (prefers-reduced-motion: reduce) {
   .company-knowledge-spinner {
     animation: none;
+  }
+}
+
+.ck-review-heading {
+  align-items: flex-end;
+}
+
+.ck-review-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.ck-review-back:hover {
+  color: var(--foreground);
+}
+
+.ck-review-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ck-review-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+
+.ck-review-warning {
+  border-color: var(--warning);
+}
+
+.ck-review-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+  gap: 16px;
+  align-items: start;
+}
+
+.ck-review-layout-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ck-review-editor {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.ck-review-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(100vh - 260px);
+  min-height: 420px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.ck-review-editor textarea:focus {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.ck-review-editor p {
+  margin: 0;
+}
+
+.ck-review-figures {
+  position: sticky;
+  top: 12px;
+  display: grid;
+  gap: 10px;
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+  padding: 14px;
+}
+
+.ck-review-figures-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.ck-review-figures-heading h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.ck-review-filter {
+  display: flex;
+  gap: 6px;
+}
+
+.ck-review-filter .button.active {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.ck-review-figure-list {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ck-review-figure {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ck-review-figure:hover {
+  background: var(--muted);
+}
+
+.ck-review-figure.selected {
+  border-color: var(--primary);
+  background: var(--muted);
+}
+
+.ck-review-figure-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.ck-review-figure-text span {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ck-reviewed {
+  flex: none;
+  margin-top: 1px;
+  color: var(--success);
+}
+
+.ck-unreviewed {
+  flex: none;
+  margin-top: 1px;
+  color: var(--muted-foreground);
+}
+
+.ck-tag {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.ck-review-detail {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.ck-review-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ck-review-detail h3,
+.ck-review-detail h4 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.ck-review-detail p {
+  margin: 0;
+}
+
+.ck-review-description {
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.ck-pdf-page {
+  width: 100%;
+}
+
+.ck-pdf-canvas-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #fff;
+}
+
+.ck-pdf-canvas-wrap canvas {
+  display: block;
+}
+
+.ck-pdf-highlight {
+  position: absolute;
+  border: 3px solid var(--primary);
+  border-radius: 4px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 28%);
+  pointer-events: none;
+}
+
+.ck-pdf-loading {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+}
+
+@media (max-width: 960px) {
+  .ck-review-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ck-review-figures {
+    position: static;
+    max-height: none;
+  }
+}
+
+.ck-toast-link {
+  all: unset;
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  cursor: pointer;
+}
+
+.ck-toast-link span {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.ck-toast-link:hover strong {
+  text-decoration: underline;
+}
+
+.ck-toast-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.ck-review-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ck-review-blocker {
+  margin: -8px 0 0;
+  text-align: right;
+}
+
+.ck-review-confirm {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border-color: var(--primary);
+}
+
+.ck-review-confirm p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ck-review-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ck-review-reason {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.ck-review-reason textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  resize: vertical;
+}
+
+.ck-review-success {
+  border-color: var(--success);
+}
+
+.ck-document {
+  display: grid;
+  gap: 10px;
+}
+
+.ck-document-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.ck-document-row .company-knowledge-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ck-document-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ck-history-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ck-history-toggle:hover {
+  color: var(--foreground);
+}
+
+.ck-history-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0 0 0 18px;
+  list-style: none;
+  font-size: 13px;
+}
+
+.ck-history-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ck-history-link {
+  color: var(--primary);
+}
+
+@media (max-width: 700px) {
+  .ck-document-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .ck-document-actions {
+    justify-content: flex-start;
   }
 }

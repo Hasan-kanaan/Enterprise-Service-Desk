@@ -7,7 +7,6 @@ import {
   CompanyKnowledgeDoclingHttpAdapter,
   CompanyKnowledgeDoclingTransportError,
 } from './company-knowledge-docling-http.adapter';
-import { projectCompanyKnowledgeDoclingMarkdown } from './company-knowledge-docling-markdown-projection';
 import { CompanyKnowledgeStorage } from './company-knowledge.storage';
 
 class FixtureCompanyKnowledgeStorage extends CompanyKnowledgeStorage {
@@ -33,6 +32,9 @@ function config(
     submissionTimeoutMs: 120_000,
     pollingTimeoutMs: 30_000,
     resultTimeoutMs: 180_000,
+    pipeline: 'standard',
+    pictureDescription: false,
+    pictureClassification: false,
     ...overrides,
   };
 }
@@ -196,6 +198,73 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
     expect(body).not.toContain('optional-secret');
   });
 
+  it('sends only the configured pipeline and picture enrichment options', async () => {
+    const bodies: string[] = [];
+    const fetcher: typeof fetch = async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      bodies.push(await new Response(init?.body).text());
+      return jsonResponse({ task_id: 'task-1', task_status: 'pending' });
+    };
+
+    await new CompanyKnowledgeDoclingHttpAdapter(
+      new FixtureCompanyKnowledgeStorage(),
+      config(),
+      fetcher,
+    ).submit('storage-key');
+    await new CompanyKnowledgeDoclingHttpAdapter(
+      new FixtureCompanyKnowledgeStorage(),
+      config({
+        pipeline: 'vlm',
+        vlmPreset: 'granite_docling',
+        pictureDescription: true,
+        pictureDescriptionPreset: 'granite_vision',
+        pictureClassification: true,
+      }),
+      fetcher,
+    ).submit('storage-key');
+
+    const [standard, vlm] = bodies;
+    expect(standard).toContain('name="pipeline"\r\n\r\nstandard');
+    expect(standard).not.toContain('vlm_pipeline_preset');
+    expect(standard).not.toContain('do_picture_description');
+    expect(standard).not.toContain('do_picture_classification');
+    expect(vlm).toContain('name="pipeline"\r\n\r\nvlm');
+    expect(vlm).toContain('name="vlm_pipeline_preset"\r\n\r\ngranite_docling');
+    expect(vlm).toContain('name="do_picture_description"\r\n\r\ntrue');
+    expect(vlm).toContain(
+      'name="picture_description_preset"\r\n\r\ngranite_vision',
+    );
+    expect(vlm).toContain('name="do_picture_classification"\r\n\r\ntrue');
+  });
+
+  it('sends a custom picture description config instead of a preset', async () => {
+    let body = '';
+    const fetcher: typeof fetch = async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      body = await new Response(init?.body).text();
+      return jsonResponse({ task_id: 'task-1', task_status: 'pending' });
+    };
+
+    await new CompanyKnowledgeDoclingHttpAdapter(
+      new FixtureCompanyKnowledgeStorage(),
+      config({
+        pictureDescription: true,
+        pictureDescriptionPreset: 'ignored_preset',
+        pictureDescriptionCustomConfig: '{"batch_size":2}',
+      }),
+      fetcher,
+    ).submit('storage-key');
+
+    expect(body).toContain(
+      'name="picture_description_custom_config"\r\n\r\n{"batch_size":2}',
+    );
+    expect(body).not.toContain('picture_description_preset');
+  });
+
   it.each([
     ['oversized', 'x'.repeat(256)],
     ['control-character', 'task-\n-1'],
@@ -335,7 +404,6 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
       companyKnowledgeDoclingResultDto.parseCompanyKnowledgeDoclingResult(
         document,
       );
-    const expectedProjection = projectCompanyKnowledgeDoclingMarkdown(expected);
     const parseSpy = jest.spyOn(
       companyKnowledgeDoclingResultDto,
       'parseCompanyKnowledgeDoclingResult',
@@ -348,9 +416,6 @@ describe('CompanyKnowledgeDoclingHttpAdapter', () => {
       expect(parseSpy).toHaveBeenCalledTimes(1);
       expect(parseSpy).toHaveBeenCalledWith(document);
       expect(result).toEqual(expected);
-      expect(projectCompanyKnowledgeDoclingMarkdown(result)).toEqual(
-        expectedProjection,
-      );
     } finally {
       parseSpy.mockRestore();
     }

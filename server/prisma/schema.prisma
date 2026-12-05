@@ -1,8 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -107,6 +102,12 @@ enum CompanyKnowledgeVersionStatus {
   REJECTED
 }
 
+enum CompanyKnowledgeSearchIndexStatus {
+  PENDING
+  READY
+  FAILED
+}
+
 enum CompanyKnowledgeDoclingAttemptState {
   SUBMITTING
   SUBMISSION_UNKNOWN
@@ -181,52 +182,55 @@ model Notification {
 model User {
   uploadedAttachments               Attachment[]
   companyKnowledgeUploads           CompanyKnowledgeDocumentVersion[]
-  companyKnowledgeApprovals         CompanyKnowledgeDocumentVersion[]  @relation("CompanyKnowledgeVersionApprover")
-  companyKnowledgeActiveReprocesses CompanyKnowledgeDocumentVersion[]  @relation("CompanyKnowledgeActiveReprocessActor")
-  companyKnowledgePublicationEvents CompanyKnowledgePublicationEvent[] @relation("CompanyKnowledgePublicationActor")
-  notifications                     Notification[]                     @relation("NotificationRecipient")
-  causedNotifications               Notification[]                     @relation("NotificationActor")
-  id                                Int                                @id @default(autoincrement())
-  displayName                       String                             @db.VarChar(100)
-  jobTitle                          String?                            @db.VarChar(100)
-  email                             String                             @unique @db.VarChar(255)
-  password                          String?                            @db.VarChar(255)
+  companyKnowledgeApprovals         CompanyKnowledgeDocumentVersion[]    @relation("CompanyKnowledgeVersionApprover")
+  companyKnowledgeActiveReprocesses CompanyKnowledgeDocumentVersion[]    @relation("CompanyKnowledgeActiveReprocessActor")
+  companyKnowledgePublicationEvents CompanyKnowledgePublicationEvent[]   @relation("CompanyKnowledgePublicationActor")
+  notifications                     Notification[]                       @relation("NotificationRecipient")
+  causedNotifications               Notification[]                       @relation("NotificationActor")
+  id                                Int                                  @id @default(autoincrement())
+  displayName                       String                               @db.VarChar(100)
+  jobTitle                          String?                              @db.VarChar(100)
+  email                             String                               @unique @db.VarChar(255)
+  password                          String?                              @db.VarChar(255)
   activatedAt                       DateTime?
   emailVerifiedAt                   DateTime?
-  phoneNumber                       String?                            @db.VarChar(16)
+  phoneNumber                       String?                              @db.VarChar(16)
   phoneVerifiedAt                   DateTime?
   accountActionTokens               AccountActionToken[]
-  role                              UserRole                           @default(EMPLOYEE)
-  status                            UserStatus                         @default(ACTIVE)
-  sessionVersion                    Int                                @default(0)
-  passwordChangeRequired            Boolean                            @default(false)
+  role                              UserRole                             @default(EMPLOYEE)
+  status                            UserStatus                           @default(ACTIVE)
+  sessionVersion                    Int                                  @default(0)
+  passwordChangeRequired            Boolean                              @default(false)
   regionId                          Int?
   departmentId                      Int?
-  createdAt                         DateTime                           @default(now())
-  updatedAt                         DateTime                           @updatedAt
+  createdAt                         DateTime                             @default(now())
+  updatedAt                         DateTime                             @updatedAt
   sessions                          UserSession[]
   refreshTokens                     RefreshToken[]
-  region                            Region?                            @relation("UserHomeRegion", fields: [regionId], references: [id], onDelete: SetNull)
-  department                        Department?                        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  region                            Region?                              @relation("UserHomeRegion", fields: [regionId], references: [id], onDelete: SetNull)
+  department                        Department?                          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   teamMemberships                   TeamMember[]
   managedTeams                      TeamManager[]
-  ledTeam                           Team?                              @relation("TeamLead")
+  ledTeam                           Team?                                @relation("TeamLead")
   specialties                       UserSpecialty[]
-  requestedTickets                  Ticket[]                           @relation("TicketRequester")
-  assignedTickets                   Ticket[]                           @relation("TicketAssignedAgent")
-  responsibleTickets                Ticket[]                           @relation("TicketAssignedManager")
-  assignedSubtasks                  Subtask[]                          @relation("SubtaskAssignedAgent")
-  suggestedTickets                  Ticket[]                           @relation("TicketSuggestedAgent")
-  aiReviewedTickets                 Ticket[]                           @relation("TicketAiReviewer")
-  startedCycles                     TicketWorkCycle[]                  @relation("CycleStarter")
+  requestedTickets                  Ticket[]                             @relation("TicketRequester")
+  assignedTickets                   Ticket[]                             @relation("TicketAssignedAgent")
+  responsibleTickets                Ticket[]                             @relation("TicketAssignedManager")
+  assignedSubtasks                  Subtask[]                            @relation("SubtaskAssignedAgent")
+  suggestedTickets                  Ticket[]                             @relation("TicketSuggestedAgent")
+  aiReviewedTickets                 Ticket[]                             @relation("TicketAiReviewer")
+  knowledgeSuggestions              TicketKnowledgeSuggestion[]          @relation("TicketKnowledgeSuggestionRequester")
+  startedCycles                     TicketWorkCycle[]                    @relation("CycleStarter")
   ticketMessages                    TicketMessage[]
   ticketInternalNotes               TicketInternalNote[]
-  endedCycles                       TicketWorkCycle[]                  @relation("CycleEnder")
-  closedCycles                      TicketWorkCycle[]                  @relation("CycleCloser")
-  managedCycles                     TicketWorkCycle[]                  @relation("CycleManager")
-  assignedCycles                    TicketWorkCycle[]                  @relation("CycleAgent")
-  completedSubtasks                 Subtask[]                          @relation("SubtaskCompleter")
-  resolvedDoclingAttempts           CompanyKnowledgeDoclingAttempt[]   @relation("CompanyKnowledgeDoclingAttemptResolver")
+  endedCycles                       TicketWorkCycle[]                    @relation("CycleEnder")
+  closedCycles                      TicketWorkCycle[]                    @relation("CycleCloser")
+  managedCycles                     TicketWorkCycle[]                    @relation("CycleManager")
+  assignedCycles                    TicketWorkCycle[]                    @relation("CycleAgent")
+  completedSubtasks                 Subtask[]                            @relation("SubtaskCompleter")
+  resolvedDoclingAttempts           CompanyKnowledgeDoclingAttempt[]     @relation("CompanyKnowledgeDoclingAttemptResolver")
+  companyKnowledgeRevisionsCreated  CompanyKnowledgeExtractionRevision[] @relation("CompanyKnowledgeRevisionCreator")
+  companyKnowledgeFiguresReviewed   CompanyKnowledgeFigure[]             @relation("CompanyKnowledgeFigureReviewer")
 
   @@index([role, status, id])
 }
@@ -295,9 +299,6 @@ model Specialty {
   categories TicketCategorySpecialty[]
 }
 
-// Catalog case-insensitive expression indexes are maintained in migration
-// 20261016120000_catalog_case_insensitive_names (not expressible in Prisma).
-// Team retains its existing (name, regionId) key and NULL-region global key.
 model Team {
   archivedAt       DateTime?
   id               Int               @id @default(autoincrement())
@@ -408,19 +409,19 @@ model TicketTag {
 }
 
 model Ticket {
-  clientRequestId       String?              @db.VarChar(128)
-  creationHash          String?              @db.VarChar(64)
+  clientRequestId       String?                     @db.VarChar(128)
+  creationHash          String?                     @db.VarChar(64)
   attachments           Attachment[]
   notifications         Notification[]
-  id                    Int                  @id @default(autoincrement())
-  title                 String               @db.VarChar(200)
-  description           String               @db.Text
+  id                    Int                         @id @default(autoincrement())
+  title                 String                      @db.VarChar(200)
+  description           String                      @db.Text
   requesterId           Int
   categoryId            Int
-  priority              TicketPriority       @default(MEDIUM)
-  status                TicketStatus         @default(NEW)
-  allRegions            Boolean              @default(false)
-  allDepartments        Boolean              @default(false)
+  priority              TicketPriority              @default(MEDIUM)
+  status                TicketStatus                @default(NEW)
+  allRegions            Boolean                     @default(false)
+  allDepartments        Boolean                     @default(false)
   assignedTeamId        Int?
   assignedManagerId     Int?
   assignedAgentId       Int?
@@ -428,29 +429,30 @@ model Ticket {
   aiSuggestedPriority   TicketPriority?
   aiSuggestedTeamId     Int?
   aiSuggestedAgentId    Int?
-  aiConfidence          Decimal?             @db.Decimal(5, 4)
-  aiReason              String?              @db.Text
+  aiConfidence          Decimal?                    @db.Decimal(5, 4)
+  aiReason              String?                     @db.Text
   aiReviewedAt          DateTime?
   aiReviewedById        Int?
   resolvedAt            DateTime?
   closedAt              DateTime?
-  createdAt             DateTime             @default(now())
-  updatedAt             DateTime             @updatedAt
-  requester             User                 @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
-  category              TicketCategory       @relation("TicketCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  createdAt             DateTime                    @default(now())
+  updatedAt             DateTime                    @updatedAt
+  requester             User                        @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  category              TicketCategory              @relation("TicketCategory", fields: [categoryId], references: [id], onDelete: Restrict)
   affectedRegions       TicketRegion[]
   affectedDepartments   TicketDepartment[]
-  assignedTeam          Team?                @relation("TicketAssignedTeam", fields: [assignedTeamId], references: [id], onDelete: SetNull)
-  assignedManager       User?                @relation("TicketAssignedManager", fields: [assignedManagerId], references: [id], onDelete: Restrict)
-  assignedAgent         User?                @relation("TicketAssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
-  suggestedCategory     TicketCategory?      @relation("TicketSuggestedCategory", fields: [aiSuggestedCategoryId], references: [id], onDelete: SetNull)
-  suggestedTeam         Team?                @relation("TicketSuggestedTeam", fields: [aiSuggestedTeamId], references: [id], onDelete: SetNull)
-  suggestedAgent        User?                @relation("TicketSuggestedAgent", fields: [aiSuggestedAgentId], references: [id], onDelete: SetNull)
-  aiReviewedBy          User?                @relation("TicketAiReviewer", fields: [aiReviewedById], references: [id], onDelete: SetNull)
+  assignedTeam          Team?                       @relation("TicketAssignedTeam", fields: [assignedTeamId], references: [id], onDelete: SetNull)
+  assignedManager       User?                       @relation("TicketAssignedManager", fields: [assignedManagerId], references: [id], onDelete: Restrict)
+  assignedAgent         User?                       @relation("TicketAssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  suggestedCategory     TicketCategory?             @relation("TicketSuggestedCategory", fields: [aiSuggestedCategoryId], references: [id], onDelete: SetNull)
+  suggestedTeam         Team?                       @relation("TicketSuggestedTeam", fields: [aiSuggestedTeamId], references: [id], onDelete: SetNull)
+  suggestedAgent        User?                       @relation("TicketSuggestedAgent", fields: [aiSuggestedAgentId], references: [id], onDelete: SetNull)
+  aiReviewedBy          User?                       @relation("TicketAiReviewer", fields: [aiReviewedById], references: [id], onDelete: SetNull)
   tags                  TicketTagOnTicket[]
   aiSuggestedTags       TicketSuggestedTag[]
   subtasks              Subtask[]
   workCycles            TicketWorkCycle[]
+  knowledgeSuggestions  TicketKnowledgeSuggestion[]
 
   @@unique([requesterId, clientRequestId])
   @@index([requesterId, createdAt, id])
@@ -462,6 +464,30 @@ model Ticket {
   @@index([status])
   @@index([assignedTeamId, createdAt, id])
   @@index([assignedAgentId, createdAt, id])
+}
+
+enum TicketKnowledgeSuggestionBasis {
+  KNOWLEDGE
+  MIXED
+  GENERAL
+}
+
+model TicketKnowledgeSuggestion {
+  id            Int                            @id @default(autoincrement())
+  ticketId      Int
+  requestedById Int?
+  basis         TicketKnowledgeSuggestionBasis
+  summary       String                         @db.Text
+  points        Json
+  citations     Json
+  model         String                         @db.VarChar(100)
+  promptVersion String                         @db.VarChar(50)
+  createdAt     DateTime                       @default(now())
+  ticket        Ticket                         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  requestedBy   User?                          @relation("TicketKnowledgeSuggestionRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+  @@index([requestedById])
 }
 
 model TicketTagOnTicket {
@@ -687,6 +713,13 @@ model CompanyKnowledgeDocumentVersion {
   approvedAt                   DateTime?
   activeReprocessOperationId   String?                              @db.Uuid
   activeReprocessActorId       Int?
+  searchIndexStatus            CompanyKnowledgeSearchIndexStatus?
+  searchIndexError             String?                              @db.VarChar(500)
+  searchIndexedAt              DateTime?
+  searchIndexAttempts          Int                                  @default(0)
+  searchIndexNextAttemptAt     DateTime?
+  searchIndexLeaseToken        String?                              @db.Uuid
+  searchIndexLeaseExpiresAt    DateTime?
   createdAt                    DateTime                             @default(now())
   updatedAt                    DateTime                             @updatedAt
   document                     CompanyKnowledgeDocument             @relation(fields: [documentId], references: [id], onDelete: Cascade)
@@ -694,7 +727,6 @@ model CompanyKnowledgeDocumentVersion {
   approvedExtractionRevision   CompanyKnowledgeExtractionRevision?  @relation("CompanyKnowledgeApprovedRevision", fields: [id, approvedExtractionRevisionId], references: [versionId, id], onDelete: Restrict, map: "CompanyKnowledgeDocumentVersion_approvedRevision_fkey")
   approvedBy                   User?                                @relation("CompanyKnowledgeVersionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
   activeReprocessActor         User?                                @relation("CompanyKnowledgeActiveReprocessActor", fields: [activeReprocessActorId], references: [id], onDelete: Restrict)
-  extractedText                CompanyKnowledgeExtractedText?
   doclingAttempts              CompanyKnowledgeDoclingAttempt[]
   extractionRevisions          CompanyKnowledgeExtractionRevision[] @relation("CompanyKnowledgeVersionRevisions")
   publicationEvents            CompanyKnowledgePublicationEvent[]
@@ -702,6 +734,8 @@ model CompanyKnowledgeDocumentVersion {
   @@unique([documentId, versionNumber])
   @@index([status, createdAt, id])
   @@index([uploadedById])
+  @@index([sha256])
+  @@index([searchIndexStatus, searchIndexNextAttemptAt])
 }
 
 model CompanyKnowledgeDoclingAttempt {
@@ -725,15 +759,6 @@ model CompanyKnowledgeDoclingAttempt {
   @@index([versionId, state])
 }
 
-model CompanyKnowledgeExtractedText {
-  id        Int                             @id @default(autoincrement())
-  versionId Int                             @unique
-  text      String                          @db.Text
-  createdAt DateTime                        @default(now())
-  updatedAt DateTime                        @updatedAt
-  version   CompanyKnowledgeDocumentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
-}
-
 model CompanyKnowledgeExtractionRevision {
   id                     Int                                      @id @default(autoincrement())
   versionId              Int
@@ -744,8 +769,14 @@ model CompanyKnowledgeExtractionRevision {
   normalizationVersion   String                                   @db.VarChar(100)
   projectionVersion      String                                   @db.VarChar(100)
   provenanceStatus       CompanyKnowledgeRevisionProvenanceStatus
+  parentRevisionId       Int?
+  createdById            Int?
   createdAt              DateTime                                 @default(now())
   version                CompanyKnowledgeDocumentVersion          @relation("CompanyKnowledgeVersionRevisions", fields: [versionId], references: [id], onDelete: Restrict)
+  parentRevision         CompanyKnowledgeExtractionRevision?      @relation("CompanyKnowledgeRevisionLineage", fields: [versionId, parentRevisionId], references: [versionId, id], onDelete: Restrict, map: "CompanyKnowledgeExtractionRevision_parentRevision_fkey")
+  childRevisions         CompanyKnowledgeExtractionRevision[]     @relation("CompanyKnowledgeRevisionLineage")
+  createdBy              User?                                    @relation("CompanyKnowledgeRevisionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  figures                CompanyKnowledgeFigure[]
   approvedForVersions    CompanyKnowledgeDocumentVersion[]        @relation("CompanyKnowledgeApprovedRevision")
   sourceSpans            CompanyKnowledgeRevisionSourceSpan[]
   chunkingRuns           CompanyKnowledgeChunkingRun[]
@@ -755,6 +786,30 @@ model CompanyKnowledgeExtractionRevision {
   @@unique([versionId, revisionNumber])
   @@unique([versionId, id])
   @@index([versionId, createdAt, id])
+  @@index([createdById])
+}
+
+model CompanyKnowledgeFigure {
+  id                   Int                                @id @default(autoincrement())
+  revisionId           Int
+  figureKey            String                             @db.VarChar(32)
+  ordinal              Int
+  sourceItemRef        String?                            @db.VarChar(500)
+  pageNumber           Int?
+  boundingBox          Json?
+  caption              String?                            @db.Text
+  classification       String?                            @db.VarChar(100)
+  generatedDescription String?                            @db.Text
+  description          String?                            @db.Text
+  reviewedAt           DateTime?
+  reviewedById         Int?
+  createdAt            DateTime                           @default(now())
+  revision             CompanyKnowledgeExtractionRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  reviewedBy           User?                              @relation("CompanyKnowledgeFigureReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+
+  @@unique([revisionId, figureKey])
+  @@unique([revisionId, ordinal])
+  @@index([reviewedById])
 }
 
 model CompanyKnowledgeRevisionSourceSpan {
@@ -776,7 +831,7 @@ model CompanyKnowledgeRevisionSourceSpan {
 
   @@unique([revisionId, ordinal])
   @@unique([revisionId, id])
-  @@index([revisionId, pageNumber, ordinal])
+  @@index([revisionId, pageNumber, ordinal], map: "CompanyKnowledgeRevisionSourceSpan_revisionId_pageNumber_ordina")
 }
 
 model CompanyKnowledgeChunkingRun {
@@ -789,7 +844,7 @@ model CompanyKnowledgeChunkingRun {
   revision          CompanyKnowledgeExtractionRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   chunks            CompanyKnowledgeChunk[]
 
-  @@unique([revisionId, algorithm, algorithmVersion, configurationHash])
+  @@unique([revisionId, algorithm, algorithmVersion, configurationHash], map: "CompanyKnowledgeChunkingRun_revisionId_algorithm_algorithmVersi")
   @@unique([id, revisionId])
   @@index([revisionId, createdAt])
 }
@@ -802,12 +857,30 @@ model CompanyKnowledgeChunk {
   startUtf16         Int
   endUtf16           Int
   sectionPath        Json?
+  text               String                                   @db.Text
+  pageStart          Int?
+  pageEnd            Int?
+  figureKeys         String[]                                 @default([])
   run                CompanyKnowledgeChunkingRun              @relation(fields: [runId, revisionId], references: [id, revisionId], onDelete: Restrict, map: "CompanyKnowledgeChunk_runId_revisionId_fkey")
   sourceAssociations CompanyKnowledgeChunkSourceAssociation[]
+  embeddings         CompanyKnowledgeChunkEmbedding[]
 
   @@unique([runId, ordinal])
   @@unique([id, revisionId])
   @@index([revisionId, startUtf16, endUtf16])
+}
+
+model CompanyKnowledgeChunkEmbedding {
+  id         Int                        @id @default(autoincrement())
+  chunkId    Int
+  revisionId Int
+  model      String                     @db.VarChar(100)
+  embedding  Unsupported("vector(768)")
+  createdAt  DateTime                   @default(now())
+  chunk      CompanyKnowledgeChunk      @relation(fields: [chunkId, revisionId], references: [id, revisionId], onDelete: Restrict, map: "CompanyKnowledgeChunkEmbedding_chunk_fkey")
+
+  @@unique([chunkId, model])
+  @@index([revisionId, model])
 }
 
 model CompanyKnowledgeChunkSourceAssociation {
@@ -826,7 +899,7 @@ model CompanyKnowledgeChunkSourceAssociation {
   sourceSpan      CompanyKnowledgeRevisionSourceSpan? @relation(fields: [revisionId, sourceSpanId], references: [revisionId, id], onDelete: Restrict, map: "CompanyKnowledgeChunkSourceAssociation_sourceSpan_fkey")
 
   @@unique([chunkId, ordinal])
-  @@index([revisionId, sourceSpanId])
+  @@index([revisionId, sourceSpanId], map: "CompanyKnowledgeChunkSourceAssociation_revisionId_sourceSpanId_")
 }
 
 model CompanyKnowledgePublicationEvent {
@@ -845,7 +918,7 @@ model CompanyKnowledgePublicationEvent {
   priorRevision   CompanyKnowledgeExtractionRevision? @relation("CompanyKnowledgePublicationPriorRevision", fields: [versionId, priorRevisionId], references: [versionId, id], onDelete: Restrict, map: "CompanyKnowledgePublicationEvent_priorRevision_fkey")
   actor           User                                @relation("CompanyKnowledgePublicationActor", fields: [actorId], references: [id], onDelete: Restrict)
 
-  @@unique([versionId, operationId, phase])
+  @@unique([versionId, operationId, phase], map: "CompanyKnowledgePublicationEvent_versionId_operationId_phase_ke")
   @@index([versionId, createdAt, id])
   @@index([actorId, createdAt])
 }

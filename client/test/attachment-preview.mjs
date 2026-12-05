@@ -97,7 +97,6 @@ export async function attachmentPreviews({ evaluate, navigate, waitText, until, 
   }
   if (process.argv.includes('--visual-stabilization')) await captureMatrix({ send, evaluate }, 'attachments-video')
   await assertPrivateStorage(evaluate)
-  // Router navigation unmounts previews without replacing the document/test counters.
   await evaluate(`document.querySelector('.back-link').click()`)
   await until(() => evaluate('window.revokedUrls.length === window.previewUrls.length'), 'all preview URLs revoked on unmount')
   tickets[0].attachments = original

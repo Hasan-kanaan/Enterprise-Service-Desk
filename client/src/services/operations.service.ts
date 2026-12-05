@@ -1,5 +1,6 @@
 import api from './api'
 import type {
+  AssignmentBoard,
   Workspace,
   TicketOperations,
   SubtaskOperations,
@@ -21,6 +22,13 @@ export const getSubtaskOperations = async (id: number, signal?: AbortSignal) =>
     await api.get<SubtaskOperations>(`/ticket-workspace/subtasks/${id}`, {
       signal,
     })
+  ).data
+export const getAssignmentBoard = async (id: number, signal?: AbortSignal) =>
+  (
+    await api.get<AssignmentBoard>(
+      `/ticket-workspace/tickets/${id}/assignment-board`,
+      { signal },
+    )
   ).data
 export const getSupportHistory = async (id: number, signal?: AbortSignal) =>
   (await api.get<SupportHistory>(`/tickets/${id}/history`, { signal })).data

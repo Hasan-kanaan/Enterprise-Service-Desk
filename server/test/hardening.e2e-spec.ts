@@ -227,7 +227,6 @@ describe('Pre-AI hardening (isolated PostgreSQL schema and HTTP)', () => {
     await post('/auth/activate')
       .send({ token: expiredToken, newPassword: password })
       .expect(400);
-    // Mail failure does not strand the reserved identity; a secret-authorized restart has no cooldown.
     mail.fail = true;
     const failed = await post('/auth/setup').send(input).expect(201);
     expect(failed.body as unknown).toMatchObject({ delivery: 'FAILED' });

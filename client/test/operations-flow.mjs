@@ -6,8 +6,6 @@ import { operationsPolish } from './ui-polish.mjs'
 import { analyticsFixture, analyticsBrowser } from './analytics-browser.mjs'
 const analytics = analyticsFixture()
 import { pageFixture, historyFixture } from './list-fixture.mjs'
-// Dependency-free browser acceptance checks using installed Chrome/Edge and CDP.
-// Run after `pnpm build`: node test/employee-flow.mjs. API responses are isolated fixtures.
 import assert from 'node:assert/strict'
 import { communicationFixture, submission } from './communication-fixture.mjs'
 import { notificationFixture } from './notification-fixture.mjs'
@@ -308,6 +306,25 @@ function response(request) {
     return [200, pageFixture(rows.filter(t => queue === 'intake' ? t.status === 'NEW' && t.assignedManagerId === null : queue === 'team' ? leads(t.assignedTeamId) : queue === 'primary' ? t.assignedAgentId === user.id : queue === 'collaboration' ? t.isCurrentCollaborator : user.role === 'MANAGER' ? owned(t) : t.assignedAgentId === user.id || t.isCurrentCollaborator), url)]
   }
   if (path === '/tickets/subtasks') return [200, pageFixture(subtasks.filter(s => taskVisible(s) && (!url.searchParams.has('currentWork') || (['TODO', 'IN_PROGRESS'].includes(s.status) && s.createdInCycleId === history[s.ticketId][0].id && !terminal(tickets.find(t => t.id === s.ticketId))))), url)]
+  if (/^\/tickets\/\d+\/knowledge-suggestions\/latest$/.test(path)) return [200, { suggestion: null }]
+  const boardMatch = path.match(/^\/ticket-workspace\/tickets\/(\d+)\/assignment-board$/)
+  if (boardMatch) {
+    const t = tickets.find((t) => t.id === Number(boardMatch[1]))
+    if (!t || !visible(t)) return [404, { message: 'Ticket not found' }]
+    if (!permissions(t).assignAgent) return [403, { message: 'Forbidden' }]
+    const eligible = owned(t)
+      ? teams.filter((team) => team.managerId === user.id || team.scope === 'GLOBAL')
+      : teams.filter((team) => team.id === t.assignedTeamId)
+    return [200, {
+      ticket: { id: t.id, category: 'Network', categorySpecialties: [], assignedTeamId: t.assignedTeamId, assignedAgentId: t.assignedAgentId },
+      canChangeTeam: owned(t),
+      teams: eligible.map((team) => ({
+        id: team.id, name: team.name, scope: team.scope, region: null, specialties: [], matchCount: 0,
+        openTickets: 0, agentsTruncated: false,
+        agents: team.agents.map((a) => ({ id: a.id, displayName: a.displayName, specialties: [], matchCount: 0, openTickets: 0, inProgressTickets: 0 })),
+      })),
+    }]
+  }
   const lookup = path.match(/^\/ticket-workspace\/(tickets|subtasks)\/(\d+)\/people$/)
   if (lookup) {
     const search = (url.searchParams.get('search') ?? '').toLowerCase()
@@ -526,6 +543,20 @@ async function fill(selector, value) {
     assert.equal(await evaluate(`document.querySelector('[aria-label="Assignment agent"]').selectedOptions[0].textContent.trim()`), person(Number(value)).displayName)
   }
 }
+const boardTeams = () => evaluate(`[...document.querySelectorAll('input[name="assignment-team"]')].map(i => Number(i.value))`)
+async function waitBoard() {
+  await until(() => evaluate(`!!document.querySelector('input[name="assignment-team"]')`), 'assignment board loaded')
+}
+async function pickTeam(id) {
+  await waitBoard()
+  await evaluate(`document.querySelector('input[name="assignment-team"][value="${id}"]').click()`)
+  await delay(30)
+}
+async function pickAgent(id) {
+  await until(() => evaluate(`!!document.querySelector('input[name="assignment-agent"][value="${id}"]')`), `agent choice ${id}`)
+  await evaluate(`document.querySelector('input[name="assignment-agent"][value="${id}"]').click()`)
+  await delay(30)
+}
 async function checkLabel(text) {
   await evaluate(
     `(() => { const label = [...document.querySelectorAll('label')].find(el => el.textContent.trim() === ${JSON.stringify(text)}); if (!label) throw Error('Missing label'); label.querySelector('input').click(); })()`,
@@ -599,8 +630,6 @@ try {
           body: Buffer.from(JSON.stringify(body)).toString('base64'),
         })
       } catch (error) {
-        // Range changes intentionally abort delayed analytics requests; CDP may
-        // already have removed their interception before fulfillment resumes.
         if (request.url.includes('/analytics') && String(error).includes('Invalid InterceptionId')) return
         browserErrors.push(String(error))
         await send('Fetch.failRequest', { requestId, errorReason: 'Failed' })
@@ -691,7 +720,6 @@ try {
     console.log(`PASS: ${role} ${route} server pages, search reset and deep reload`)
   }
   user = originalUser
-  // Personal history is a limited projection; no parent link for retained work.
   await navigate('/work-history')
   await waitText('Completed VPN verification')
   await waitText('Responsible Manager')
@@ -749,14 +777,14 @@ try {
   await waitText('Owned network issue')
   assert.equal(await evaluate('location.pathname'), '/work/tickets/143')
   console.log('PASS: manager notification panel and authorized ticket navigation')
-  // A transfer can retain a team the new responsible manager cannot select.
   tickets[1].assignedTeamId = 10
   tickets[1].assignedAgentId = null
   await navigate('/work/tickets/143')
   await action('Change assignment')
-  assert.equal(await evaluate(`document.querySelector('[aria-label="Assignment team"]').value`), '')
+  await waitBoard()
+  assert(!(await evaluate(`!!document.querySelector('input[name="assignment-team"]:checked')`)))
   assert(await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent === 'Confirm').disabled`))
-  assert.deepEqual(await evaluate(`[...document.querySelector('[aria-label="Assignment team"]').options].filter(o => o.value).map(o => Number(o.value))`), [8, 9])
+  assert.deepEqual(await boardTeams(), [8, 9])
   await click('Cancel')
   tickets[1].assignedTeamId = 8
   tickets[1].assignedAgentId = 31
@@ -802,9 +830,10 @@ try {
   await click('Confirm')
   await waitText('Change assignment')
   await action('Change assignment')
-  assert.deepEqual(await evaluate(`[...document.querySelector('[aria-label="Assignment team"]').options].filter(o => o.value).map(o => Number(o.value))`), [8, 9])
-  await fill('[aria-label="Assignment team"]', '8')
-  await fill('[aria-label="Assignment agent"]', '31')
+  await waitBoard()
+  assert.deepEqual(await boardTeams(), [8, 9])
+  await pickTeam(8)
+  await pickAgent(31)
   await click('Confirm')
   await waitText('Assigned')
   await action('Change status')
@@ -817,19 +846,13 @@ try {
   await waitText('VPN now owned')
   await until(() => button('Edit details'), 'edit saved')
   await action('Change assignment')
-  await fill('[aria-label="Assignment team"]', '9')
-  await waitText('Explicitly clear or replace')
-  assert(
-    await evaluate(
-      `[...document.querySelectorAll('button')].find(el=>el.textContent==='Confirm').disabled`,
-    ),
-  )
-  await fill('[aria-label="Assignment agent"]', '')
+  await pickTeam(9)
+  assert(await evaluate(`document.querySelector('input[name="assignment-agent"][value=""]').checked`))
   await click('Confirm')
   await waitText('Infrastructure')
   await action('Change assignment')
-  await fill('[aria-label="Assignment team"]', '8')
-  await fill('[aria-label="Assignment agent"]', '31')
+  await pickTeam(8)
+  await pickAgent(31)
   await click('Confirm')
   await waitText('Network support')
   console.log(
@@ -1037,17 +1060,14 @@ try {
   assert(!(await button('Reopen ticket')))
   await absent('Delegated firewall check')
   await action('Change assignment')
-  assert(
-    await evaluate(
-      `document.querySelector('[aria-label="Assignment team"]').disabled`,
-    ),
-  )
+  await waitBoard()
+  assert(await evaluate(`[...document.querySelectorAll('input[name="assignment-team"]')].every(i => i.disabled)`))
   assert(
     !(await evaluate(
       `document.querySelector('dialog').textContent.includes('Infrastructure')`,
     )),
   )
-  await fill('[aria-label="Assignment agent"]', '32')
+  await pickAgent(32)
   await click('Confirm')
   await waitText('Lead Layla')
   await action('Create subtask')
@@ -1162,7 +1182,6 @@ try {
   browser.kill()
   preview.kill()
   await delay(500)
-  // Delete only this test's generated browser profile under the OS temp directory.
   if (
     resolve(profile).startsWith(resolve(tmpdir()) + sep) &&
     profile.includes('eds-browser-')

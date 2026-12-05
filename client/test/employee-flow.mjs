@@ -6,8 +6,6 @@ import { revalidatePage } from './revalidation.mjs'
 import { requestFollowup } from './request-followup.mjs'
 import { requesterPolish } from './ui-polish.mjs'
 import { pageFixture, historyFixture } from './list-fixture.mjs'
-// Dependency-free browser acceptance checks using installed Chrome/Edge and CDP.
-// Run after `pnpm build`: node test/employee-flow.mjs. API responses are isolated fixtures.
 import assert from 'node:assert/strict'
 import { communicationFixture, submission } from './communication-fixture.mjs'
 import { notificationFixture } from './notification-fixture.mjs'
@@ -580,7 +578,6 @@ try {
   await click('Send message')
   await waitText('The requested result')
   assert.equal(tickets[0].status, 'IN_PROGRESS')
-  // Refresh after the conflict resets to a bounded recent page; sending appends locally.
   assert.equal(await evaluate(`document.querySelectorAll('.communication-records > li').length`), 26)
   assert(!requests.some(path => path.includes('internal-notes')))
   assert(!await evaluate(`document.body.textContent.includes('Internal notes — support only')`))
@@ -875,7 +872,6 @@ try {
   browser.kill()
   preview.kill()
   await delay(500)
-  // Delete only this test's generated browser profile under the OS temp directory.
   if (
     resolve(profile).startsWith(resolve(tmpdir()) + sep) &&
     profile.includes('eds-browser-')

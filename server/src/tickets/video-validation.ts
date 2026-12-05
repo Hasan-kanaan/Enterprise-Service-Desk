@@ -1,5 +1,3 @@
-// Bounded container screening, not a decoder, transcoder or malware scanner.
-// MP4RA box registry and WebM container guidelines are linked in the security report.
 type Box = { type: string; start: number; end: number };
 const invalid = () => {
   throw new Error('Invalid video container');
@@ -21,7 +19,6 @@ function mp4(bytes: Buffer) {
         size = Number(large);
         header = 16;
       }
-      // Explicit sizes prevent arbitrary trailing bytes being swallowed as media.
       if (
         size < header ||
         size > end - start ||
@@ -66,8 +63,6 @@ function mp4(bytes: Buffer) {
   const media = top.filter((box) => box.type === 'mdat' && box.end > box.start);
   if (!media.length) invalid();
   const mediaBytes = media.reduce((sum, box) => sum + box.end - box.start, 0);
-  // Top-level boxes are parsed in byte order, so non-empty mdat ranges are
-  // sorted and disjoint. Binary search keeps offset validation O(log mdat).
   const insideMedia = (position: number) => {
     let low = 0;
     let high = media.length - 1;
@@ -108,7 +103,6 @@ function mp4(bytes: Buffer) {
       references.length !== bytes.readUInt32BE(dref.start + 4)
     )
       invalid();
-    // Embedded media only: never let a Blob preview follow external URL/URN data references.
     if (
       references.some(
         (ref) =>

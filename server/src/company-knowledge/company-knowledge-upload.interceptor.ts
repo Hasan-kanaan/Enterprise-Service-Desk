@@ -294,7 +294,6 @@ export const boundedCompanyKnowledgeFileStorage = {
 const MulterCompanyKnowledgeInterceptor = FileInterceptor('file', {
   storage: boundedCompanyKnowledgeFileStorage,
   limits: {
-    // Busboy flags a file at the limit; the streaming meter rejects the extra byte.
     fileSize: COMPANY_KNOWLEDGE_UPLOAD_LIMIT + 1,
     files: 1,
     fields: 0,

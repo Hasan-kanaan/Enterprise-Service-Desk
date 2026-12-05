@@ -1,4 +1,3 @@
-// Notification history contains only identifiers/type/times, never ticket content.
 export function notificationFixture() {
   const records = []
   let nextId = 1

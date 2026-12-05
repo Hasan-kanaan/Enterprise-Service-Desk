@@ -1,7 +1,6 @@
 import type { CookieOptions } from 'express';
 import { isIP } from 'node:net';
 
-// Only explicitly named local modes may use development defaults.
 export function deployedMode(env: NodeJS.ProcessEnv = process.env) {
   return !['development', 'test'].includes(env.NODE_ENV ?? '');
 }

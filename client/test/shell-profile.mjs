@@ -48,7 +48,6 @@ export async function shellProfileChecks({ send, navigate, evaluate, click, wait
   await theme('light')
   await system('light'); await system('dark')
   await theme('light')
-  // Cross-tab preference removal is delivered by the browser as a storage event.
   await evaluate('localStorage.removeItem("kino-theme"); window.dispatchEvent(new StorageEvent("storage", {key:"kino-theme", newValue:null, storageArea:localStorage}))')
   await theme('dark')
   await system('light'); await theme('light')
@@ -103,7 +102,6 @@ export async function shellProfileChecks({ send, navigate, evaluate, click, wait
   await navigate('/profile'); await waitText('Change password')
   assert.equal(await evaluate('document.querySelector(".sidebar-account strong").textContent'), 'Account')
   assert.equal(await evaluate('document.querySelector(".sidebar-account .avatar").textContent'), 'A')
-  // Explicit theme also controls Tailwind public surfaces, not just CSS variables.
   await icon('Switch to light theme')
   setSession(false)
   await navigate('/login'); await waitText('Welcome back')

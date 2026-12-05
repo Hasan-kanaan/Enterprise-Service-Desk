@@ -366,7 +366,6 @@ describe('Ticket stream scale (isolated PostgreSQL)', () => {
       cursor = page.nextCursor;
     } while (cursor);
     expect(sequences).toEqual(Array.from({ length: 61 }, (_, i) => 61 - i));
-    // One cycle is larger than the page size, independently of cycle paging.
     let taskCursor: string | null = null;
     const currentIds = new Set<number>();
     do {

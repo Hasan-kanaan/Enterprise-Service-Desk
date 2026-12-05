@@ -46,7 +46,6 @@ export function OperationalWorkspacePage({
       [overview],
     ),
   )
-  // Subtask-only navigation makes no parent list/detail/history request.
   const tickets = usePagedList<TicketSummary>(
     view === 'subtasks' ? null : '/tickets',
     {

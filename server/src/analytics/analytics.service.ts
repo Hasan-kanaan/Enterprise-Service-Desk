@@ -23,7 +23,6 @@ export class AnalyticsService {
     now = new Date(),
   ): Promise<AnalyticsResponse> {
     const range = analyticsRange(query, now);
-    // One statement gives every aggregate the same PostgreSQL snapshot.
     const [row] = await this.prisma.$queryRaw<
       { data: Omit<AnalyticsResponse, 'range'> }[]
     >(analyticsSql(range.from, range.to));

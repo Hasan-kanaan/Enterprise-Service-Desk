@@ -20,7 +20,12 @@ export type TicketVisibilityUser = {
 
 function parseTicketStatusFilters(value: string): TicketStatus[] {
   const statuses = [...new Set(value.split(',').filter(Boolean))];
-  if (!statuses.length || statuses.some(status => !Object.values(TicketStatus).includes(status as TicketStatus)))
+  if (
+    !statuses.length ||
+    statuses.some(
+      (status) => !Object.values(TicketStatus).includes(status as TicketStatus),
+    )
+  )
     throw new BadRequestException('Invalid ticket status filter');
   return statuses as TicketStatus[];
 }
@@ -65,8 +70,6 @@ export class TicketVisibilityService {
   }
 
   collaboratorWhere(userId: number): Prisma.TicketWhereInput {
-    // Only the latest cycle can be unfinished: creation/reopen/end are atomic.
-    // Completion (or cancellation) of a subtask does not end collaboration.
     return {
       status: { in: [...operationalStatuses] },
       subtasks: {
@@ -139,7 +142,9 @@ export class TicketVisibilityService {
           ? { requesterId: user.id }
           : this.operationalWhere(user),
         this.queueWhere(user, query.queue),
-        query.statuses ? { status: { in: parseTicketStatusFilters(query.statuses) } } : {},
+        query.statuses
+          ? { status: { in: parseTicketStatusFilters(query.statuses) } }
+          : {},
         query.active === 'true'
           ? { status: { in: [...operationalStatuses] } }
           : query.active === 'false'
@@ -172,8 +177,6 @@ export class TicketVisibilityService {
           take: limit + 1,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         });
-        // Aggregate only the bounded page's relationship flags; never expand all
-        // subtasks or collect the IDs for an entire authorized queue.
         const collaborations =
           user.role === UserRole.AGENT && rows.length
             ? await db.subtask.groupBy({
@@ -336,7 +339,6 @@ export class TicketVisibilityService {
     query: ListQuery = {},
   ) {
     const { limit, position } = listWindow(query, false);
-    // One consistent snapshot for parent authorization and independently filtered work.
     return this.prisma.$transaction(
       async (db) => {
         const ticket = await db.ticket.findFirst({
@@ -406,9 +408,6 @@ export class TicketVisibilityService {
                   },
                 },
               });
-        // A shared page budget avoids cycles * tasks fan-out. The boundary is
-        // valid for each cycle: all its records newer than this boundary are
-        // already included. hasMore is conservative until that cycle is opened.
         const tasksPage = listPage(subtasks, 25);
         const access =
           user.role !== UserRole.AGENT && user.role !== UserRole.MANAGER
@@ -504,7 +503,6 @@ export class TicketVisibilityService {
     currentWork = false,
     query: ListSubtasksDto = {},
   ) {
-    // No parent include: subtask-only access must not disclose parent-ticket data.
     const { limit, position, search } = listWindow(query);
     const rows = await this.prisma.subtask.findMany({
       where: {

@@ -1,7 +1,5 @@
 import { useRef, useState } from 'react'
 
-// Responses belong to the seed and revision that started them. Refreshes,
-// navigation and successful mutations invalidate an in-flight older page.
 export function useOlderPages<T>(
   seed: T | undefined,
   merge: (current: T, older: T) => T,

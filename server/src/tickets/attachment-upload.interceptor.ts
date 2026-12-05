@@ -14,8 +14,6 @@ import {
   uploadLimit,
 } from './attachment-storage';
 
-// Count bytes as Multer consumes file streams, including chunked requests.
-// Never buffer five full videos before discovering the aggregate limit.
 const totals = new WeakMap<object, number>();
 export const boundedAttachmentStorage = {
   _handleFile(
@@ -74,12 +72,9 @@ export const AttachmentFilesInterceptor = FilesInterceptor('files', 5, {
     files: 5,
     fields: 1,
     fieldSize: 64 * 1024,
-    // One payload + five files; Multer 2.4 also applies inclusive part limits.
     parts: 6,
   },
 });
-// Multipart carries a JSON `payload` field plus files, keeping DTO validation
-// identical to JSON requests (including strict unknown-field rejection).
 @Injectable()
 export class AttachmentPayloadInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler) {

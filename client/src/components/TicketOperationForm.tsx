@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { TicketDetail, TicketStatus } from '@/types/tickets'
 import type { TicketOperations } from '@/types/operations'
 import { OperationDialog } from './OperationDialog'
-import { AssignmentFields } from './AssignmentFields'
+import { AssignmentBoardPicker } from './AssignmentBoardPicker'
 import { PeopleLookup } from './PeopleLookup'
 import {
   assignManager,
@@ -37,11 +37,12 @@ export function TicketOperationForm({
   )
   const [agent, updateAgent] = useState(ticket.assignedAgentId)
   const [agentTeam, setAgentTeam] = useState(ticket.assignedTeamId)
-  const setAgent = (id: number | null) => {
-    updateAgent(id)
-    setAgentTeam(team)
-  }
   const compatible = agent === null || team === agentTeam
+  const choose = (teamId: number | null, agentId: number | null) => {
+    setTeam(teamId)
+    updateAgent(agentId)
+    setAgentTeam(teamId)
+  }
   const [manager, setManager] = useState<number | null>(null)
   const [status, setStatus] = useState<TicketStatus | ''>('')
   const [reason, setReason] = useState('')
@@ -115,16 +116,11 @@ export function TicketOperationForm({
               responsibility is a separate action.
             </p>
           )}
-          <AssignmentFields
-            compatible={compatible}
-            lookupUrl={`/ticket-workspace/tickets/${ticket.id}/people?purpose=primary`}
-            teams={operations.teams}
+          <AssignmentBoardPicker
+            ticketId={ticket.id}
             teamId={team}
             agentId={agent}
-            agentName={agent === ticket.assignedAgentId ? ticket.ownership.agent?.displayName : undefined}
-            setTeam={setTeam}
-            setAgent={setAgent}
-            changeTeam={operations.permissions.assignTeam}
+            onSelect={choose}
           />
         </>
       )}

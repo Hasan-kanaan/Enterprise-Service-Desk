@@ -17,7 +17,6 @@ export class AutoCloseScheduler implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly autoClose: AutoCloseService) {}
 
   onModuleInit() {
-    // One process-wide sweep trigger; no ticket timers or persisted deadlines.
     this.timer = setInterval(() => {
       void this.trigger();
     }, AUTO_CLOSE_SWEEP_INTERVAL_MS);

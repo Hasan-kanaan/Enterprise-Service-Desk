@@ -1,4 +1,3 @@
-// Focused UI checks share the existing isolated API fixtures and Chromium harness.
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'

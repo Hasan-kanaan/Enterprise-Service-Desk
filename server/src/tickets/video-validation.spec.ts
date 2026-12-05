@@ -51,11 +51,9 @@ describe('Conservative private video attachments', () => {
       original.subarray(mdatEnd),
     ]);
     const stco = bytes.indexOf(Buffer.from('stco'));
-    // Point the sample chunk into the later media range.
     bytes.writeUInt32BE(mdatEnd + 8, stco + 12);
     expect(validVideo(bytes, '.mp4')).toBe(true);
 
-    // A position in the intervening non-media box is rejected.
     bytes.writeUInt32BE(0, stco + 12);
     expect(validVideo(bytes, '.mp4')).toBe(false);
   });

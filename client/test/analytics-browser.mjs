@@ -157,7 +157,6 @@ export async function analyticsBrowser({
 }) {
   if (process.env.ANALYTICS_REVIEW_URL) {
     fixture.mode = 'live'
-    // Observe the body delivered to the application, not just rendered text.
     await send('Page.addScriptToEvaluateOnNewDocument', {
       source: `
       window.__analyticsNetwork = [];

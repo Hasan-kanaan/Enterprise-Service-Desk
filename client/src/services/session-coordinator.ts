@@ -1,6 +1,5 @@
 import type { AuthResponse } from '@/types/auth'
 
-// Only this non-secret fence is persisted. Credentials stay in memory/on the channel.
 type Fence = {
   id: string
   kind: 'session' | 'out' | 'network' | 'pending'
@@ -50,7 +49,6 @@ export class SessionCoordinator {
         } else this.sync()
       }
     } catch {
-      /* Web Locks plus storage events still serialize cookie rotation. */
     }
     window.addEventListener('storage', this.storageChanged)
     window.addEventListener('pageshow', this.sync)
@@ -111,7 +109,6 @@ export class SessionCoordinator {
       throw new SessionCoordinationError(
         'Use a current browser over HTTPS with site storage enabled to restore your session safely.',
       )
-    // Probe storage before any cookie-changing request; never silently downgrade safety.
     const probe = `${key}:probe`
     try {
       localStorage.setItem(probe, '1')
@@ -146,8 +143,6 @@ export class SessionCoordinator {
     const started = this.read()?.id
     return this.exclusive(async () => {
       const fence = this.read()
-      // The previous owner disappeared with an HTTP request in flight. Its outcome
-      // is unknowable; do not race that request by consuming the cookie again.
       if (fence?.kind === 'pending')
         throw new SessionCoordinationError(
           'A session request was interrupted. Choose Go to sign in to authenticate again.',
@@ -162,7 +157,6 @@ export class SessionCoordinator {
         if (fence?.kind === 'session') {
           if (this.revision !== fence.id || !this.session) {
             this.channel?.postMessage({ type: 'request', id: fence.id })
-            // A bounded handoff; a closed/suspended peer cannot block cookie recovery.
             await new Promise((resolve) => setTimeout(resolve, 100))
           }
           if (this.revision === fence.id && this.session) return this.session
@@ -210,10 +204,7 @@ export class SessionCoordinator {
   logout(request: () => Promise<unknown>) {
     const started = this.read()?.id
     return this.exclusive(async () => {
-      // Another queued logout has already revoked the shared session.
       if (this.read()?.kind === 'out' && this.read()?.id !== started) return
-      // Notify before the HTTP request so closing this tab or a network failure
-      // cannot leave siblings presenting an authenticated workspace.
       this.publish('out')
       await request()
     }).catch((error: unknown) => {

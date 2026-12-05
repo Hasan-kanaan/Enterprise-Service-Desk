@@ -138,7 +138,6 @@ describe('Account metadata (focused PostgreSQL and HTTP)', () => {
         })),
       ],
     });
-    // Organizational management restricts primary routing, not ticket visibility.
     await db.teamManager.createMany({
       data: [
         { teamId: teamA.id, managerId: users.manager.id },
@@ -188,7 +187,6 @@ describe('Account metadata (focused PostgreSQL and HTTP)', () => {
 
   afterEach(async () => {
     if (!db || !users) return;
-    // Delete only this test's explicit fixtures, never truncate shared data.
     const ids = Object.values(users).map((user) => user.id);
     await db.notification.deleteMany({
       where: {
@@ -564,7 +562,6 @@ describe('Account metadata (focused PostgreSQL and HTTP)', () => {
   it.each(['region', 'department'] as const)(
     'serializes %s assignment against archival, rejecting stale new use',
     async (kind) => {
-      // The archival path and metadata path share the destination row lock.
       const data = { name: `destination-${randomUUID()}` };
       const destination =
         kind === 'region'
@@ -590,7 +587,6 @@ describe('Account metadata (focused PostgreSQL and HTTP)', () => {
             'superAdmin',
             {},
           ).expect(201);
-        // A committed earlier assignment may retain the newly archived record.
         if (results[0].status === 200)
           expect((await current())[field]).toBe(destination.id);
         await edit('otherEmployee', { [field]: destination.id }).expect(409);

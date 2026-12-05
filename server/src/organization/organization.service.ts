@@ -273,10 +273,7 @@ export class OrganizationService {
         const team = await db.team.findUnique({ where: { id } });
         if (!team) throw new NotFoundException('Team not found');
         const regionId = change.scope === 'REGION' ? change.regionId! : null;
-        // Same Team -> Region order as reactivation. Region archival shares this
-        // Region lock; Serializable rejects stale archival/eligibility reads.
         if (regionId !== null) await this.requireRegion(regionId, db);
-        // Coverage is future eligibility only: never reconcile existing work.
         return db.team.update({
           where: { id },
           data: { scope: change.scope, regionId },
@@ -628,7 +625,6 @@ export class OrganizationService {
     try {
       return await serializable(this.prisma, async (db) => {
         await requireActiveActor(db, actor);
-        // Table names come exclusively from this closed server-side mapping.
         const table = {
           region: 'Region',
           department: 'Department',

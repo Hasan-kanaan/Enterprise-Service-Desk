@@ -1,4 +1,3 @@
-// Explicit local fixtures only. Never imported by application startup or e2e tests.
 const DATABASE = 'enterprise_service_desk_manual';
 const PASSWORD = 'ManualDesk!2026';
 const personas = [
@@ -27,7 +26,6 @@ function connectionConfig(raw) {
   } catch {
     refuse();
   }
-  // Reject query overrides, socket/remote hosts, encoded paths and ambiguous names.
   if (
     !['postgres:', 'postgresql:'].includes(url.protocol) ||
     !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
@@ -95,7 +93,6 @@ async function seed(db) {
       'Partial fixture set detected; refusing to overwrite manual progress. Use an explicit reset to start over.',
     );
 
-  // First seed is only supported immediately after bootstrap. Never merge into UI work.
   for (const table of [
     'User',
     'Region',
@@ -224,7 +221,6 @@ async function prepare(db, mode) {
       const { rows: tables } = await db.query(
         "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations' ORDER BY tablename",
       );
-      // No CASCADE: unexpected dependencies outside this schema must fail closed.
       if (tables.length)
         await db.query(
           `TRUNCATE TABLE ${tables.map(({ tablename }) => `public.${quote(tablename)}`).join(', ')} RESTART IDENTITY`,
@@ -256,7 +252,6 @@ async function main() {
 
 if (require.main === module)
   main().catch((error) => {
-    // Never print the connection URL or driver details that may contain secrets.
     console.error(
       error.code
         ? `Manual preparation failed (${error.code}); check the manual DB connection/migrations. No transaction was committed.`

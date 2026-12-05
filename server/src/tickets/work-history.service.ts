@@ -45,8 +45,6 @@ export class WorkHistoryService {
     if (from && to && from > to)
       throw new BadRequestException('from must not be after to');
     const { page = 1, pageSize = 25 } = query;
-    // Query only retained evidence, never current assignments or team membership.
-    // Migration-time snapshots are not proof of responsibility at the end of work.
     const manager = Prisma.sql`c."endingManagerId" = ${user.id} AND c."ownershipSnapshotBasis" = 'END_OF_WORK'`;
     const agent = Prisma.sql`c."endingAgentId" = ${user.id} AND c."ownershipSnapshotBasis" = 'END_OF_WORK'`;
     const ended = Prisma.sql`c."endedById" = ${user.id}`;
@@ -54,8 +52,6 @@ export class WorkHistoryService {
     const reopened = Prisma.sql`c."startedById" = ${user.id} AND c."type" = 'REOPENED'`;
     return this.prisma.$transaction(
       async (db) => {
-        // UNION ALL preserves separate completed tasks; cycle relations are combined
-        // in one row. PostgreSQL filters/sorts/pages; Node receives at most 101 rows.
         const rows = await db.$queryRaw<HistoryRow[]>(Prisma.sql`
         SELECT * FROM (
           SELECT 'CYCLE'::text AS kind, c.id, c."ticketId", c.id AS "cycleId",

@@ -55,6 +55,11 @@ const TicketRoutingPage = lazy(() =>
     default: module.TicketRoutingPage,
   })),
 )
+const CompanyKnowledgeReviewPage = lazy(() =>
+  import('@/pages/CompanyKnowledgeReviewPage').then((module) => ({
+    default: module.CompanyKnowledgeReviewPage,
+  })),
+)
 const CompanyKnowledgePage = lazy(() =>
   import('@/pages/CompanyKnowledgePage').then((module) => ({
     default: module.CompanyKnowledgePage,
@@ -106,6 +111,10 @@ export function AppRoutes() {
                 <Route
                   path="/admin/company-knowledge"
                   element={<CompanyKnowledgePage />}
+                />
+                <Route
+                  path="/admin/company-knowledge/versions/:versionId/review"
+                  element={<CompanyKnowledgeReviewPage />}
                 />
               </Route>
             </Route>

@@ -34,7 +34,10 @@ export type RefreshTokenRecord = {
   user: UserRecord;
 };
 
-function parseEnumFilters<T extends string>(value: string, allowed: readonly T[]): T[] {
+function parseEnumFilters<T extends string>(
+  value: string,
+  allowed: readonly T[],
+): T[] {
   const values = [...new Set(value.split(',').filter(Boolean))];
   if (values.some((item) => !allowed.includes(item as T)))
     throw new BadRequestException('Invalid list filter');
@@ -103,8 +106,6 @@ export class UsersService {
           throw new ForbiddenException(
             'No metadata authority for this account',
           );
-        // Only changed destinations require active eligibility. Retained archived
-        // home references remain descriptive metadata, with no work reconciliation.
         if (change.regionId != null && change.regionId !== target.regionId) {
           await db.$queryRaw`SELECT id FROM "Region" WHERE id = ${change.regionId} FOR UPDATE`;
           const region = await db.region.findUnique({
@@ -178,11 +179,14 @@ export class UsersService {
   }
 
   async updateOwnMetadata(
-    actor: { id: number; role: PrismaUserRole; sessionVersion: number; sid: string },
+    actor: {
+      id: number;
+      role: PrismaUserRole;
+      sessionVersion: number;
+      sid: string;
+    },
     change: UpdateUserMetadataDto,
   ) {
-    // Self-service edits are limited to descriptive account fields. Home
-    // organization and all access/role changes remain administrator managed.
     if (
       change.departmentId !== undefined ||
       !['displayName', 'jobTitle', 'phoneNumber', 'regionId'].some(
@@ -201,17 +205,32 @@ export class UsersService {
           select: { id: true },
         }))
       )
-        throw new UnauthorizedException('Account or session is no longer active');
+        throw new UnauthorizedException(
+          'Account or session is no longer active',
+        );
 
-      if (change.regionId != null && change.regionId !== (await db.user.findUniqueOrThrow({ where: { id: actor.id }, select: { regionId: true } })).regionId) {
+      if (
+        change.regionId != null &&
+        change.regionId !==
+          (
+            await db.user.findUniqueOrThrow({
+              where: { id: actor.id },
+              select: { regionId: true },
+            })
+          ).regionId
+      ) {
         await db.$queryRaw`SELECT id FROM "Region" WHERE id = ${change.regionId} FOR UPDATE`;
-        const region = await db.region.findUnique({ where: { id: change.regionId } });
+        const region = await db.region.findUnique({
+          where: { id: change.regionId },
+        });
         if (!region) throw new NotFoundException('Region not found');
-        if (region.archivedAt) throw new ConflictException('Region is archived');
+        if (region.archivedAt)
+          throw new ConflictException('Region is archived');
       }
 
       const data: Prisma.UserUncheckedUpdateInput = {};
-      if (change.displayName !== undefined) data.displayName = change.displayName;
+      if (change.displayName !== undefined)
+        data.displayName = change.displayName;
       if (change.jobTitle !== undefined) data.jobTitle = change.jobTitle;
       if (change.phoneNumber !== undefined) {
         data.phoneNumber = change.phoneNumber;
@@ -434,7 +453,6 @@ export class UsersService {
         targetId,
         target.role === 'AGENT',
       );
-      // No new role assigns work, membership, specialties or management.
       await db.user.update({
         where: { id: targetId },
         data: { role, sessionVersion: { increment: 1 } },
@@ -455,8 +473,6 @@ export class UsersService {
     status: UserStatus,
   ) {
     return serializable(this.prisma, async (db) => {
-      // Lock user identities in a stable order. Ticket writers may conflict with
-      // offboarding; Serializable aborts the entire stale operation, never a part.
       for (const id of [...new Set([actor.id, targetId])].sort((a, b) => a - b))
         await lockUser(db, id);
       await requireActiveActor(db, actor);
@@ -473,7 +489,6 @@ export class UsersService {
           ? await this.reconcileResponsibilities(db, targetId)
           : [];
       if (status === 'INACTIVE') await this.revokeAuthorization(db, targetId);
-      // No operational records or counts are returned to administrators.
       const updated = await db.user.update({
         where: { id: targetId },
         data: {
@@ -562,8 +577,30 @@ export class UsersService {
       where: {
         AND: [
           after(position),
-          ...(query.role ? [{ role: { in: parseEnumFilters(query.role, Object.values(PrismaUserRole)) } }] : []),
-          ...(query.status ? [{ status: { in: parseEnumFilters(query.status, Object.values(UserStatus)) } }] : []),
+          ...(query.role
+            ? [
+                {
+                  role: {
+                    in: parseEnumFilters(
+                      query.role,
+                      Object.values(PrismaUserRole),
+                    ),
+                  },
+                },
+              ]
+            : []),
+          ...(query.status
+            ? [
+                {
+                  status: {
+                    in: parseEnumFilters(
+                      query.status,
+                      Object.values(UserStatus),
+                    ),
+                  },
+                },
+              ]
+            : []),
           search
             ? {
                 OR: [

@@ -13,14 +13,11 @@ server/dist
 .vscode/settings.json
 
 *.log
-# Private local attachment storage
 .attachments/
 
-# Local pre-deployment QA evidence and manual-test credentials
 /.qa-checkpoint/
 /docs-local/qa-accounts.local.md
 
-# Project documentation stays local; retain the fixture README required by tests.
 docs/
 *.md
 !/README.md
@@ -28,3 +25,5 @@ docs/
 !server/test/fixtures/README.md
 
 CLAUDE.md
+
+/server/sample/

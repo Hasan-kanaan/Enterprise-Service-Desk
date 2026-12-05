@@ -138,7 +138,6 @@ describe('Team coverage (focused PostgreSQL and HTTP)', () => {
         })),
       ],
     });
-    // Organizational management restricts primary routing, not ticket visibility.
     await db.teamManager.createMany({
       data: [
         { teamId: teamA.id, managerId: users.manager.id },
@@ -188,7 +187,6 @@ describe('Team coverage (focused PostgreSQL and HTTP)', () => {
 
   afterEach(async () => {
     if (!db || !users) return;
-    // Delete only this test's explicit fixtures, never truncate shared data.
     const ids = Object.values(users).map((user) => user.id);
     await db.notification.deleteMany({
       where: {

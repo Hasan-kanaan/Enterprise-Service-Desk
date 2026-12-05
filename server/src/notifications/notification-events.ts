@@ -12,8 +12,6 @@ type Event = {
   subtaskId?: number;
 };
 
-// Called only by the actual mutation branch, using its existing transaction.
-// No event log, retries, historical backfill, or notification-derived authority.
 export async function notify(
   db: Database,
   recipients: Array<number | null>,
@@ -48,8 +46,6 @@ export async function supportRecipients(
   ticketId: number,
   includeCollaborators: boolean,
 ): Promise<number[]> {
-  // Ticket/subtask mutations already hold the parent lock. Lead changes use the
-  // Team row, so also lock it before observing that relationship.
   await db.$queryRaw`SELECT id FROM "Team" WHERE id = (SELECT "assignedTeamId" FROM "Ticket" WHERE id = ${ticketId}) FOR SHARE`;
   const ticket = await db.ticket.findUniqueOrThrow({
     where: { id: ticketId },

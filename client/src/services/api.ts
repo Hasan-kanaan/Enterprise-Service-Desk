@@ -49,7 +49,6 @@ export const sessionCoordinator = new SessionCoordinator((session) => {
 })
 if (import.meta.hot) import.meta.hot.dispose(() => sessionCoordinator.dispose())
 
-// Single flight locally; one cookie-changing operation across all same-origin tabs.
 export function refreshSession(): Promise<AuthResponse | null> {
   if (refreshRequest) return refreshRequest
   refreshRequest = sessionCoordinator
@@ -97,14 +96,12 @@ api.interceptors.response.use(
       ].includes(original.url ?? '')
     )
       throw error
-    // A late response after sign-out must not start a new cookie-based session.
     if (!accessToken) throw error
     if (original._retry) {
       await sessionCoordinator.invalidate(original._sessionRevision)
       throw error
     }
     original._retry = true
-    // A different request may already have renewed this token.
     if (
       accessToken &&
       original.headers.Authorization !== `Bearer ${accessToken}`

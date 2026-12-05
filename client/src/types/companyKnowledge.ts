@@ -5,6 +5,9 @@ export type CompanyKnowledgeVersionStatus =
   | 'PUBLISHED'
   | 'DEACTIVATED'
   | 'FAILED'
+  | 'REJECTED'
+
+export type CompanyKnowledgeSearchIndexStatus = 'PENDING' | 'READY' | 'FAILED'
 
 export type CompanyKnowledgeStatusUpdate = {
   documentId: number
@@ -13,6 +16,7 @@ export type CompanyKnowledgeStatusUpdate = {
   stage: string | null
   processingStartedAt: string | null
   updatedAt: string
+  searchIndexStatus?: CompanyKnowledgeSearchIndexStatus | null
 }
 
 export type CompanyKnowledgeVersion = {
@@ -24,6 +28,9 @@ export type CompanyKnowledgeVersion = {
   status: CompanyKnowledgeVersionStatus
   processingError: string | null
   processingStartedAt: string | null
+  searchIndexStatus: CompanyKnowledgeSearchIndexStatus | null
+  searchIndexError: string | null
+  searchIndexedAt: string | null
   createdAt: string
   updatedAt: string
 }
@@ -41,4 +48,69 @@ export type CompanyKnowledgeList = {
   items: CompanyKnowledgeDocument[]
   hasMore: boolean
   nextCursor: string | null
+}
+
+export type CompanyKnowledgeBoundingBox = {
+  l: number
+  t: number
+  r: number
+  b: number
+  coordOrigin: 'TOPLEFT' | 'BOTTOMLEFT'
+}
+
+export type CompanyKnowledgePerson = { id: number; displayName: string }
+
+export type CompanyKnowledgeFigure = {
+  figureKey: string
+  ordinal: number
+  pageNumber: number | null
+  boundingBox: CompanyKnowledgeBoundingBox | null
+  caption: string | null
+  classification: string | null
+  generatedDescription: string | null
+  description: string | null
+  reviewedAt: string | null
+  reviewedBy: CompanyKnowledgePerson | null
+}
+
+export type CompanyKnowledgeReview = {
+  revisionId: number
+  revisionNumber: number
+  parentRevisionId: number | null
+  text: string
+  provenanceStatus: 'VERIFIED' | 'PARTIAL' | 'UNAVAILABLE'
+  createdAt: string
+  createdBy: CompanyKnowledgePerson | null
+  version: {
+    id: number
+    documentId: number
+    documentTitle: string
+    versionNumber: number
+    originalName: string
+    contentType: string
+    status: CompanyKnowledgeVersionStatus
+  }
+  publication: {
+    approvedRevisionId: number | null
+    approvedAt: string | null
+    approvedBy: CompanyKnowledgePerson | null
+    chunkCount: number
+    searchIndexStatus: CompanyKnowledgeSearchIndexStatus | null
+    searchIndexError: string | null
+    searchIndexedAt: string | null
+    rejection: {
+      reason: string | null
+      rejectedAt: string
+      rejectedBy: CompanyKnowledgePerson
+    } | null
+  }
+  figures: CompanyKnowledgeFigure[]
+}
+
+export type CompanyKnowledgePublishResult = {
+  versionId: number
+  status: 'PUBLISHED'
+  approvedRevisionId: number
+  chunkCount: number
+  deactivatedVersionIds: number[]
 }

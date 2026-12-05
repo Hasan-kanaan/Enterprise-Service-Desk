@@ -67,3 +67,34 @@ export type SupportHistory = {
   subtasksAccess: 'NONE' | 'FILTERED' | 'ALL'
   cycles: SupportCycle[]
 }
+export type BoardSpecialty = { name: string; matches: boolean }
+export type BoardAgent = {
+  id: number
+  displayName: string
+  specialties: BoardSpecialty[]
+  matchCount: number
+  openTickets: number
+  inProgressTickets: number
+}
+export type BoardTeam = {
+  id: number
+  name: string
+  scope: 'REGION' | 'GLOBAL'
+  region: string | null
+  specialties: BoardSpecialty[]
+  matchCount: number
+  openTickets: number
+  agents: BoardAgent[]
+  agentsTruncated: boolean
+}
+export type AssignmentBoard = {
+  ticket: {
+    id: number
+    category: string
+    categorySpecialties: string[]
+    assignedTeamId: number | null
+    assignedAgentId: number | null
+  }
+  canChangeTeam: boolean
+  teams: BoardTeam[]
+}

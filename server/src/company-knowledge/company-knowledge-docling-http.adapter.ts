@@ -92,8 +92,10 @@ function containsControlCharacters(value: string): boolean {
   return false;
 }
 
-function multipartFields(): readonly [string, string][] {
-  return [
+function multipartFields(
+  config: CompanyKnowledgeDoclingConfig,
+): readonly [string, string][] {
+  const fields: [string, string][] = [
     ['from_formats', 'pdf'],
     ['to_formats', 'md'],
     ['to_formats', 'json'],
@@ -102,14 +104,34 @@ function multipartFields(): readonly [string, string][] {
     ['do_ocr', 'true'],
     ['include_images', 'false'],
     ['include_page_images', 'false'],
+    ['pipeline', config.pipeline],
   ];
+  if (config.pipeline === 'vlm' && config.vlmPreset)
+    fields.push(['vlm_pipeline_preset', config.vlmPreset]);
+  if (config.pictureDescription) {
+    fields.push(['do_picture_description', 'true']);
+    if (config.pictureDescriptionCustomConfig)
+      fields.push([
+        'picture_description_custom_config',
+        config.pictureDescriptionCustomConfig,
+      ]);
+    else if (config.pictureDescriptionPreset)
+      fields.push([
+        'picture_description_preset',
+        config.pictureDescriptionPreset,
+      ]);
+  }
+  if (config.pictureClassification)
+    fields.push(['do_picture_classification', 'true']);
+  return fields;
 }
 
 async function* multipartBody(
   file: Readable,
   boundary: string,
+  config: CompanyKnowledgeDoclingConfig,
 ): AsyncGenerator<Uint8Array> {
-  for (const [name, value] of multipartFields()) {
+  for (const [name, value] of multipartFields(config)) {
     yield Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
     );
@@ -224,7 +246,7 @@ export class CompanyKnowledgeDoclingHttpAdapter implements CompanyKnowledgeDocli
     });
     if (this.config.apiKey) headers.set('X-Api-Key', this.config.apiKey);
 
-    const body = toWebByteStream(multipartBody(file, boundary));
+    const body = toWebByteStream(multipartBody(file, boundary, this.config));
     const response = await this.fetchJson(
       'submission',
       endpoint(this.config, '/v1/convert/file/async'),

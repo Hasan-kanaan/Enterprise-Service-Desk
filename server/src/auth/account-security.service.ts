@@ -101,7 +101,6 @@ export class AccountSecurityService {
     });
   }
 
-  // Called only after AuthService verifies the installation secret.
   async bootstrap(dto: SetupDto) {
     const raw = randomBytes(32).toString('base64url');
     const unavailable = () =>
@@ -110,8 +109,6 @@ export class AccountSecurityService {
       );
     const email = dto.email.trim().toLowerCase();
     try {
-      // Read committed is intentional: after waiting on the advisory lock,
-      // read the committed winner. User locking also serializes with activation.
       await this.prisma.$transaction(
         async (db) => {
           await db.$executeRaw`SELECT pg_advisory_xact_lock(783421)`;
@@ -180,7 +177,6 @@ export class AccountSecurityService {
     } catch {
       mailLogger.warn('Account instructions request could not be completed');
     }
-    // Equal minimum latency for missing, ineligible and cooldown cases.
     await new Promise((resolve) =>
       setTimeout(resolve, Math.max(0, 750 - (Date.now() - started))),
     );

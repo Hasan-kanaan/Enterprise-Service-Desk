@@ -25,8 +25,6 @@ type Page = {
   hasMore: boolean;
 };
 
-// TEST_DATABASE_URL is enforced by jest's setup. Never seed the development DB.
-// LIST_SCALE_SIZE=2000 optionally exercises larger plans, without timing assertions.
 describe('Bounded lists and scoped lookups (PostgreSQL)', () => {
   const prefix = `scale-${randomUUID().slice(0, 8)}`;
   const size = Math.max(
@@ -232,7 +230,6 @@ describe('Bounded lists and scoped lookups (PostgreSQL)', () => {
   }, 120000);
 
   afterAll(async () => {
-    // Cleanup is always prefix-scoped, including a partially failed setup.
     const ticketWhere = { category: { name: prefix } };
     const teamWhere = { name: { startsWith: prefix } };
     try {
@@ -344,7 +341,6 @@ describe('Bounded lists and scoped lookups (PostgreSQL)', () => {
         groups.primary.slice(7, 14),
       );
     } finally {
-      // No recreation is needed: subsequent cases use other records.
       groups.primary = groups.primary.filter((id) => id !== boundary);
     }
   });
@@ -419,7 +415,6 @@ describe('Bounded lists and scoped lookups (PostgreSQL)', () => {
           })
         ).title,
       ).not.toBe('Unauthorized change');
-      // Neither own-request access nor account administration grants support routing.
       await get(ticketPath(own.id, 'primary'), who).expect(403);
       await get(ticketPath(groups.primary[0], 'primary'), who).expect(403);
     },
@@ -717,7 +712,6 @@ describe('Bounded lists and scoped lookups (PostgreSQL)', () => {
     await client.connect();
     try {
       for (const event of captured) {
-        // SQL comes only from Prisma query events, values stay bound parameters.
         const result = await client.query<{ 'QUERY PLAN': string }>(
           'EXPLAIN (ANALYZE, BUFFERS) ' + event.query,
           JSON.parse(event.params) as unknown[],

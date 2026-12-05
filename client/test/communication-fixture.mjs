@@ -6,7 +6,6 @@ export function submission(request) {
   const files = [...request.postData.matchAll(/filename="([^"]+)"/g)].map((match, i) => ({ id: Date.now() + i, filename: match[1], byteSize: 12, contentType: 'text/plain', createdAt: new Date().toISOString(), deletedAt: null }))
   return { body: JSON.parse(payload[1]), files }
 }
-// Isolated browser contract fixture; real authorization/atomicity is tested in PostgreSQL.
 export function communicationFixture() {
   const records = []
   const cycles = new Map()

@@ -1,7 +1,5 @@
 import { Prisma } from '../../generated/prisma/client';
 
-// All parameters are bound. Only grouped projections leave PostgreSQL. Each
-// catalog section is capped independently, with its full group count disclosed.
 export function analyticsSql(from: Date, to: Date) {
   return Prisma.sql`
 WITH active AS MATERIALIZED (

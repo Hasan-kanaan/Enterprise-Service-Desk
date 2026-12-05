@@ -78,7 +78,6 @@ export type TicketDetail = TicketSummary & {
   ownership: Ownership
   currentCycle: WorkCycle | null
 }
-// The employee UI deliberately has no support-subtask or internal-note contract.
 export type TicketHistory = {
   ticketId: number
   currentCycleId: number | null

@@ -1,7 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
 
-// Inspect cells, not physical lines. Reject rather than rewriting user bytes.
-// Comma, semicolon and tab dialects are inspected to cover spreadsheet imports.
 export function validateCsv(text: string) {
   for (const delimiter of [',', ';', '\t']) {
     let cell = '';

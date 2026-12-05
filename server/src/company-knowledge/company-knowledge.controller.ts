@@ -1,11 +1,14 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   Logger,
   Param,
   ParseIntPipe,
+  type PipeTransform,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -26,6 +29,20 @@ import {
   CompanyKnowledgeUploadInterceptor,
 } from './company-knowledge-upload.interceptor';
 import { ResolveDoclingAttemptDto } from './dto/resolve-docling-attempt.dto';
+import { PublishVersionDto } from './dto/publish-version.dto';
+import { RejectVersionDto } from './dto/reject-version.dto';
+import { SaveRevisionDto } from './dto/save-revision.dto';
+import { SetFigureReviewDto } from './dto/set-figure-review.dto';
+import { SearchKnowledgeDto } from './dto/search-knowledge.dto';
+import { CompanyKnowledgeSearchService } from './company-knowledge-search.service';
+
+class ParseFigureKeyPipe implements PipeTransform<string, string> {
+  transform(value: string) {
+    if (!/^fig-[1-9]\d{0,5}$/.test(value))
+      throw new BadRequestException('Invalid figure key');
+    return value;
+  }
+}
 import type { CompanyKnowledgeUpload } from './company-knowledge-upload.interceptor';
 import {
   CompanyKnowledgeStorage,
@@ -42,7 +59,13 @@ export class CompanyKnowledgeController {
   constructor(
     private readonly service: CompanyKnowledgeService,
     private readonly storage: CompanyKnowledgeStorage,
+    private readonly searchService: CompanyKnowledgeSearchService,
   ) {}
+
+  @Get('search')
+  search(@Query() query: SearchKnowledgeDto) {
+    return this.searchService.search({ query: query.q, limit: query.limit });
+  }
 
   @Get('documents')
   list(@Query() query: ListQuery = {}) {
@@ -104,6 +127,72 @@ export class CompanyKnowledgeController {
   @Get('versions/:versionId/extracted-text')
   extractedText(@Param('versionId', ParseIntPipe) versionId: number) {
     return this.service.extractedText(versionId);
+  }
+
+  @Post('versions/:versionId/revisions')
+  saveRevision(
+    @Param('versionId', ParseIntPipe) versionId: number,
+    @Body() body: SaveRevisionDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.service.saveRevision(
+      versionId,
+      { baseRevisionId: body.baseRevisionId, text: body.text },
+      this.actor(request),
+    );
+  }
+
+  @Put('versions/:versionId/revisions/:revisionId/figures/:figureKey/review')
+  setFigureReviewed(
+    @Param('versionId', ParseIntPipe) versionId: number,
+    @Param('revisionId', ParseIntPipe) revisionId: number,
+    @Param('figureKey', new ParseFigureKeyPipe()) figureKey: string,
+    @Body() body: SetFigureReviewDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.service.setFigureReviewed(
+      versionId,
+      revisionId,
+      figureKey,
+      body.reviewed,
+      this.actor(request),
+    );
+  }
+
+  @Post('versions/:versionId/publish')
+  publish(
+    @Param('versionId', ParseIntPipe) versionId: number,
+    @Body() body: PublishVersionDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.service.publish(
+      versionId,
+      body.revisionId,
+      this.actor(request),
+    );
+  }
+
+  @Post('versions/:versionId/search-index/retry')
+  retrySearchIndex(@Param('versionId', ParseIntPipe) versionId: number) {
+    return this.service.retrySearchIndex(versionId);
+  }
+
+  @Post('versions/:versionId/reject')
+  reject(
+    @Param('versionId', ParseIntPipe) versionId: number,
+    @Body() body: RejectVersionDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.service.reject(versionId, body.reason, this.actor(request));
+  }
+
+  private actor(request: AuthenticatedRequest) {
+    const actor = request.user!;
+    return {
+      id: actor.sub,
+      role: actor.role,
+      sessionVersion: actor.sessionVersion,
+    };
   }
 
   @Get('documents/:documentId')

@@ -6,27 +6,33 @@ import {
   useRef,
   useState,
 } from 'react'
-import { LoaderCircle, RotateCcw, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
+import { CompanyKnowledgeDocumentRow } from '@/components/CompanyKnowledgeDocumentRow'
+import { companyKnowledgeFileProblem } from '@/company-knowledge-upload'
+import {
+  CompanyKnowledgeUploader,
+  type CompanyKnowledgeBatchResult,
+} from '@/components/CompanyKnowledgeUploader'
 import { useResource } from '@/hooks/useResource'
 import { useAppSelector } from '@/hooks/storeHooks'
 import { getApiErrorMessage } from '@/services/api'
 import {
   listCompanyKnowledge,
+  retryCompanyKnowledgeSearchIndex,
   retryCompanyKnowledgeVersion,
   uploadCompanyKnowledge,
+  uploadCompanyKnowledgeVersion,
 } from '@/services/company-knowledge.service'
 import { subscribeCompanyKnowledgeStatus } from '@/services/company-knowledge-status.socket'
 import {
   applyCompanyKnowledgeStatus,
-  companyKnowledgeStatusDisplay,
+  companyKnowledgeQueueAhead,
   isCompanyKnowledgeStatusUpdateNotOlder,
 } from '@/company-knowledge-status'
 import type {
   CompanyKnowledgeDocument,
   CompanyKnowledgeStatusUpdate,
-  CompanyKnowledgeVersion,
 } from '@/types/companyKnowledge'
 import '@/company-knowledge.css'
 
@@ -37,9 +43,6 @@ export function CompanyKnowledgePage() {
   const [updates, setUpdates] = useState<Record<number, CompanyKnowledgeStatusUpdate>>({})
   const updatesRef = useRef(updates)
   const [now, setNow] = useState(0)
-  const [file, setFile] = useState<File | null>(null)
-  const [uploading, setUploading] = useState(false)
-  const [retryingVersion, setRetryingVersion] = useState<number | null>(null)
   const [extraPages, setExtraPages] = useState<{
     base: NonNullable<typeof resource.data>
     items: CompanyKnowledgeDocument[]
@@ -104,8 +107,12 @@ export function CompanyKnowledgePage() {
     }))
   }, [extraPages, resource.data, updates])
 
-  const processing = documents.some(
-    (document) => document.versions[0]?.status === 'PROCESSING',
+  const latestVersions = useMemo(
+    () => documents.flatMap((document) => document.versions.slice(0, 1)),
+    [documents],
+  )
+  const processing = latestVersions.some(
+    (version) => version.status === 'PROCESSING',
   )
   useEffect(() => {
     if (!processing) return
@@ -118,27 +125,27 @@ export function CompanyKnowledgePage() {
     }
   }, [processing])
 
-  const uploadFile = async () => {
-    if (!file || uploading) return
-    setUploading(true)
-    try {
-      await uploadCompanyKnowledge(file)
-      setFile(null)
+  const finishUploadBatch = ({ uploaded, failed }: CompanyKnowledgeBatchResult) => {
+    if (uploaded > 0) {
       setExtraPages(null)
       resource.reload()
-      toast.success('Company document added to the queue')
-    } catch (error) {
-      toast.error(
-        getApiErrorMessage(error, 'The company document could not be uploaded.'),
-      )
-    } finally {
-      setUploading(false)
     }
+    const added =
+      uploaded === 1 ? '1 document added' : `${uploaded} documents added`
+    if (failed === 0) toast.success(`${added} to the queue`)
+    else if (uploaded === 0)
+      toast.error(
+        failed === 1
+          ? 'The document could not be uploaded.'
+          : `${failed} documents could not be uploaded.`,
+      )
+    else
+      toast.warning(
+        `${added} to the queue; ${failed} could not be uploaded.`,
+      )
   }
 
-  const retry = async (versionId: number) => {
-    if (retryingVersion !== null) return
-    setRetryingVersion(versionId)
+  const retryProcessing = async (versionId: number) => {
     try {
       await retryCompanyKnowledgeVersion(versionId)
       resource.reload()
@@ -147,8 +154,36 @@ export function CompanyKnowledgePage() {
       toast.error(
         getApiErrorMessage(error, 'The document could not be retried.'),
       )
-    } finally {
-      setRetryingVersion(null)
+    }
+  }
+
+  const retrySearch = async (versionId: number) => {
+    try {
+      await retryCompanyKnowledgeSearchIndex(versionId)
+      resource.reload()
+      toast.success('Search setup will be tried again')
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(error, 'Search setup could not be retried.'),
+      )
+    }
+  }
+
+  const uploadVersion = async (documentId: number, file: File) => {
+    const problem = companyKnowledgeFileProblem(file)
+    if (problem) {
+      toast.error(problem)
+      return
+    }
+    try {
+      await uploadCompanyKnowledgeVersion(documentId, file)
+      setExtraPages(null)
+      resource.reload()
+      toast.success('New version added to the queue')
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(error, 'The new version could not be uploaded.'),
+      )
     }
   }
 
@@ -195,41 +230,15 @@ export function CompanyKnowledgePage() {
             Add reference documents and track their processing status.
           </p>
         </div>
-        <button
-          className="button secondary"
-          type="button"
-          onClick={resource.reload}
-          disabled={resource.loading}
-        >
-          <RotateCcw size={15} aria-hidden="true" />
-          Refresh
-        </button>
       </header>
 
-      <section className="panel company-knowledge-upload">
-        <div>
-          <h2>Add a document</h2>
-          <p className="quiet-note">PDF, TXT, or Markdown. Maximum 50 MiB.</p>
-        </div>
-        <label className="company-knowledge-file">
-          <span>Choose a company document</span>
-          <input
-            type="file"
-            accept=".pdf,.txt,.md,.markdown"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            disabled={uploading}
-          />
-        </label>
-        <button
-          className="button primary"
-          type="button"
-          onClick={() => void uploadFile()}
-          disabled={!file || uploading}
-        >
-          <Upload size={15} aria-hidden="true" />
-          {uploading ? 'Uploading...' : 'Add to queue'}
-        </button>
-      </section>
+      <CompanyKnowledgeUploader
+        uploadFile={uploadCompanyKnowledge}
+        onBatchComplete={finishUploadBatch}
+        errorMessage={(error) =>
+          getApiErrorMessage(error, 'This document could not be uploaded.')
+        }
+      />
 
       <section className="panel company-knowledge-list" aria-label="Company documents">
         <div className="company-knowledge-list-heading">
@@ -242,13 +251,14 @@ export function CompanyKnowledgePage() {
               const version = document.versions[0]
               if (!version) return null
               return (
-                <CompanyKnowledgeRow
+                <CompanyKnowledgeDocumentRow
                   key={document.id}
                   document={document}
-                  version={version}
                   now={now}
-                  retrying={retryingVersion === version.id}
-                  onRetry={() => void retry(version.id)}
+                  queueAhead={companyKnowledgeQueueAhead(version, latestVersions)}
+                  onRetryProcessing={retryProcessing}
+                  onRetrySearch={retrySearch}
+                  onUploadVersion={uploadVersion}
                 />
               )
             })}
@@ -272,67 +282,5 @@ export function CompanyKnowledgePage() {
         ) : null}
       </section>
     </div>
-  )
-}
-
-function CompanyKnowledgeRow({
-  document,
-  version,
-  now,
-  retrying,
-  onRetry,
-}: {
-  document: CompanyKnowledgeDocument
-  version: CompanyKnowledgeVersion
-  now: number
-  retrying: boolean
-  onRetry: () => void
-}) {
-  const display = companyKnowledgeStatusDisplay(
-    version.status,
-    version.processingStartedAt,
-    now,
-  )
-  const statusClass = version.status.toLowerCase().replaceAll('_', '-')
-
-  return (
-    <li className="company-knowledge-item">
-      <div className="company-knowledge-item-main">
-        <div className="company-knowledge-item-title">
-          <h3>{document.title}</h3>
-          <span className="quiet-note">
-            Version {version.versionNumber} · {version.originalName}
-          </span>
-        </div>
-        <div className="company-knowledge-item-state">
-          <span className={`status-badge company-knowledge-status-${statusClass}`}>
-            {display.processing && (
-              <LoaderCircle
-                size={14}
-                className="company-knowledge-spinner"
-                aria-hidden="true"
-              />
-            )}
-            {display.label}
-          </span>
-          {display.processing && display.elapsedMinutes !== null && (
-            <span className="quiet-note">{display.elapsedMinutes} min elapsed</span>
-          )}
-          {version.status === 'FAILED' && version.processingError && (
-            <p className="company-knowledge-error">{version.processingError}</p>
-          )}
-        </div>
-      </div>
-      {version.status === 'FAILED' && (
-        <button
-          className="button secondary"
-          type="button"
-          onClick={onRetry}
-          disabled={retrying}
-        >
-          {retrying ? 'Retrying...' : 'Retry'}
-        </button>
-      )}
-    </li>
   )
 }

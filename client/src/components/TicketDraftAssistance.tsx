@@ -121,8 +121,6 @@ export function TicketDraftAssistance({
         )
         return
       }
-      // One pre-population snapshot, memory only. Manual edits keep it; a new
-      // generation replaces the Undo opportunity. Attachments are separate state.
       setUndo(current)
       latest.current.onApply(patch)
       setMessage(

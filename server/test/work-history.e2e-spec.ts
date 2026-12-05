@@ -341,7 +341,6 @@ describe('My Work History (PostgreSQL and HTTP)', () => {
       await db.ticketWorkCycle.findUniqueOrThrow({ where: { id: cycleId } }),
     ).toEqual(original);
     expect((await history('manager').expect(200)).body.items).toHaveLength(1);
-    // Cancellation remains the requester's existing NEW/ASSIGNED-only action.
     await db.ticket.update({
       where: { id: ticketId },
       data: { status: 'ASSIGNED' },
@@ -431,7 +430,6 @@ describe('My Work History (PostgreSQL and HTTP)', () => {
       users[who] = await db.user.findUniqueOrThrow({
         where: { id: users[who].id },
       });
-      // Model a fresh authenticated session after reactivation.
       sessionIds[who] = (
         await db.userSession.create({ data: { userId: users[who].id } })
       ).id;
@@ -442,7 +440,6 @@ describe('My Work History (PostgreSQL and HTTP)', () => {
           return row;
         }),
       ).toEqual(before);
-      // Offboarded manager's ticket returns to ordinary shared intake visibility.
       expect(
         after.every((row) => row.canOpenTicket === (who === 'manager')),
       ).toBe(true);

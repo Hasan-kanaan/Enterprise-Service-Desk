@@ -37,8 +37,6 @@ export const draftFingerprint = (draft: TicketInput) =>
     ),
   )
 
-// Server-validated rewrites only. Recheck selectable options and protect edits
-// made while pending; normal creation remains authoritative.
 export function assistedDraftPatch(
   data: DraftAssistance,
   source: TicketInput,

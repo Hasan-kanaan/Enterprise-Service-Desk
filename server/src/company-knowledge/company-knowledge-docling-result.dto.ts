@@ -23,12 +23,21 @@ export interface CompanyKnowledgeDoclingProvenance {
   sourceCharStart: number;
   sourceCharEnd: number;
   boundingBox: CompanyKnowledgeDoclingBoundingBox;
-  /** Whether charspan bounds were checked against this item's text in code points. */
   sourceTextBoundsStatus: 'VERIFIED' | 'UNVERIFIED';
+}
+
+export interface CompanyKnowledgeDoclingTable {
+  rows: readonly (readonly string[])[];
+}
+
+export interface CompanyKnowledgeDoclingPicture {
+  description?: string;
+  classification?: string;
 }
 
 export interface CompanyKnowledgeDoclingItem {
   ref: string;
+  collection: (typeof ITEM_COLLECTIONS)[number];
   parentRef?: string;
   label: string;
   kind: CompanyKnowledgeDoclingItemKind;
@@ -40,7 +49,11 @@ export interface CompanyKnowledgeDoclingItem {
   formatting: boolean;
   hyperlink: boolean;
   captions: boolean;
+  captionRefs: readonly string[];
   metadata: boolean;
+  enumerated?: boolean;
+  table?: CompanyKnowledgeDoclingTable;
+  picture?: CompanyKnowledgeDoclingPicture;
 }
 
 export interface CompanyKnowledgeDoclingStructuredDocument {
@@ -196,7 +209,8 @@ function parseProvenance(
       charspan.length !== 2 ||
       !isNonNegativeInteger(charspan[0]) ||
       !isNonNegativeInteger(charspan[1]) ||
-      charspan[1] <= charspan[0] ||
+      charspan[1] < charspan[0] ||
+      (sourceText !== undefined && charspan[1] === charspan[0]) ||
       (sourceCodePointLength !== undefined &&
         charspan[1] > sourceCodePointLength) ||
       !boundingBox
@@ -214,6 +228,116 @@ function parseProvenance(
     });
   }
   return valid;
+}
+
+const MAX_TABLE_CELLS = 100_000;
+const MAX_TEXT_FIELD_LENGTH = 100_000;
+
+function boundedText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length <= MAX_TEXT_FIELD_LENGTH
+    ? value
+    : undefined;
+}
+
+function parseTable(
+  value: unknown,
+  issues: Set<string>,
+): CompanyKnowledgeDoclingTable | undefined {
+  if (value === undefined || value === null) return undefined;
+  const numRows = isRecord(value) ? value['num_rows'] : undefined;
+  const numCols = isRecord(value) ? value['num_cols'] : undefined;
+  const cells = isRecord(value) ? value['table_cells'] : undefined;
+  if (
+    !isNonNegativeInteger(numRows) ||
+    !isNonNegativeInteger(numCols) ||
+    numRows * numCols > MAX_TABLE_CELLS ||
+    !Array.isArray(cells)
+  ) {
+    issues.add('TABLE_DATA_INVALID');
+    return undefined;
+  }
+  if (numRows === 0 || numCols === 0) return undefined;
+
+  const rows = Array.from({ length: numRows }, () =>
+    Array.from({ length: numCols }, () => ''),
+  );
+  for (const cell of cells) {
+    const text = isRecord(cell) ? boundedText(cell['text']) : undefined;
+    const rowStart = isRecord(cell) ? cell['start_row_offset_idx'] : undefined;
+    const rowEnd = isRecord(cell) ? cell['end_row_offset_idx'] : undefined;
+    const colStart = isRecord(cell) ? cell['start_col_offset_idx'] : undefined;
+    const colEnd = isRecord(cell) ? cell['end_col_offset_idx'] : undefined;
+    if (
+      text === undefined ||
+      !isNonNegativeInteger(rowStart) ||
+      !isNonNegativeInteger(rowEnd) ||
+      !isNonNegativeInteger(colStart) ||
+      !isNonNegativeInteger(colEnd) ||
+      rowEnd <= rowStart ||
+      colEnd <= colStart ||
+      rowEnd > numRows ||
+      colEnd > numCols
+    ) {
+      issues.add('TABLE_DATA_INVALID');
+      return undefined;
+    }
+    for (let row = rowStart; row < rowEnd; row += 1)
+      for (let col = colStart; col < colEnd; col += 1) rows[row][col] = text;
+  }
+  return { rows };
+}
+
+function firstClassName(predictions: unknown): string | undefined {
+  if (!Array.isArray(predictions)) return undefined;
+  const first: unknown = predictions[0];
+  if (!isRecord(first)) return undefined;
+  const name = boundedText(first['class_name']);
+  return name?.trim() ? name.trim() : undefined;
+}
+
+function parsePicture(rawItem: JsonRecord): CompanyKnowledgeDoclingPicture {
+  const picture: CompanyKnowledgeDoclingPicture = {};
+  const meta = rawItem['meta'];
+  if (isRecord(meta)) {
+    const description = meta['description'];
+    const text = isRecord(description)
+      ? boundedText(description['text'])
+      : undefined;
+    if (text?.trim()) picture.description = text.trim();
+    const classification = meta['classification'];
+    const className = isRecord(classification)
+      ? firstClassName(classification['predictions'])
+      : undefined;
+    if (className) picture.classification = className;
+  }
+  const annotations = rawItem['annotations'];
+  if (Array.isArray(annotations)) {
+    for (const annotation of annotations) {
+      if (!isRecord(annotation)) continue;
+      if (annotation['kind'] === 'description' && !picture.description) {
+        const text = boundedText(annotation['text']);
+        if (text?.trim()) picture.description = text.trim();
+      }
+      if (annotation['kind'] === 'classification' && !picture.classification) {
+        const className = firstClassName(annotation['predicted_classes']);
+        if (className) picture.classification = className;
+      }
+    }
+  }
+  return picture;
+}
+
+function parseCaptionRefs(value: unknown, issues: Set<string>): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    issues.add('ITEM_CAPTIONS_INVALID');
+    return [];
+  }
+  return value.flatMap((caption) => {
+    const ref = parseReference(caption);
+    if (!ref) issues.add('ITEM_REFERENCE_INVALID');
+    return ref ? [ref] : [];
+  });
 }
 
 function unavailableResult(
@@ -344,8 +468,18 @@ export function parseCompanyKnowledgeDoclingResult(
         resolvedKind = 'UNSUPPORTED';
       }
 
+      const captionRefs = parseCaptionRefs(rawItem['captions'], issues);
+      const table =
+        collection === 'tables'
+          ? parseTable(rawItem['data'], issues)
+          : undefined;
+      const picture =
+        collection === 'pictures' ? parsePicture(rawItem) : undefined;
+      const enumerated = rawItem['enumerated'];
+
       const item: CompanyKnowledgeDoclingItem = {
         ref: expectedRef,
+        collection,
         ...(parentRef === undefined ? {} : { parentRef }),
         label,
         kind: resolvedKind,
@@ -365,7 +499,13 @@ export function parseCompanyKnowledgeDoclingResult(
           rawItem['hyperlink'] !== undefined && rawItem['hyperlink'] !== null,
         captions:
           Array.isArray(rawItem['captions']) && rawItem['captions'].length > 0,
+        captionRefs,
         metadata: rawItem['meta'] !== undefined && rawItem['meta'] !== null,
+        ...(label === 'list_item' && typeof enumerated === 'boolean'
+          ? { enumerated }
+          : {}),
+        ...(table ? { table } : {}),
+        ...(picture ? { picture } : {}),
       };
       if (itemIndex.has(expectedRef)) {
         issues.add('ITEM_REFERENCE_DUPLICATE');
@@ -388,7 +528,7 @@ export function parseCompanyKnowledgeDoclingResult(
   }
 
   for (const item of itemIndex.values()) {
-    for (const childRef of item.children) {
+    for (const childRef of [...item.children, ...item.captionRefs]) {
       if (!itemIndex.has(childRef)) issues.add('ITEM_REFERENCE_UNRESOLVED');
     }
   }

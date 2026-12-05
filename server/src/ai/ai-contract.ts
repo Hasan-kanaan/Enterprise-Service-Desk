@@ -37,7 +37,6 @@ export type AiResult = {
   agent: IdSuggestion;
 };
 
-// Basic deterministic minimization, not an anonymity guarantee. Redact before clipping.
 export function redact(value: string, limit: number): string {
   return value
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[email]')
@@ -57,9 +56,6 @@ export function redact(value: string, limit: number): string {
     .replace(/\(?\+?\d[\d ().-]{6,}\d\)?/g, (candidate) => {
       const compact = candidate.trim();
       const digits = compact.replace(/\D/g, '').length;
-      // Preserve common technical identifiers that happen to look numeric.
-      // Dotted numeric forms cover IPv4 addresses and software versions;
-      // ISO dates are preserved separately. These checks do not anonymize text.
       if (
         /^\d{4}-\d{2}-\d{2}$/.test(compact) ||
         /^\d{1,3}(?:\.\d{1,3}){3}$/.test(compact) ||

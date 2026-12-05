@@ -8,7 +8,6 @@ const labels = {
 const colors = ['#6176d9', '#208a96', '#9873be', '#b78020', '#bf6268']
 
 export function OpenStatusChart({ statuses }: { statuses: { status: string; count: number }[] }) {
-  // Only presentation of server aggregates; never fetch or aggregate ticket records.
   const rows = Object.entries(labels).map(([status, label]) => ({ label, count: statuses.find(row => row.status === status)?.count ?? 0 }))
   const total = rows.reduce((sum, row) => sum + row.count, 0)
   const segments = rows.map((row, index) => {

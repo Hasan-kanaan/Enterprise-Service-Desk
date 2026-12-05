@@ -26,8 +26,6 @@ export function usePagedList<T extends { id: number }>(
     cursor: null as string | null,
     attempt: 0,
   })
-  // Reset the request identity too: returning via browser history must not revive
-  // a cursor from an earlier visit to the same filters.
   if (request.key !== key) {
     setRequest({ key, cursor: null, attempt: request.attempt + 1 })
   }

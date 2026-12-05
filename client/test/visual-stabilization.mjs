@@ -1,4 +1,3 @@
-// Fixture-only visual evidence. No live API/database, credentials or user content.
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,7 +11,6 @@ export async function captureMatrix({ send, evaluate }, name) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 })
     for (const theme of ['light', 'dark']) {
       await evaluate(`document.documentElement.dataset.theme = '${theme}'; window.scrollTo(0, 0)`)
-      // Let layout and theme paint before collecting evidence.
       await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
       await delay(200) // Existing control background transitions last 150 ms.
       assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `${name}: ${width}px ${theme} overflow`)

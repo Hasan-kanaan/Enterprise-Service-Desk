@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { companyKnowledgeDoclingConfig } from './company-knowledge-docling.config';
 
 describe('companyKnowledgeDoclingConfig', () => {
@@ -7,6 +8,9 @@ describe('companyKnowledgeDoclingConfig', () => {
       submissionTimeoutMs: 120_000,
       pollingTimeoutMs: 30_000,
       resultTimeoutMs: 180_000,
+      pipeline: 'standard',
+      pictureDescription: false,
+      pictureClassification: false,
     });
   });
 
@@ -76,6 +80,9 @@ describe('companyKnowledgeDoclingConfig', () => {
       submissionTimeoutMs: 120_000,
       pollingTimeoutMs: 30_000,
       resultTimeoutMs: 180_000,
+      pipeline: 'standard',
+      pictureDescription: false,
+      pictureClassification: false,
     });
   });
 
@@ -129,6 +136,123 @@ describe('companyKnowledgeDoclingConfig', () => {
       submissionTimeoutMs: 1_000,
       pollingTimeoutMs: 600_000,
     });
+  });
+
+  it('parses the pipeline and picture enrichment options', () => {
+    expect(
+      companyKnowledgeDoclingConfig({
+        COMPANY_KNOWLEDGE_DOCLING_PIPELINE: 'vlm',
+        COMPANY_KNOWLEDGE_DOCLING_VLM_PRESET: ' granite_docling ',
+        COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION: 'true',
+        COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_PRESET: 'granite_vision',
+        COMPANY_KNOWLEDGE_DOCLING_PICTURE_CLASSIFICATION: 'true',
+      }),
+    ).toMatchObject({
+      pipeline: 'vlm',
+      vlmPreset: 'granite_docling',
+      pictureDescription: true,
+      pictureDescriptionPreset: 'granite_vision',
+      pictureClassification: true,
+    });
+  });
+
+  it('loads a picture description config file as minified JSON', () => {
+    const readFile = jest.fn(
+      () => '\uFEFF{\n  "batch_size": 2,\n  "prompt": "Describe"\n}\n',
+    );
+
+    expect(
+      companyKnowledgeDoclingConfig(
+        {
+          COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION: 'true',
+          COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_CONFIG_FILE:
+            'config/docling/picture.json',
+        },
+        readFile,
+      ).pictureDescriptionCustomConfig,
+    ).toBe('{"batch_size":2,"prompt":"Describe"}');
+    expect(readFile).toHaveBeenCalledWith(
+      expect.stringMatching(/config[\\/]docling[\\/]picture\.json$/),
+    );
+  });
+
+  it.each([
+    [
+      'an unreadable file',
+      () => {
+        throw new Error('ENOENT');
+      },
+      'could not be read',
+    ],
+    ['invalid JSON', () => '{', 'valid JSON'],
+    ['a JSON array', () => '[]', 'JSON object'],
+    ['an oversized file', () => `{"p":"${'x'.repeat(70_000)}"}`, '64 KiB'],
+  ])(
+    'rejects a picture description config file with %s',
+    (_label, readFile, message) => {
+      expect(() =>
+        companyKnowledgeDoclingConfig(
+          {
+            COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION: 'true',
+            COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_CONFIG_FILE: 'c.json',
+          },
+          readFile,
+        ),
+      ).toThrow(message);
+    },
+  );
+
+  it('rejects conflicting or unused picture description settings', () => {
+    const readFile = () => '{}';
+    expect(() =>
+      companyKnowledgeDoclingConfig(
+        {
+          COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION: 'true',
+          COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_PRESET:
+            'granite_vision',
+          COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_CONFIG_FILE: 'c.json',
+        },
+        readFile,
+      ),
+    ).toThrow('not both');
+    expect(() =>
+      companyKnowledgeDoclingConfig(
+        { COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_CONFIG_FILE: 'c.json' },
+        readFile,
+      ),
+    ).toThrow('COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION=true');
+  });
+
+  it('ships a valid Granite Vision picture description config', () => {
+    const config = companyKnowledgeDoclingConfig({
+      COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION: 'true',
+      COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_CONFIG_FILE: join(
+        __dirname,
+        '../../config/docling/granite-vision-picture-description.json',
+      ),
+    });
+    const custom = JSON.parse(config.pictureDescriptionCustomConfig!) as {
+      model_spec: { default_repo_id: string; max_new_tokens: number };
+      generation_config: { max_new_tokens: number };
+    };
+
+    expect(custom.model_spec.default_repo_id).toBe(
+      'ibm-granite/granite-vision-3.3-2b',
+    );
+    expect(custom.model_spec.max_new_tokens).toBe(200);
+    expect(custom.generation_config.max_new_tokens).toBe(200);
+  });
+
+  it.each([
+    ['COMPANY_KNOWLEDGE_DOCLING_PIPELINE', 'granite'],
+    ['COMPANY_KNOWLEDGE_DOCLING_VLM_PRESET', 'granite docling'],
+    ['COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION', 'yes'],
+    ['COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_PRESET', 'a&b=c'],
+    ['COMPANY_KNOWLEDGE_DOCLING_PICTURE_CLASSIFICATION', '1'],
+  ])('rejects an invalid %s', (name, value) => {
+    expect(() => companyKnowledgeDoclingConfig({ [name]: value })).toThrow(
+      name,
+    );
   });
 
   it.each(['999', '600001'])('rejects timeout outside bounds: %s', (value) => {

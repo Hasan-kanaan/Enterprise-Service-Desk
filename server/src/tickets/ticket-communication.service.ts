@@ -202,15 +202,10 @@ export class TicketCommunicationService {
       if (!rows.length) throw new NotFoundException('Ticket not found');
       await requireActiveActor(db, user);
       if (user.role === UserRole.AGENT) {
-        // The serializable snapshot starts before a blocked parent lock is acquired.
-        // Lock relationship rows too: reassignment/lead removal since that snapshot
-        // must conflict rather than authorize a write using an obsolete relationship.
         await db.$queryRaw`SELECT id FROM "Subtask" WHERE "ticketId" = ${ticketId} AND "assignedAgentId" = ${user.id} ORDER BY id FOR UPDATE`;
         await db.$queryRaw`SELECT id FROM "Team" WHERE id = (SELECT "assignedTeamId" FROM "Ticket" WHERE id = ${ticketId}) FOR UPDATE`;
       }
       const context = await this.context(db, ticketId, user, kind);
-      // A replay still requires a current posting relationship, even when the
-      // original cycle subsequently ended. It never inserts or changes status.
       if (
         user.role === UserRole.MANAGER &&
         context.ticket.assignedManagerId !== user.id &&
@@ -405,7 +400,6 @@ export class TicketCommunicationService {
         );
       throw error;
     });
-    // Only a successful commit permits physical deletion. Retain keys for retry.
     for (const file of cleanup) {
       try {
         await this.storage.remove(file.storageKey);

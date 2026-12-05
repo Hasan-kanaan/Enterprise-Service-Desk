@@ -8,8 +8,6 @@ import type { WorkHistoryService } from '../src/tickets/work-history.service';
 import type { NotificationsController } from '../src/notifications/notifications.controller';
 import type { AuthService } from '../src/auth/auth.service';
 
-// Supertest's body is any. Keep response contracts at the test boundary while
-// retaining the actual HTTP request and all existing runtime assertions.
 type Json<T> = T extends Date
   ? string
   : T extends object

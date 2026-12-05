@@ -6,7 +6,6 @@ import {
 } from './ai/ai-contract';
 import { GeminiRecommendationProvider } from './ai/gemini.provider';
 
-// Deliberately no Prisma/application imports: this probe cannot mutate a ticket.
 async function main() {
   if (!process.env.GEMINI_API_KEY?.trim()) {
     console.log('SKIP: local Gemini key absent');

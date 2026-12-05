@@ -77,7 +77,6 @@ export function listWindow(query: ListQuery, dated = true) {
       throw new BadRequestException('Invalid list cursor');
     }
   }
-  // Prisma contains uses LIKE internally: treat user wildcards as literal text.
   const search = query.search?.trim().replace(/[\\%_]/g, '\\$&') || undefined;
   return { limit, position, search };
 }

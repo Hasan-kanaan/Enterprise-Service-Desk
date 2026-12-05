@@ -3,7 +3,6 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Modal } from './Modal'
 import { ErrorState } from './TicketUI'
 import { getApiErrorMessage, getApiStatus } from '@/services/api'
-// Closing/reloading after a conflict discards stale form state. Never retry writes automatically.
 export function OperationDialog({
   title,
   children,

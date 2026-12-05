@@ -15,6 +15,7 @@ import { TicketsService } from './tickets.service';
 import { TicketRoutingController } from './ticket-routing.controller';
 import { TicketRoutingService } from './ticket-routing.service';
 import { TicketWorkspaceController } from './ticket-workspace.controller';
+import { TicketAssignmentBoardService } from './ticket-assignment-board.service';
 import { TicketOptionsController } from './ticket-options.controller';
 import { WorkHistoryController } from './work-history.controller';
 import { WorkHistoryService } from './work-history.service';
@@ -26,17 +27,24 @@ import { AiRateLimiter } from '../ai/ai-rate-limiter';
 import { TicketAssistanceService } from '../ai/ticket-assistance.service';
 import { TicketAssistanceController } from '../ai/ticket-assistance.controller';
 import { TranscriptionController } from '../ai/transcription.controller';
+import { TicketKnowledgeSuggestionsController } from '../ai/ticket-knowledge-suggestions.controller';
+import { TicketKnowledgeSuggestionsService } from '../ai/ticket-knowledge-suggestions.service';
+import { CompanyKnowledgeModule } from '../company-knowledge/company-knowledge.module';
 import {
   AiRecommendationProvider,
   GeminiRecommendationProvider,
 } from '../ai/gemini.provider';
 
 @Module({
-  imports: [JwtModule.register({ secret: jwtConstants.secret })],
+  imports: [
+    JwtModule.register({ secret: jwtConstants.secret }),
+    CompanyKnowledgeModule,
+  ],
   controllers: [
     TicketAssistanceController,
     TranscriptionController,
     AiRecommendationsController,
+    TicketKnowledgeSuggestionsController,
     WorkHistoryController,
     AttachmentsController,
     TicketCommunicationController,
@@ -48,6 +56,7 @@ import {
   providers: [
     TicketAssistanceService,
     AiRecommendationsService,
+    TicketKnowledgeSuggestionsService,
     AiRateLimiter,
     {
       provide: AiRecommendationProvider,
@@ -61,6 +70,7 @@ import {
     TicketCommunicationService,
     TicketAuthorizationService,
     TicketRoutingService,
+    TicketAssignmentBoardService,
     TicketVisibilityService,
     TicketsService,
     AuthGuard,

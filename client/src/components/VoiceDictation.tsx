@@ -81,13 +81,10 @@ export function VoiceDictation({ onTranscript, disabled = false }: { onTranscrip
             cleanup(false)
             return
           }
-          // Interim transcription is cumulative. Append only finalized segments.
           const text = message.serverContent?.inputTranscription?.text
           if (text) {
             transcript.current += `${transcript.current ? ' ' : ''}${text.trim()}`
             interimTranscript.current = ''
-            // Gemini 3.5 Transcribe Live does not send turnComplete. A finalized
-            // input transcription is the completion signal for a stopped dictation.
             if (stopRequested.current) {
               cleanup()
               return
@@ -131,8 +128,6 @@ export function VoiceDictation({ onTranscript, disabled = false }: { onTranscrip
         cleanup(false)
       }
       ws.onclose = () => {
-        // Avoid relying on the state captured when start() created this socket.
-        // That closure still sees "idle" even after React has rendered recording.
         if (socket.current === ws) cleanup()
       }
     } catch (failure) {

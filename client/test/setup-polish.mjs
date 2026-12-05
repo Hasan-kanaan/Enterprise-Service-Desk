@@ -88,7 +88,6 @@ export async function setupPolishChecks({ navigate, click, fill, evaluate, waitT
   await click('Request another activation email')
   await waitText('For a provisioned account you have not activated yet')
 
-  // Reload boundaries are deliberately truthful: status returns availability only.
   await navigate('/setup')
   await waitText('Create the root administrator.')
   assert.equal(await evaluate('document.querySelector("input[name=email]").value'), '')
@@ -107,7 +106,6 @@ export async function setupPolishChecks({ navigate, click, fill, evaluate, waitT
   await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 740, deviceScaleFactor: 1, mobile: true })
   for (const scheme of ['light', 'dark']) {
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] })
-    // Batch 5A applies live system changes through the MediaQueryList event.
     await until(() => evaluate(`document.documentElement.dataset.theme === '${scheme}' && getComputedStyle(document.documentElement).colorScheme === '${scheme}'`), `${scheme} setup theme`)
     assert.equal(await evaluate('getComputedStyle(document.documentElement).colorScheme'), scheme)
     assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `${scheme} mobile overflow`)

@@ -19,8 +19,6 @@ export class AutoCloseService {
       try {
         const result = await this.prisma.$transaction(
           async (db) => {
-            // Lock parents before reading cycles, as interactive lifecycle writes do.
-            // Locked candidates are skipped so multiple workers can share the backlog.
             const candidates = await db.$queryRaw<{ id: number }[]>`
             SELECT id FROM "Ticket"
             WHERE status = 'RESOLVED' AND "resolvedAt" <= ${cutoff}
@@ -86,7 +84,6 @@ export class AutoCloseService {
         closed += result.closed;
         if (result.selected < AUTO_CLOSE_BATCH_SIZE) break;
       } catch (error) {
-        // Background conflicts are retried by the next sweep, never interactive 409s.
         if (isSerializationConflict(error)) break;
         throw error;
       }

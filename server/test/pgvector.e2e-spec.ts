@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 
-// Everything runs inside a transaction that is always rolled back.
 describe('pgvector extension (PostgreSQL)', () => {
   const client = new Client({
     connectionString: process.env.TEST_DATABASE_URL,

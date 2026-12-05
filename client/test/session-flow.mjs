@@ -1,7 +1,5 @@
 import { captureMatrix } from './visual-stabilization.mjs'
 import { assertPrivateStorage, storageAuditScript } from './storage-audit.mjs'
-// Real same-profile Chromium pages and isolated cookie-rotating HTTP fixtures.
-// Vite dev exposes source imports to the test only; no production test hooks.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -321,7 +319,6 @@ try {
   await assertPrivateStorage(b.evaluate)
   await refresh(a)
   assert.equal((await draft(a)).title, 'Sensitive draft', 'same-user refresh preserves draft')
-  // Exercise account replacement through the real store without persisting private text.
   await a.evaluate(`import('/src/store/authSlice.ts').then(({signedIn}) => { const auth=store.getState().auth; store.dispatch(signedIn({accessToken:auth.accessToken,user:{...auth.user,id:999}})); })`)
   assert.equal(await draft(a), null, 'another account cannot inherit draft')
   await refresh(a); await putDraft(a)
@@ -570,8 +567,6 @@ try {
   console.log(
     'PASS: no Web Locks fails safely with connection retry UI and no cookie race',
   )
-  // Closing a lock owner must not leave a permanent browser lock or trigger a
-  // second cookie consumption while the abandoned HTTP outcome is unknown.
   await a.evaluate('auth.login({email:"maya@example.test",password:"fixture"})')
   await until(async () => (await state(b)).user, 'login before owner closure')
   blockRefresh = true

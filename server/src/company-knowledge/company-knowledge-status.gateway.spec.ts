@@ -249,6 +249,7 @@ describe('CompanyKnowledgeStatusGateway', () => {
       'stage',
       'processingStartedAt',
       'updatedAt',
+      'searchIndexStatus',
     ]);
   });
 });

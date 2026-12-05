@@ -16,7 +16,6 @@ export class ReopenTicketDto {
   @MaxLength(2000)
   reason!: string;
 
-  // Explicit recovery for invalid legacy routing, never inferred replacement routing.
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   returnToIntake?: boolean;

@@ -783,7 +783,6 @@ button:disabled {
 .file-picker-control:focus-within { outline: 2px solid var(--ring); outline-offset: 3px; }
 .file-picker-control:has(input:disabled) { opacity: .6; cursor: not-allowed; }
 
-/* Shared compact structures and ticket information hierarchy. */
 .compact-toolbar, .section-heading, .responsibility-banner {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; flex-wrap: wrap;
@@ -896,3 +895,86 @@ button:disabled {
   margin-top: .25rem !important;
   padding-top: .85rem;
 }
+.knowledge-suggestion .list-heading { gap: .75rem; flex-wrap: wrap; }
+.knowledge-basis {
+  justify-self: start;
+  padding: .2rem .6rem;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--muted);
+}
+.knowledge-basis-knowledge { color: var(--success); }
+.knowledge-basis-mixed { color: var(--primary); }
+.knowledge-basis-general { color: var(--warning); }
+.knowledge-points { display: grid; gap: .75rem; margin: 0; padding-left: 1.25rem; }
+.knowledge-points li p { margin: 0; line-height: 1.55; }
+.knowledge-point-sources,
+.knowledge-point-general { font-size: 12px; color: var(--muted-foreground); margin-top: .2rem !important; }
+.knowledge-point-general { color: var(--warning); }
+.knowledge-source-ref { margin-left: .25rem; }
+.knowledge-sources { border-top: 1px solid var(--border); padding-top: .85rem; }
+.knowledge-sources h3 { font-size: .95rem; margin: 0 0 .5rem; }
+.knowledge-sources ol { display: grid; gap: .5rem; margin: 0; padding-left: 1.5rem; }
+.knowledge-sources summary { cursor: pointer; line-height: 1.5; }
+.knowledge-sources li:target summary { color: var(--primary); }
+.knowledge-sources blockquote {
+  margin: .5rem 0 0;
+  padding: .6rem .8rem;
+  border-left: 3px solid var(--border);
+  background: var(--muted);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.assignment-board { display: grid; gap: 1rem; }
+.assignment-board fieldset { display: grid; gap: .5rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.assignment-board legend { font-weight: 600; margin-bottom: .35rem; padding: 0; }
+.assignment-board .quiet-note { margin: 0; }
+.assignment-option {
+  display: flex;
+  gap: .75rem;
+  align-items: flex-start;
+  padding: .7rem .85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  cursor: pointer;
+}
+.assignment-option:has(input:checked) { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.assignment-option:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.assignment-option[aria-disabled="true"] { cursor: default; }
+.assignment-option input { margin-top: .2rem; flex-shrink: 0; }
+.assignment-option-body { display: grid; gap: .3rem; min-width: 0; }
+.assignment-option-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+.assignment-workload { font-size: 13px; color: var(--muted-foreground); }
+.assignment-badge {
+  padding: .05rem .5rem;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.assignment-badge.muted { background: var(--muted); color: var(--muted-foreground); }
+.specialty-chips { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; padding: 0; list-style: none; }
+.specialty-chip {
+  padding: .1rem .5rem;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.specialty-chip.matches { color: var(--success); font-weight: 600; }

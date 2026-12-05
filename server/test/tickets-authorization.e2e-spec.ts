@@ -141,7 +141,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         })),
       ],
     });
-    // Organizational management restricts primary routing, not ticket visibility.
     await db.teamManager.createMany({
       data: [
         { teamId: teamA.id, managerId: users.manager.id },
@@ -206,7 +205,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
 
   afterEach(async () => {
     if (!db || !users) return;
-    // Delete only this test's explicit fixtures, never truncate shared data.
     const ids = Object.values(users).map((user) => user.id);
     await db.notification.deleteMany({
       where: {
@@ -1279,7 +1277,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     }
     await get(`/tickets/${owned.id}`, 'otherManager').expect(404);
     await get(`/tickets/${owned.id}`, 'otherAgent').expect(200);
-    // Scope, home organization, TeamManager and ordinary membership grant nothing.
     await db.ticket.update({
       where: { id: intake.id },
       data: { status: TicketStatus.ASSIGNED },
@@ -1468,7 +1465,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     expect(
       await db.ticket.findUniqueOrThrow({ where: { id: owned.id } }),
     ).toEqual(owned);
-    // Removing organizational management does not make a regional team eligible.
     await db.teamManager.delete({ where: { teamId: teamC.id } });
     await patch(`/tickets/${owned.id}/assignment`, 'manager', {
       teamId: teamC.id,
@@ -1483,8 +1479,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
   });
 
   it('forbids a matching regional specialty under another manager and offers GLOBAL routing', async () => {
-    // Tickets have categories rather than a Specialty FK; match the problem's
-    // category/title and affected region to the destination specialty explicitly.
     const specialty = await db.specialty.create({
       data: { name: `Cybersecurity-${randomUUID()}` },
     });
@@ -1569,7 +1563,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         teamId: team.id,
         agentId: null,
       }).expect(200);
-      // A current subtask collaborator never fills the explicit NULL primary agent.
       expect(
         (await db.ticket.findUniqueOrThrow({ where: { id: owned.id } }))
           .assignedAgentId,
@@ -1591,7 +1584,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     expect(choices.teams.map((team: { id: number }) => team.id)).not.toContain(
       teamA.id,
     );
-    // The existing lead's within-team powers do not depend on TeamManager.
     await patch(`/tickets/${owned.id}/assignment`, 'lead', {
       agentId: users.member.id,
     }).expect(200);
@@ -2634,8 +2626,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         .set('Origin', 'http://localhost:3000')
         .send({ email: users.employee.email, password: 'StrongPass123!' })
         .expect(201);
-    // Establish independent sessions before the concurrent rotation under test.
-    // Simultaneous logins may legitimately conflict under Serializable isolation.
     const laptop = await login();
     const phone = await login();
     const contenders = await Promise.all(
@@ -2649,7 +2639,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     expect(contenders.filter((result) => result.status === 201)).toHaveLength(
       1,
     );
-    // Serializable contention can reject before replay validation runs.
     expect([401, 409]).toContain(
       contenders.find((result) => result.status !== 201)?.status,
     );
@@ -2778,7 +2767,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
 
   it('rolls back cycle creation if the accompanying ticket update fails', async () => {
     await resolveOwned();
-    // An isolated fixture trigger forces a failure after cycle insertion.
     const triggerName = `fail_reopen_${owned.id}`;
     await db.$executeRawUnsafe(
       `CREATE FUNCTION "${triggerName}"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = ${owned.id} AND NEW.status = 'IN_PROGRESS' THEN RAISE EXCEPTION 'test rollback'; END IF; RETURN NEW; END $$`,
@@ -2846,7 +2834,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         target === 'agent'
           ? `/tickets/${intake.id}/assignment`
           : `/tickets/${intake.id}/manager`;
-      // Let the regular manager own intake so the agent assignment is authorized.
       if (target === 'agent')
         await db.ticket.update({
           where: { id: intake.id },
@@ -2915,8 +2902,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         await assignment;
       }
       const response = await deactivation;
-      // Serializable may reject the old snapshot. Retry the same explicit offboarding
-      // request after reload; it must remove the assignment rather than report a blocker.
       if (response.status === 409) await deactivate(target).expect(200);
       else expect(response.status).toBe(200);
       const ticket = await db.ticket.findUniqueOrThrow({

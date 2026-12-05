@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRevalidation } from './useRevalidation'
 
-// Keep loaders stable (module functions or useCallback). An aborted/obsolete request
-// cannot replace data after navigation or a newer reload.
-// refreshKey lets retained child sections revalidate when their parent reloads,
-// without relying on unmounting the page (or losing conversation drafts).
 export function useResource<T>(
   loader: (signal: AbortSignal) => Promise<T>,
   refreshKey = 0,

@@ -22,6 +22,7 @@ import { ListQuery, listWindow } from '../common/list-query';
 import { IsIn, IsInt, IsOptional, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { TicketAuthorizationUser } from './ticket-authorization.types';
+import { TicketAssignmentBoardService } from './ticket-assignment-board.service';
 
 class AssignmentLookupQuery extends ListQuery {
   @IsIn(['primary', 'subtask', 'manager'])
@@ -52,8 +53,6 @@ const subjectSelect = {
   },
 } satisfies Prisma.TicketSelect;
 
-// These are presentation hints from the same policies used by writes, not grants.
-// Every mutation continues to lock/recheck the actor, relationships and lifecycle.
 function allowed(check: () => void) {
   try {
     check();
@@ -76,6 +75,7 @@ export class TicketWorkspaceController {
     private readonly prisma: PrismaService,
     private readonly visibility: TicketVisibilityService,
     private readonly policy: TicketAuthorizationService,
+    private readonly assignmentBoard: TicketAssignmentBoardService,
   ) {}
 
   private actor(request: Request): TicketAuthorizationUser {
@@ -114,6 +114,14 @@ export class TicketWorkspaceController {
       },
     });
     return teams;
+  }
+
+  @Get('tickets/:ticketId/assignment-board')
+  ticketAssignmentBoard(
+    @Param('ticketId', ParseIntPipe) id: number,
+    @Req() request: Request,
+  ) {
+    return this.assignmentBoard.board(id, this.actor(request));
   }
 
   @Get('tickets/:ticketId/people')
@@ -220,7 +228,6 @@ export class TicketWorkspaceController {
     where: Prisma.UserWhereInput,
     search?: string,
   ) {
-    // Require typing: an empty selector must never expand the company directory.
     if (!search) return [];
     return db.user.findMany({
       where: {

@@ -96,7 +96,6 @@ export class AiRecommendationsService {
           ? await db.team.findMany({
               where: this.policy.responsibleManagerTeamWhere(actor.id),
               select: { ...named, specialties },
-              // REGION precedes GLOBAL in the enum: managed regional teams first.
               orderBy: [{ scope: 'asc' }, { id: 'asc' }],
               take: 20,
             })
@@ -210,7 +209,6 @@ export class AiRecommendationsService {
         before.input,
       );
     } catch {
-      // Never propagate/log provider bodies, prompts, secrets or exception details.
       throw new AiUnavailableException();
     }
     const after = await this.snapshot(ticketId, actor);

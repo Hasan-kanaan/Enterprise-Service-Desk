@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   applyCompanyKnowledgeStatus,
+  companyKnowledgeQueueAhead,
   companyKnowledgeStatusDisplay,
   elapsedProcessingMinutes,
+  formatElapsedMinutes,
+  formatQueueAhead,
   isCompanyKnowledgeStatusUpdateNotOlder,
 } from '../src/company-knowledge-status.ts'
 
@@ -29,7 +32,8 @@ test('presents queue, processing, ready, failed, and terminal statuses correctly
   )
   assert.equal(companyKnowledgeStatusDisplay('READY_FOR_REVIEW', null, now).label, 'Ready for review')
   assert.equal(companyKnowledgeStatusDisplay('FAILED', null, now).label, 'Failed')
-  assert.equal(companyKnowledgeStatusDisplay('PUBLISHED', null, now).label, 'Published')
+  assert.equal(companyKnowledgeStatusDisplay('PUBLISHED', null, now).label, 'Approved')
+  assert.equal(companyKnowledgeStatusDisplay('REJECTED', null, now).label, 'Rejected')
   assert.equal(companyKnowledgeStatusDisplay('DEACTIVATED', null, now).label, 'Deactivated')
 })
 
@@ -119,4 +123,79 @@ test('rejects a socket update older than either socket or REST state', () => {
     ),
     true,
   )
+})
+
+test('formats elapsed processing time for people', () => {
+  assert.equal(formatElapsedMinutes(0), 'Started less than a minute ago')
+  assert.equal(formatElapsedMinutes(12), '12 min elapsed')
+  assert.equal(formatElapsedMinutes(60), '1 h elapsed')
+  assert.equal(formatElapsedMinutes(72), '1 h 12 min elapsed')
+})
+
+test('counts the running document and earlier uploads ahead in the queue', () => {
+  const version = (id, status, createdAt) => ({ id, status, createdAt })
+  const versions = [
+    version(1, 'PROCESSING', '2026-01-01T00:05:00.000Z'),
+    version(2, 'UPLOADED', '2026-01-01T00:01:00.000Z'),
+    version(3, 'UPLOADED', '2026-01-01T00:02:00.000Z'),
+    version(4, 'UPLOADED', '2026-01-01T00:02:00.000Z'),
+    version(5, 'READY_FOR_REVIEW', '2026-01-01T00:00:00.000Z'),
+  ]
+
+  assert.equal(companyKnowledgeQueueAhead(versions[1], versions), 1)
+  assert.equal(companyKnowledgeQueueAhead(versions[2], versions), 2)
+  assert.equal(companyKnowledgeQueueAhead(versions[3], versions), 3)
+  assert.equal(companyKnowledgeQueueAhead(versions[0], versions), null)
+  assert.equal(
+    companyKnowledgeQueueAhead(versions[1], [versions[1]]),
+    0,
+  )
+  assert.equal(formatQueueAhead(0), 'Next in line')
+  assert.equal(formatQueueAhead(1), '1 document ahead')
+  assert.equal(formatQueueAhead(3), '3 documents ahead')
+})
+
+test('shows approved versions as published only once they are searchable', () => {
+  const now = Date.parse('2026-01-01T00:02:00.000Z')
+  assert.deepEqual(companyKnowledgeStatusDisplay('PUBLISHED', null, now, 'PENDING'), {
+    label: 'Approved · preparing for search',
+    processing: true,
+    elapsedMinutes: null,
+  })
+  assert.equal(
+    companyKnowledgeStatusDisplay('PUBLISHED', null, now, 'READY').label,
+    'Published',
+  )
+  assert.equal(
+    companyKnowledgeStatusDisplay('PUBLISHED', null, now, 'FAILED').label,
+    'Approved · search setup failed',
+  )
+})
+
+test('applies the search index status carried by a live update', () => {
+  const version = {
+    id: 4,
+    versionNumber: 1,
+    originalName: 'policy.pdf',
+    contentType: 'application/pdf',
+    byteSize: 1,
+    status: 'PUBLISHED',
+    processingError: null,
+    processingStartedAt: null,
+    searchIndexStatus: 'PENDING',
+    searchIndexError: null,
+    searchIndexedAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }
+  const updated = applyCompanyKnowledgeStatus(version, {
+    documentId: 1,
+    versionId: 4,
+    status: 'PUBLISHED',
+    stage: null,
+    processingStartedAt: null,
+    updatedAt: '2026-01-01T00:05:00.000Z',
+    searchIndexStatus: 'READY',
+  })
+  assert.equal(updated.searchIndexStatus, 'READY')
 })

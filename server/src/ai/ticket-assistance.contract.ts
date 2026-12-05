@@ -175,8 +175,6 @@ export function validateDraftResult(
     if (value === null) return null;
     if (typeof value !== 'string' || !value.trim() || value.length > max)
       throw new AiProviderError('invalid');
-    // Reject newly invented numerical facts/error codes/model numbers. Semantic
-    // fidelity still requires the explicit human review; this is only a basic guard.
     const source = numericFacts(
       `${input.draft.title} ${input.draft.description}`,
     );
@@ -219,7 +217,6 @@ export function validateDraftResult(
   )
     throw new AiProviderError('invalid');
   if (status !== 'IN_SCOPE') {
-    // No provider-authored advice/rationale escapes through a negative scope result.
     for (const item of [
       suggestions.category,
       suggestions.priority,

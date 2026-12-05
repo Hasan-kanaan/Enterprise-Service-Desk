@@ -54,7 +54,6 @@ describe('Case-insensitive catalog names (PostgreSQL/HTTP)', () => {
     authorization = `Bearer ${new JwtService({ secret: jwtConstants.secret }).sign({ sub: admin.id, sid, sessionVersion: admin.sessionVersion })}`;
   });
   afterAll(async () => {
-    // Only this suite's uniquely prefixed fixtures; never reset a database.
     for (const table of ['Team', ...catalogs.map(([table]) => table)]) {
       await pool.query(
         `DELETE FROM "${table}" WHERE lower(btrim(name)) LIKE $1`,
@@ -112,7 +111,6 @@ describe('Case-insensitive catalog names (PostgreSQL/HTTP)', () => {
         name: name.toUpperCase(),
         archivedAt: null,
       });
-      // Raw concurrent SQL bypasses all service validation and Prisma checks.
       const race = `${prefix}${table} Concurrent`;
       const results = await Promise.allSettled([
         pool.query(
@@ -209,7 +207,6 @@ describe('Case-insensitive catalog names (PostgreSQL/HTTP)', () => {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        // Temporary tables shadow real tables: exercise the real migration safely.
         for (const name of [...catalogs.map(([name]) => name), 'Team']) {
           await client.query(
             `CREATE TEMP TABLE "${name}" (name text, "regionId" integer) ON COMMIT DROP`,

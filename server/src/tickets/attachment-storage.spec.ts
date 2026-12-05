@@ -1,4 +1,8 @@
-import { AttachmentUploads, validateUpload } from './attachment-storage';
+import {
+  AttachmentUploads,
+  NON_VIDEO_LIMIT,
+  validateUpload,
+} from './attachment-storage';
 import { LocalAttachmentStorage } from './attachment-storage';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -63,9 +67,12 @@ describe('Attachment file boundaries', () => {
     ])
       expect(() => validateUpload(file)).toThrow();
   });
-  it('enforces 10 MB using actual bytes', () => {
+  it('enforces the non-video limit using actual bytes', () => {
     expect(() =>
-      validateUpload(upload('x.txt', Buffer.alloc(10485761, 65))),
+      validateUpload(upload('x.txt', Buffer.alloc(NON_VIDEO_LIMIT, 65))),
+    ).not.toThrow();
+    expect(() =>
+      validateUpload(upload('x.txt', Buffer.alloc(NON_VIDEO_LIMIT + 1, 65))),
     ).toThrow();
   });
   it('checks PDF/WebP signature bytes without ASCII high-bit masking', () => {

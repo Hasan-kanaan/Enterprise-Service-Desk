@@ -1,5 +1,6 @@
 import { getApiErrorMessage } from '@/services/api'
 import { AiSuggestions } from '@/components/AiSuggestions'
+import { KnowledgeSuggestionPanel } from '@/components/KnowledgeSuggestionPanel'
 import { RefreshSurface } from '@/components/RefreshSurface'
 import { ActionMenu } from '@/components/ActionMenu'
 import { TicketAttachments } from '@/components/Attachments'
@@ -42,7 +43,6 @@ function OperationalTicket({ id }: { id: number }) {
   const navigate = useNavigate()
   const location = useLocation()
   const origin = workOrigin(location.state)
-  // Fetch one authorized snapshot per endpoint, then refresh all views after writes.
   const resource = useResource(
     useCallback(
       async (signal: AbortSignal) => {
@@ -83,6 +83,9 @@ function OperationalTicket({ id }: { id: number }) {
   const { ticket, operations, history, options } = resource.data
   const p = operations.permissions
   const current = history.cycles.find((cycle) => cycle.isCurrent)
+  const knowledgeAssignee =
+    (user.role === 'AGENT' && ticket.assignedAgentId === user.id) ||
+    (user.role === 'MANAGER' && ticket.assignedManagerId === user.id)
   const names = (ids: number[], items: { id: number; name: string }[]) =>
     ids
       .map(
@@ -196,6 +199,12 @@ function OperationalTicket({ id }: { id: number }) {
               </div>
             )}
           </section>
+          {knowledgeAssignee && (
+            <KnowledgeSuggestionPanel
+              ticketId={id}
+              canGenerate={!isTerminal(ticket.status)}
+            />
+          )}
           <section className="panel">
             <div className="list-heading">
               <h2>Current-cycle subtasks</h2>

@@ -219,8 +219,6 @@ function CommunicationStream({
       setEditing(null)
       request.current = null
       integrate(saved)
-      // Only a new requester message can change ticket status. Other writes
-      // update loaded records without discarding a draft in the sibling stream.
       if (!notes && !data?.canReadNotes && editing === null) onChanged()
     } catch (failure) {
       setError(failure)

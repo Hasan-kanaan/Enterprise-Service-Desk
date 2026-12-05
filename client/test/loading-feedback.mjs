@@ -69,7 +69,6 @@ export async function loadingFeedbackChecks({ send, navigate, click, fill, evalu
   await fill('input[autocomplete=current-password]','CurrentPassword123!')
   await fill('input[autocomplete=new-password]','NewPassword123!')
   await fill('input[autocomplete=new-password]:last-of-type','NewPassword123!')
-  // Inputs live in separate labels; use the final input for confirmation.
   await evaluate('document.querySelectorAll("input[autocomplete=new-password]")[1].value = "Mismatch"')
   await fill('.security-form label:last-of-type input','Mismatch')
   await click('Change password')

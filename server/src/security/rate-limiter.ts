@@ -1,6 +1,5 @@
 export type RatePolicy = { limit: number; windowMs: number };
 
-// Single-process fixed windows. Never evict an active key to admit an attacker.
 export class RateLimiter {
   private readonly entries = new Map<
     string,

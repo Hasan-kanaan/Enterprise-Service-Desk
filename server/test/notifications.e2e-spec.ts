@@ -229,7 +229,6 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
         true,
       );
       await db.notification.deleteMany({ where: { ticketId } });
-      // A support action would ordinarily send a resolution event to the requester.
       await patch(`/tickets/${ticketId}/status`, who, {
         status: 'RESOLVED',
         resolutionSummary: 'Issue addressed and verified',

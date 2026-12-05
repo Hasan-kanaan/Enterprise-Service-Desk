@@ -8,22 +8,35 @@ import { CompanyKnowledgeController } from './company-knowledge.controller';
 describe('CompanyKnowledgeController authorization', () => {
   const reflector = new Reflector();
 
-  it.each(['retry', 'extractedText', 'resolveUnknownDoclingAttempt'])(
-    'restricts %s to SUPER_ADMIN',
-    (methodName) => {
-      const handler =
-        CompanyKnowledgeController.prototype[
-          methodName as
-            'retry' | 'extractedText' | 'resolveUnknownDoclingAttempt'
-        ];
-      expect(
-        reflector.getAllAndOverride<string[]>(ROLES_KEY, [
-          handler,
-          CompanyKnowledgeController,
-        ]),
-      ).toEqual([UserRole.SUPER_ADMIN]);
-    },
-  );
+  it.each([
+    'retry',
+    'extractedText',
+    'resolveUnknownDoclingAttempt',
+    'saveRevision',
+    'setFigureReviewed',
+    'publish',
+    'reject',
+    'retrySearchIndex',
+  ])('restricts %s to SUPER_ADMIN', (methodName) => {
+    const handler =
+      CompanyKnowledgeController.prototype[
+        methodName as
+          | 'retry'
+          | 'extractedText'
+          | 'resolveUnknownDoclingAttempt'
+          | 'saveRevision'
+          | 'setFigureReviewed'
+          | 'publish'
+          | 'reject'
+          | 'retrySearchIndex'
+      ];
+    expect(
+      reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+        handler,
+        CompanyKnowledgeController,
+      ]),
+    ).toEqual([UserRole.SUPER_ADMIN]);
+  });
 
   it('keeps authentication and role guards on the controller', () => {
     expect(

@@ -20,7 +20,6 @@ import { SetupDto } from './dto/setup.dto';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { UserRole } from '../users/user-role.enum';
 
-// Same cost as stored passwords; missing/inactive accounts still perform a comparison.
 const dummyPasswordHash = bcrypt.hashSync(
   'unused-login-timing-placeholder',
   10,
@@ -235,7 +234,6 @@ export class AuthService {
   }
 }
 
-// Coarse, untrusted browser hints only; never persist the raw user-agent.
 function deviceDescription(raw: string) {
   const ua = raw.slice(0, 512);
   const browser = /Edg\//.test(ua)

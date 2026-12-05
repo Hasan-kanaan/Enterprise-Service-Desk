@@ -19,7 +19,6 @@ export class TicketOptionsController {
 
   @Get()
   async list(@Req() request: { user: { sub: number } }) {
-    // Active reference data plus only the authenticated caller's home IDs.
     const select = { id: true, name: true } as const;
     const orderBy = { name: 'asc' } as const;
     const [categories, tags, regions, departments, requesterDefaults] =

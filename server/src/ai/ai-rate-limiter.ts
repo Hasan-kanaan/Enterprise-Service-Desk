@@ -1,6 +1,11 @@
 import { HttpException, Injectable } from '@nestjs/common';
 
-// Bounded process-local fixed windows; check all budgets before consuming any.
+const FEATURE_LIMITS = {
+  manager: { hour: 10, day: 25 },
+  requester: { hour: 5, day: 10 },
+  knowledge: { hour: 15, day: 40 },
+} as const;
+
 @Injectable()
 export class AiRateLimiter {
   private entries = new Map<string, { count: number; expires: number }>();
@@ -12,22 +17,21 @@ export class AiRateLimiter {
     return this.consumeFeature(requesterId, 'requester', now, tokens);
   }
 
+  consumeKnowledge(userId: number, now = Date.now(), tokens = 2048) {
+    return this.consumeFeature(userId, 'knowledge', now, tokens);
+  }
+
   private consumeFeature(
     userId: number,
-    feature: 'manager' | 'requester',
+    feature: keyof typeof FEATURE_LIMITS,
     now: number,
     tokens: number,
   ) {
     for (const [key, entry] of this.entries)
       if (entry.expires <= now) this.entries.delete(key);
     const policies: [string, number, number, number][] = [
-      [`${feature}:hour:${userId}`, feature === 'manager' ? 10 : 5, 3600000, 1],
-      [
-        `${feature}:day:${userId}`,
-        feature === 'manager' ? 25 : 10,
-        86400000,
-        1,
-      ],
+      [`${feature}:hour:${userId}`, FEATURE_LIMITS[feature].hour, 3600000, 1],
+      [`${feature}:day:${userId}`, FEATURE_LIMITS[feature].day, 86400000, 1],
       ['minute:global', 12, 60000, 1],
       ['day:global', 400, 86400000, 1],
       ['tokens:global', 225000, 60000, tokens],

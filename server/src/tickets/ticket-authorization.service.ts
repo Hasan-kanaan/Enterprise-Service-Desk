@@ -218,7 +218,6 @@ export class TicketAuthorizationService {
     to: TicketStatus,
   ) {
     this.assertServiceDeskUser(user);
-    // NEW -> ASSIGNED belongs exclusively to the primary-team assignment operation.
     const transitions: Record<TicketStatus, TicketStatus[]> = {
       NEW: [],
       ASSIGNED: [TicketStatus.IN_PROGRESS],

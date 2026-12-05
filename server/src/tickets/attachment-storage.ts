@@ -135,7 +135,6 @@ export function validateUpload(file: Upload): Omit<StoredUpload, 'storageKey'> {
   };
 }
 
-// Adapter boundary: only generated keys cross into storage. No public/static route.
 export abstract class AttachmentStorage {
   abstract put(key: string, bytes: Buffer): Promise<void>;
   abstract read(key: string): Promise<Buffer>;

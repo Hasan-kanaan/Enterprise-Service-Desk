@@ -1,5 +1,3 @@
-// Explicit local fixture utility; never imported by the application.
-// Uses normal provisioning, token consumption and password validation/hashing.
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseEnv } = require('node:util');
@@ -77,8 +75,6 @@ async function main() {
       let user = await prisma.user.findUnique({where:{email:account.email}});
       if (!user) {
         const {password,...dto} = account;
-        // The existing local administrator's actual role is passed through the
-        // unchanged provisioning authority matrix. No fabricated session/JWT.
         await auth.createAccount(administrator.role,dto);
         user = await prisma.user.findUnique({where:{email:account.email}});
       }

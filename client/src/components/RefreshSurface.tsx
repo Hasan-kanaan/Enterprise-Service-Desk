@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 
-// Retained content is read-only until the replacement snapshot arrives.
 export function RefreshSurface({
   busy,
   children,

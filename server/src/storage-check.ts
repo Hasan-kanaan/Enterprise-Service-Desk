@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { NotFoundException } from '@nestjs/common';
 import { createAttachmentStorage } from './tickets/google-cloud-storage';
 
-// Explicit operator command, never invoked by application startup or tests.
 async function check() {
   const storage = createAttachmentStorage();
   const key = randomUUID();
@@ -13,7 +12,6 @@ async function check() {
   } finally {
     await storage.remove(key);
   }
-  // Distinguish confirmed absence from permission/network errors after deletion.
   let removed = false;
   try {
     await storage.read(key);

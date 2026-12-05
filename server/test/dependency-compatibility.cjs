@@ -1,4 +1,3 @@
-// Exercise overridden APIs through their actual parent resolution, without networking.
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
 const { test } = require('node:test');

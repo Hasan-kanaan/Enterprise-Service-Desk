@@ -11,8 +11,6 @@ import {
 } from './attachment-storage';
 import { storageConfig, StorageConfig } from './storage.config';
 
-// Credentials are resolved exclusively by the official client's ADC support.
-// No ACLs, URLs, original filenames or application authorization live here.
 export class GoogleCloudStorageAdapter extends AttachmentStorage {
   private readonly logger = new Logger(GoogleCloudStorageAdapter.name);
 

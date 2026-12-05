@@ -15,7 +15,6 @@ export function StatusBadge({ status, requester = false }: { status: TicketStatu
     </span>
   )
 }
-// Compatibility entry point; callers select the shape appropriate to their content.
 export function LoadingState({ label = 'Loading tickets...', variant = 'list' }: { label?: string; variant?: SkeletonVariant }) {
   return <SkeletonState label={label} variant={variant} />
 }

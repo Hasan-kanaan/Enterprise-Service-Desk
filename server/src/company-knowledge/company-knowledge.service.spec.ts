@@ -27,11 +27,18 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
       ],
     };
     const transaction = {
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      companyKnowledgeDocumentVersion: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
       companyKnowledgeDocument: {
         create: jest.fn().mockResolvedValue(persistedDocument),
       },
     };
     const prisma = {
+      companyKnowledgeDocumentVersion: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
       $transaction: jest.fn(
         async (callback: (db: typeof transaction) => Promise<unknown>) => {
           await callback(transaction);
@@ -82,7 +89,9 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
     };
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 3 }]),
+      $executeRaw: jest.fn().mockResolvedValue(1),
       companyKnowledgeDocumentVersion: {
+        findFirst: jest.fn().mockResolvedValue(null),
         aggregate: jest.fn().mockResolvedValue({ _max: { versionNumber: 1 } }),
         create: jest.fn().mockResolvedValue(version),
       },
@@ -112,6 +121,7 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
         },
         companyKnowledgeDocumentVersion: {
           findUnique: jest.fn(),
+          findFirst: jest.fn().mockResolvedValue(null),
         },
         $transaction: transaction,
       } as unknown as PrismaService,
@@ -134,9 +144,8 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
   });
 
   describe('CompanyKnowledgeService extraction access and retry', () => {
-    it('atomically resets only a failed version and removes stale extracted text', async () => {
+    it('atomically resets only a failed version and keeps its revision history', async () => {
       const versionUpdate = jest.fn().mockResolvedValue({ count: 1 });
-      const deleteText = jest.fn().mockResolvedValue({ count: 0 });
       const readVersion = jest.fn().mockResolvedValue({
         id: 12,
         documentId: 3,
@@ -150,7 +159,6 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
           updateMany: versionUpdate,
           findUnique: readVersion,
         },
-        companyKnowledgeExtractedText: { deleteMany: deleteText },
         companyKnowledgeDoclingAttempt: {
           findFirst: jest.fn().mockResolvedValue(null),
         },
@@ -187,7 +195,6 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
           processingStartedAt: null,
         },
       });
-      expect(deleteText).toHaveBeenCalledWith({ where: { versionId: 12 } });
       expect(readVersion).toHaveBeenCalled();
       expect(statusGateway.emitStatus).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -204,7 +211,6 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
         companyKnowledgeDocumentVersion: {
           updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         },
-        companyKnowledgeExtractedText: { deleteMany: jest.fn() },
         companyKnowledgeDoclingAttempt: {
           findFirst: jest.fn(),
         },
@@ -222,9 +228,6 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
       await expect(service.retry(12)).rejects.toThrow(
         'Only failed company document versions can be retried',
       );
-      expect(
-        tx.companyKnowledgeExtractedText.deleteMany,
-      ).not.toHaveBeenCalled();
       expect(statusGateway.emitStatus).not.toHaveBeenCalled();
     });
 
@@ -233,10 +236,7 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
       const tx = {
         $queryRaw: jest.fn().mockResolvedValue([{ id: 12 }]),
         companyKnowledgeDocumentVersion: {
-          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        },
-        companyKnowledgeExtractedText: {
-          deleteMany: jest.fn().mockRejectedValue(transactionError),
+          updateMany: jest.fn().mockRejectedValue(transactionError),
         },
         companyKnowledgeDoclingAttempt: {
           findFirst: jest.fn().mockResolvedValue(null),
@@ -256,34 +256,104 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
       expect(statusGateway.emitStatus).not.toHaveBeenCalled();
     });
 
-    it('returns only separately persisted extracted text', async () => {
-      const extractedText = {
-        findUnique: jest.fn().mockResolvedValue({ text: 'private text' }),
+    it('returns the latest revision of the Markdown with its figures', async () => {
+      const createdAt = new Date('2026-01-01T00:00:00.000Z');
+      const figure = {
+        figureKey: 'fig-1',
+        ordinal: 1,
+        pageNumber: 2,
+        caption: null,
+        classification: 'flow_chart',
+        description: 'A network diagram.',
+        reviewedAt: null,
+      };
+      const revisions = {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 71,
+          revisionNumber: 2,
+          parentRevisionId: 70,
+          text: 'private text',
+          provenanceStatus: 'VERIFIED',
+          createdAt,
+          createdBy: { id: 5, displayName: 'Admin' },
+          version: {
+            id: 12,
+            documentId: 3,
+            versionNumber: 1,
+            originalName: 'policy.pdf',
+            contentType: 'application/pdf',
+            status: 'READY_FOR_REVIEW',
+            document: { title: 'Policy' },
+            approvedExtractionRevisionId: null,
+            approvedAt: null,
+            approvedBy: null,
+          },
+          figures: [figure],
+        }),
       };
       const service = new CompanyKnowledgeService(
         {
-          companyKnowledgeExtractedText: extractedText,
+          companyKnowledgeExtractionRevision: revisions,
         } as unknown as PrismaService,
         {} as CompanyKnowledgeStorage,
         { emitStatus: jest.fn() } as never,
       );
 
       await expect(service.extractedText(12)).resolves.toEqual({
+        revisionId: 71,
+        revisionNumber: 2,
+        parentRevisionId: 70,
         text: 'private text',
+        provenanceStatus: 'VERIFIED',
+        createdAt,
+        createdBy: { id: 5, displayName: 'Admin' },
+        version: {
+          id: 12,
+          documentId: 3,
+          documentTitle: 'Policy',
+          versionNumber: 1,
+          originalName: 'policy.pdf',
+          contentType: 'application/pdf',
+          status: 'READY_FOR_REVIEW',
+        },
+        publication: {
+          approvedRevisionId: null,
+          approvedAt: null,
+          approvedBy: null,
+          chunkCount: 0,
+          rejection: null,
+        },
+        figures: [figure],
       });
-      expect(extractedText.findUnique).toHaveBeenCalledWith({
-        where: { versionId: 12 },
-        select: { text: true },
-      });
+      expect(revisions.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { versionId: 12 },
+          orderBy: { revisionNumber: 'desc' },
+        }),
+      );
     });
 
-    it('rejects unknown submissions without changing the version or deleting text', async () => {
+    it('reports a version without any revision as not found', async () => {
+      const service = new CompanyKnowledgeService(
+        {
+          companyKnowledgeExtractionRevision: {
+            findFirst: jest.fn().mockResolvedValue(null),
+          },
+        } as unknown as PrismaService,
+        {} as CompanyKnowledgeStorage,
+        { emitStatus: jest.fn() } as never,
+      );
+
+      await expect(service.extractedText(12)).rejects.toThrow(
+        'Extracted company document text not found',
+      );
+    });
+
+    it('rejects unknown submissions without changing the version', async () => {
       const versionUpdate = jest.fn();
-      const deleteText = jest.fn();
       const tx = {
         $queryRaw: jest.fn().mockResolvedValue([{ id: 12 }]),
         companyKnowledgeDocumentVersion: { updateMany: versionUpdate },
-        companyKnowledgeExtractedText: { deleteMany: deleteText },
         companyKnowledgeDoclingAttempt: {
           findFirst: jest.fn().mockResolvedValue({
             state: 'SUBMISSION_UNKNOWN',
@@ -303,12 +373,10 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
         'Resolve the unknown Docling submission before retrying',
       );
       expect(versionUpdate).not.toHaveBeenCalled();
-      expect(deleteText).not.toHaveBeenCalled();
     });
 
     it('requeues a submitted task without replacing its attempt', async () => {
       const versionUpdate = jest.fn().mockResolvedValue({ count: 1 });
-      const deleteText = jest.fn().mockResolvedValue({ count: 0 });
       const readVersion = jest.fn().mockResolvedValue({
         id: 12,
         documentId: 3,
@@ -323,7 +391,6 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
           updateMany: versionUpdate,
           findUnique: readVersion,
         },
-        companyKnowledgeExtractedText: { deleteMany: deleteText },
         companyKnowledgeDoclingAttempt: {
           findFirst: jest.fn().mockResolvedValue({ state: 'SUBMITTED' }),
           deleteMany: attemptDelete,
@@ -343,7 +410,6 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
         status: 'UPLOADED',
       });
       expect(attemptDelete).not.toHaveBeenCalled();
-      expect(deleteText).toHaveBeenCalledWith({ where: { versionId: 12 } });
     });
 
     it('allows only SUPER_ADMIN to resolve unknown submissions', async () => {
@@ -469,12 +535,19 @@ describe('CompanyKnowledgeService persistence reconciliation', () => {
 
   it('retains the object when a commit outcome cannot be reconciled', async () => {
     const transaction = {
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      companyKnowledgeDocumentVersion: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
       companyKnowledgeDocument: {
         create: jest.fn().mockResolvedValue({ id: 1 }),
       },
     };
     const commitError = new Error('commit acknowledgement lost');
     const prisma = {
+      companyKnowledgeDocumentVersion: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
       $transaction: jest.fn(
         async (callback: (db: typeof transaction) => Promise<unknown>) => {
           await callback(transaction);

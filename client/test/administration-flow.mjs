@@ -12,8 +12,6 @@ import { accountDirectoryChecks } from './account-directory.mjs'
 import { manualPolish } from './manual-polish.mjs'
 import { pageFixture } from './list-fixture.mjs'
 import { setMultiSelectFilter } from './multi-select-filter.mjs'
-// Dependency-free browser acceptance checks using installed Chrome/Edge and CDP.
-// Run after `pnpm build`: node test/employee-flow.mjs. API responses are isolated fixtures.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import {
@@ -724,8 +722,6 @@ try {
           body: Buffer.from(JSON.stringify(body)).toString('base64'),
         })
       } catch (error) {
-        // Changing filters aborts the deliberately delayed list request. Chrome
-        // may discard its interception before the fixture attempts fulfillment.
         if (delayedDirectoryRequest && String(error).includes('Invalid InterceptionId')) return
         browserErrors.push(String(error))
         await send('Fetch.failRequest', { requestId, errorReason: 'Failed' })
@@ -769,8 +765,6 @@ try {
     assert.deepEqual(browserErrors, [])
   } else if (process.argv.includes('--account-security')) {
     securitySession = false
-    // This public lifecycle mode needs a pending identity for generic recovery
-    // enumeration; all shared browser accounts otherwise default to activated.
     const pendingFixture = accounts.find(a => a.id !== accounts.find(item => item.role === 'ADMIN').id)
     pendingFixture.activatedAt = null
     await accountSecurityChecks({ accounts, requests, sendSecurityMail, navigate, click, fill, evaluate, waitText, until, send,
@@ -922,7 +916,6 @@ try {
     specialtyLinks.set('agents/4',[1])
     await rowClick(4,'Change role'); await waitText('Team Lead and Team memberships will be removed')
     await fill('[aria-label="New role"]','EMPLOYEE'); await confirm()
-    // Locate by text because account action ordering may change.
     await evaluate(`{const b=[...document.querySelector('[data-account-id="4"]').querySelectorAll('button')].find(b=>b.textContent.trim()==='Manage specialties');b.click()}`)
     await waitText('Networking')
     assert(await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Add specialty').disabled`))
@@ -1624,7 +1617,6 @@ try {
           ),
       )
     }
-    // Requester routes are open to every role; unrelated data is denied by the API.
     const beforeUnrelated = requests.length
     requesterDenial = true
     await navigate('/tickets/142')
@@ -1652,7 +1644,6 @@ try {
       )
     }
   }
-  // Account/security browser flows use the same in-memory mail boundary as API fixtures.
   user = accounts.find(a => a.role === 'SUPER_ADMIN')
   await navigate('/admin/accounts')
   await waitText('Pending verification')
@@ -1668,7 +1659,6 @@ try {
   assert(!(await evaluate('JSON.stringify(localStorage) + JSON.stringify(sessionStorage)')).includes(activation.token))
   await fill('input[autocomplete="new-password"]', 'UserChosenPassword123!')
   await fill('input[autocomplete="new-password"]:last-of-type', 'UserChosenPassword123!')
-  // Each input lives in its own label; select by label order.
   await fill('label:nth-child(2) input', 'UserChosenPassword123!')
   await click('Save password')
   await waitText('Your account is verified')
@@ -1679,7 +1669,6 @@ try {
   await fill('input[type="password"]', 'UserChosenPassword123!')
   await evaluate(`document.querySelector('form').requestSubmit()`)
   await until(() => evaluate("document.querySelector('h1')?.textContent === 'Administration'"), 'administration heading')
-  // Super Admin can send the activated Admin a link.
   user = accounts.find(a => a.role === 'SUPER_ADMIN')
   await navigate('/admin/accounts')
   await waitText('Send password reset')
@@ -1757,7 +1746,6 @@ try {
   browser.kill()
   preview.kill()
   await delay(500)
-  // Delete only this test's generated browser profile under the OS temp directory.
   if (
     resolve(profile).startsWith(resolve(tmpdir()) + sep) &&
     profile.includes('eds-browser-')

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 export interface CompanyKnowledgeDoclingConfig {
   enabled: boolean;
   baseUrl?: string;
@@ -5,6 +8,47 @@ export interface CompanyKnowledgeDoclingConfig {
   submissionTimeoutMs: number;
   pollingTimeoutMs: number;
   resultTimeoutMs: number;
+  pipeline: 'standard' | 'vlm';
+  vlmPreset?: string;
+  pictureDescription: boolean;
+  pictureDescriptionPreset?: string;
+  pictureDescriptionCustomConfig?: string;
+  pictureClassification: boolean;
+}
+
+export type CompanyKnowledgeDoclingConfigFileReader = (path: string) => string;
+
+const MAX_CUSTOM_CONFIG_BYTES = 64 * 1024;
+const CUSTOM_CONFIG_FILE_VARIABLE =
+  'COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_CONFIG_FILE';
+
+function parseCustomConfigFile(
+  value: string | undefined,
+  readFile: CompanyKnowledgeDoclingConfigFileReader,
+): string | undefined {
+  const path = value?.trim();
+  if (!path) return undefined;
+  let contents: string;
+  try {
+    contents = readFile(resolve(path));
+  } catch {
+    throw new Error(`${CUSTOM_CONFIG_FILE_VARIABLE} could not be read`);
+  }
+  if (Buffer.byteLength(contents) > MAX_CUSTOM_CONFIG_BYTES)
+    throw new Error(`${CUSTOM_CONFIG_FILE_VARIABLE} must be at most 64 KiB`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(
+      contents.charCodeAt(0) === 0xfeff ? contents.slice(1) : contents,
+    );
+  } catch {
+    throw new Error(`${CUSTOM_CONFIG_FILE_VARIABLE} must contain valid JSON`);
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+    throw new Error(
+      `${CUSTOM_CONFIG_FILE_VARIABLE} must contain a JSON object`,
+    );
+  return JSON.stringify(parsed);
 }
 
 export const COMPANY_KNOWLEDGE_DOCLING_CONFIG =
@@ -23,6 +67,28 @@ function parseEnabled(value: string | undefined): boolean {
   if (value === undefined || value === 'false') return false;
   if (value === 'true') return true;
   throw new Error('COMPANY_KNOWLEDGE_DOCLING_ENABLED must be true or false');
+}
+
+function parseBoolean(env: NodeJS.ProcessEnv, name: string): boolean {
+  const value = env[name];
+  if (value === undefined || value === '' || value === 'false') return false;
+  if (value === 'true') return true;
+  throw new Error(`${name} must be true or false`);
+}
+
+function parsePipeline(value: string | undefined): 'standard' | 'vlm' {
+  if (value === undefined || value === '' || value === 'standard')
+    return 'standard';
+  if (value === 'vlm') return 'vlm';
+  throw new Error('COMPANY_KNOWLEDGE_DOCLING_PIPELINE must be standard or vlm');
+}
+
+function parsePreset(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const value = env[name]?.trim();
+  if (!value) return undefined;
+  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(value))
+    throw new Error(`${name} must be a docling-serve preset ID`);
+  return value;
 }
 
 function containsControlCharacters(value: string): boolean {
@@ -98,6 +164,8 @@ function parseBaseUrl(value: string, nodeEnv: string | undefined): string {
 
 export function companyKnowledgeDoclingConfig(
   env: NodeJS.ProcessEnv = process.env,
+  readFile: CompanyKnowledgeDoclingConfigFileReader = (path) =>
+    readFileSync(path, 'utf8'),
 ): CompanyKnowledgeDoclingConfig {
   const enabled = parseEnabled(env.COMPANY_KNOWLEDGE_DOCLING_ENABLED);
   const rawBaseUrl = env.COMPANY_KNOWLEDGE_DOCLING_BASE_URL;
@@ -122,6 +190,30 @@ export function companyKnowledgeDoclingConfig(
       ? parseBaseUrl(rawBaseUrl, env.NODE_ENV)
       : undefined;
 
+  const pictureDescription = parseBoolean(
+    env,
+    'COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION',
+  );
+  const pictureDescriptionPreset = parsePreset(
+    env,
+    'COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_PRESET',
+  );
+  const pictureDescriptionCustomConfig = parseCustomConfigFile(
+    env[CUSTOM_CONFIG_FILE_VARIABLE],
+    readFile,
+  );
+  if (pictureDescriptionPreset && pictureDescriptionCustomConfig)
+    throw new Error(
+      `Set either COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION_PRESET or ${CUSTOM_CONFIG_FILE_VARIABLE}, not both`,
+    );
+  if (
+    !pictureDescription &&
+    (pictureDescriptionPreset || pictureDescriptionCustomConfig)
+  )
+    throw new Error(
+      'Picture description settings require COMPANY_KNOWLEDGE_DOCLING_PICTURE_DESCRIPTION=true',
+    );
+
   return {
     enabled,
     ...(baseUrl ? { baseUrl } : {}),
@@ -141,5 +233,27 @@ export function companyKnowledgeDoclingConfig(
       'COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS',
       DEFAULT_TIMEOUTS.resultTimeoutMs,
     ),
+    pipeline: parsePipeline(env.COMPANY_KNOWLEDGE_DOCLING_PIPELINE),
+    ...optional(
+      'vlmPreset',
+      parsePreset(env, 'COMPANY_KNOWLEDGE_DOCLING_VLM_PRESET'),
+    ),
+    pictureDescription,
+    ...optional('pictureDescriptionPreset', pictureDescriptionPreset),
+    ...optional(
+      'pictureDescriptionCustomConfig',
+      pictureDescriptionCustomConfig,
+    ),
+    pictureClassification: parseBoolean(
+      env,
+      'COMPANY_KNOWLEDGE_DOCLING_PICTURE_CLASSIFICATION',
+    ),
   };
+}
+
+function optional<K extends string>(
+  key: K,
+  value: string | undefined,
+): Partial<Record<K, string>> {
+  return value === undefined ? {} : ({ [key]: value } as Record<K, string>);
 }

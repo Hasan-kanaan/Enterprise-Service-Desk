@@ -5,7 +5,6 @@ import {
   validateDraftResult,
 } from './ai/ticket-assistance.contract';
 
-// Synthetic strings only; no application, Prisma, identity or attachment imports.
 async function main() {
   if (!process.env.GEMINI_API_KEY?.trim()) {
     console.log('SKIP: local Gemini key absent');

@@ -80,7 +80,6 @@ export async function accountSecurityChecks({ accounts, requests, sendSecurityMa
   await noRecovery()
   await mobile()
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] })
-  // Batch 5A applies live system changes through the MediaQueryList event.
   await until(() => evaluate("document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.documentElement).colorScheme === 'dark'"), 'dark account-security theme')
   assert.equal(await evaluate('getComputedStyle(document.documentElement).colorScheme'), 'dark')
   await mobile()
@@ -116,7 +115,6 @@ export async function accountSecurityChecks({ accounts, requests, sendSecurityMa
     await until(() => evaluate('!!document.querySelector("#email")'), 'recovery form')
     await click('Return to sign in')
     await waitText('Welcome back')
-    // A token's appearance alone does not establish validity. Submit to the server.
     await navigate(`/${action}#token=${action === 'activate' ? 'invalid-link' : reset}`)
     await waitText('Password requirements')
     await noRecovery()

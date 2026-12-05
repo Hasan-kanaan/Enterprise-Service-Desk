@@ -1,4 +1,3 @@
-// Synthetic structural fixtures; not claims of codec decoding or playback.
 export function box(type: string, ...parts: Buffer[]) {
   const data = Buffer.concat(parts),
     header = Buffer.alloc(8);

@@ -21,6 +21,7 @@ import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-do
 import { toast } from 'sonner'
 import { BrandMark } from '@/components/BrandMark'
 import { NotificationBell } from '@/components/NotificationBell'
+import { CompanyKnowledgeReadyNotifier } from '@/components/CompanyKnowledgeReadyNotifier'
 import { useAppSelector } from '@/hooks/storeHooks'
 import { logout } from '@/services/auth.service'
 import type { UserRole } from '@/types/auth'
@@ -190,7 +191,6 @@ export function AppLayout() {
     try {
       await logout()
     } catch {
-      /* The local session must still be cleared. */
     }
     navigate('/login', { replace: true })
     toast.success('You have been signed out')
@@ -326,6 +326,9 @@ export function AppLayout() {
           </nav>
           <div className="topbar-account">
             <NotificationBell key={user!.id} role={userRole} />
+            {userRole === 'SUPER_ADMIN' && (
+              <CompanyKnowledgeReadyNotifier key={user!.id} />
+            )}
             <ThemeToggle />
             <NavLink to="/profile" state={{ profileReturnTo: location.pathname + location.search }} className="icon-button" aria-label="Account settings" title="Account settings">
               <Settings size={20} aria-hidden="true" />

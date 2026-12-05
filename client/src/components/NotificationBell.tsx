@@ -26,7 +26,6 @@ export function NotificationBell({ role }: { role: UserRole }) {
   const [error, setError] = useState<unknown>()
   const navigate = useNavigate()
   useEffect(() => {
-    // Explicit local mutation boundary, never polling or a server push channel.
     window.addEventListener('service-desk:mutation', reload)
     return () => window.removeEventListener('service-desk:mutation', reload)
   }, [reload])

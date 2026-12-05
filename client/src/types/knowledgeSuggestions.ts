@@ -1,0 +1,23 @@
+export type KnowledgeSuggestionBasis = 'KNOWLEDGE' | 'MIXED' | 'GENERAL'
+export type KnowledgeCitation = {
+  number: number
+  documentId: number
+  versionId: number
+  chunkId: number
+  documentTitle: string
+  sectionPath: string[]
+  pageStart: number | null
+  pageEnd: number | null
+  excerpt: string
+}
+export type KnowledgePoint = { text: string; sources: number[] }
+export type KnowledgeSuggestion = {
+  id: number
+  ticketId: number
+  basis: KnowledgeSuggestionBasis
+  summary: string
+  points: KnowledgePoint[]
+  citations: KnowledgeCitation[]
+  requestedBy: { id: number; displayName: string } | null
+  createdAt: string
+}

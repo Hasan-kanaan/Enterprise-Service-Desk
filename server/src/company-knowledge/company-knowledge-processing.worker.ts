@@ -11,15 +11,13 @@ import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CompanyKnowledgeTextExtractionService } from './company-knowledge-text-extraction.service';
 import {
-  projectCompanyKnowledgeDoclingMarkdown,
-  type CompanyKnowledgeDoclingMarkdownProjection,
-} from './company-knowledge-docling-markdown-projection';
-import type {
-  CompanyKnowledgeDoclingProvenance,
-  CompanyKnowledgeDoclingResult,
-} from './company-knowledge-docling-result.dto';
+  COMPANY_KNOWLEDGE_DOCLING_MARKDOWN_WRITER_VERSION,
+  writeCompanyKnowledgeDoclingMarkdown,
+} from './company-knowledge-docling-markdown-writer';
+import type { CompanyKnowledgeDoclingResult } from './company-knowledge-docling-result.dto';
 import {
   COMPANY_KNOWLEDGE_DOCLING_TASK_PORT,
+  isDefiniteDoclingSubmissionRejection,
   type CompanyKnowledgeDoclingTaskPort,
   type CompanyKnowledgeDoclingTaskStatus,
 } from './company-knowledge-docling-task.port';
@@ -39,6 +37,8 @@ const DOCLING_SUBMISSION_UNKNOWN =
   'Docling submission outcome is unknown. Resolve the attempt before retrying.';
 const DOCLING_FAILURE =
   'Document conversion failed. Verify the file is valid and retry.';
+const DOCLING_SUBMISSION_REJECTED =
+  'Document conversion request was rejected. Verify the Docling configuration and file, then retry.';
 
 type ClaimedVersion = {
   id: number;
@@ -68,6 +68,11 @@ type RevisionSourceSpan = Omit<
   'revisionId' | 'ordinal'
 >;
 
+type RevisionFigure = Omit<
+  Prisma.CompanyKnowledgeFigureCreateManyInput,
+  'revisionId'
+>;
+
 type ExtractionRevisionData = {
   text: string;
   extractorVersion: string;
@@ -75,6 +80,7 @@ type ExtractionRevisionData = {
   projectionVersion: string;
   provenanceStatus: 'VERIFIED' | 'PARTIAL' | 'UNAVAILABLE';
   sourceSpans: RevisionSourceSpan[];
+  figures: RevisionFigure[];
 };
 
 const DOCLING_EXTRACTOR_VERSION = 'company-knowledge-docling-task-port-v1';
@@ -83,108 +89,81 @@ const LOCAL_PDF_EXTRACTOR_VERSION = 'company-knowledge-local-pdf-text-v1';
 const IDENTITY_NORMALIZATION_VERSION = 'identity-v1';
 const NOT_APPLICABLE_PROJECTION_VERSION = 'not-applicable-v1';
 
-function sameBoundingBox(
-  left: CompanyKnowledgeDoclingProvenance['boundingBox'],
-  right: CompanyKnowledgeDoclingProvenance['boundingBox'],
-): boolean {
-  return (
-    left.l === right.l &&
-    left.t === right.t &&
-    left.r === right.r &&
-    left.b === right.b &&
-    left.coordOrigin === right.coordOrigin
-  );
-}
-
-function verifiedSegmentForAssertion(
-  result: CompanyKnowledgeDoclingResult,
-  projection: CompanyKnowledgeDoclingMarkdownProjection,
-  itemRef: string,
-  assertionIndex: number,
-  provenance: CompanyKnowledgeDoclingProvenance,
-):
-  | NonNullable<
-      CompanyKnowledgeDoclingMarkdownProjection['sourceSegments'][number]
-    >
-  | undefined {
-  if (
-    projection.projectionEquality !== 'MATCH' ||
-    provenance.sourceTextBoundsStatus !== 'VERIFIED'
-  )
-    return undefined;
-
-  const segments = projection.sourceSegments.filter(
-    (segment) =>
-      segment.sourceItemRef === itemRef &&
-      segment.assertionIndex === assertionIndex,
-  );
-  if (segments.length !== 1) return undefined;
-
-  const segment = segments[0];
-  if (
-    segment.sourceCharStart !== provenance.sourceCharStart ||
-    segment.sourceCharEnd !== provenance.sourceCharEnd ||
-    segment.pageNumber !== provenance.pageNumber ||
-    !sameBoundingBox(segment.boundingBox, provenance.boundingBox) ||
-    segment.markdownStartUtf16 < 0 ||
-    segment.markdownEndUtf16 <= segment.markdownStartUtf16 ||
-    segment.markdownEndUtf16 > result.markdown.length
-  )
-    return undefined;
-  return segment;
-}
+const DOCLING_CANONICAL_MARKDOWN_VERSION = 'docling-canonical-markdown-v1';
 
 function doclingRevisionData(
   result: CompanyKnowledgeDoclingResult,
-  projection: CompanyKnowledgeDoclingMarkdownProjection,
-): ExtractionRevisionData {
+): ExtractionRevisionData | null {
+  const written = result.structuredDocument
+    ? writeCompanyKnowledgeDoclingMarkdown(result.structuredDocument)
+    : null;
+  const usable = written !== null && written.text.trim().length > 0;
+  if (!usable && result.markdown.trim().length === 0) return null;
+
+  const anchorsByRef = new Map<string, { start: number; end: number }>();
+  for (const anchor of usable ? written.anchors : [])
+    if (!anchorsByRef.has(anchor.itemRef))
+      anchorsByRef.set(anchor.itemRef, {
+        start: anchor.startUtf16,
+        end: anchor.endUtf16,
+      });
+
   const sourceSpans: RevisionSourceSpan[] = [];
   for (const item of result.structuredDocument?.items.values() ?? []) {
-    item.provenance.forEach((provenance, assertionIndex) => {
-      const segment = verifiedSegmentForAssertion(
-        result,
-        projection,
-        item.ref,
-        assertionIndex,
-        provenance,
-      );
+    const anchor = anchorsByRef.get(item.ref);
+    for (const provenance of item.provenance) {
       sourceSpans.push({
         sourceKind: 'DOCLING_ITEM',
         coordinateSystem: 'DOCLING_ITEM_CODEPOINT',
         sourceItemRef: item.ref,
         sourceCharStart: provenance.sourceCharStart,
         sourceCharEnd: provenance.sourceCharEnd,
-        revisionStartUtf16: segment?.markdownStartUtf16 ?? null,
-        revisionEndUtf16: segment?.markdownEndUtf16 ?? null,
+        revisionStartUtf16: anchor?.start ?? null,
+        revisionEndUtf16: anchor?.end ?? null,
         pageNumber: provenance.pageNumber,
-        boundingBox: {
-          l: provenance.boundingBox.l,
-          t: provenance.boundingBox.t,
-          r: provenance.boundingBox.r,
-          b: provenance.boundingBox.b,
-          coordOrigin: provenance.boundingBox.coordOrigin,
-        },
-        mappingStatus: segment ? 'VERIFIED' : 'UNVERIFIED',
+        boundingBox: { ...provenance.boundingBox },
+        mappingStatus: anchor ? 'VERIFIED' : 'UNVERIFIED',
       });
-    });
+    }
   }
+
+  if (!usable)
+    return {
+      text: result.markdown,
+      extractorVersion: DOCLING_EXTRACTOR_VERSION,
+      normalizationVersion: IDENTITY_NORMALIZATION_VERSION,
+      projectionVersion: DOCLING_CANONICAL_MARKDOWN_VERSION,
+      provenanceStatus: sourceSpans.length === 0 ? 'UNAVAILABLE' : 'PARTIAL',
+      sourceSpans,
+      figures: [],
+    };
 
   const provenanceStatus =
     sourceSpans.length === 0
       ? 'UNAVAILABLE'
       : result.provenanceStatus === 'VERIFIED' &&
-          projection.projectionEquality === 'MATCH' &&
-          projection.mappingStatus === 'VERIFIED'
+          written.unrenderedItemRefs.length === 0
         ? 'VERIFIED'
         : 'PARTIAL';
 
   return {
-    text: result.markdown,
+    text: written.text,
     extractorVersion: DOCLING_EXTRACTOR_VERSION,
     normalizationVersion: IDENTITY_NORMALIZATION_VERSION,
-    projectionVersion: projection.version,
+    projectionVersion: COMPANY_KNOWLEDGE_DOCLING_MARKDOWN_WRITER_VERSION,
     provenanceStatus,
     sourceSpans,
+    figures: written.figures.map((figure) => ({
+      figureKey: figure.figureKey,
+      ordinal: figure.ordinal,
+      sourceItemRef: figure.itemRef,
+      pageNumber: figure.pageNumber,
+      boundingBox: figure.boundingBox ? { ...figure.boundingBox } : undefined,
+      caption: figure.caption,
+      classification: figure.classification,
+      generatedDescription: figure.description,
+      description: figure.description,
+    })),
   };
 }
 
@@ -217,6 +196,7 @@ function localRevisionData(
     projectionVersion: NOT_APPLICABLE_PROJECTION_VERSION,
     provenanceStatus: sourceSpans.length > 0 ? 'VERIFIED' : 'UNAVAILABLE',
     sourceSpans,
+    figures: [],
   };
 }
 
@@ -440,8 +420,11 @@ export class CompanyKnowledgeProcessingWorker
       let taskId: string;
       try {
         taskId = await this.doclingTasks!.submit(claim.storageKey);
-      } catch {
-        if (!hasLostLease()) await this.markSubmissionUnknown(claim, attemptId);
+      } catch (error) {
+        if (hasLostLease()) return;
+        if (isDefiniteDoclingSubmissionRejection(error))
+          await this.failRejectedSubmission(claim, attemptId);
+        else await this.markSubmissionUnknown(claim, attemptId);
         return;
       }
       if (
@@ -537,11 +520,11 @@ export class CompanyKnowledgeProcessingWorker
         return;
       }
       if (hasLostLease()) return;
-      if (
-        !result ||
-        typeof result.markdown !== 'string' ||
-        result.markdown.trim().length === 0
-      ) {
+      const revisionData =
+        result && typeof result.markdown === 'string'
+          ? doclingRevisionData(result)
+          : null;
+      if (!revisionData) {
         await this.failDoclingAttempt(
           claim,
           attemptId,
@@ -550,12 +533,10 @@ export class CompanyKnowledgeProcessingWorker
         );
         return;
       }
-      const projection = projectCompanyKnowledgeDoclingMarkdown(result);
-      await this.completeRevision(
-        claim,
-        doclingRevisionData(result, projection),
-        { id: attemptId, taskId },
-      );
+      await this.completeRevision(claim, revisionData, {
+        id: attemptId,
+        taskId,
+      });
       return;
     }
   }
@@ -626,6 +607,43 @@ export class CompanyKnowledgeProcessingWorker
       `;
       if (attemptUpdated !== 1)
         throw new Error('Docling attempt changed while recording ambiguity');
+      return updated[0];
+    });
+    if (result) await this.emitVersionStatus(result, 'FAILED');
+  }
+
+  private async failRejectedSubmission(
+    claim: ClaimedVersion,
+    attemptId: number,
+  ) {
+    const result = await this.prisma.$transaction(async (db) => {
+      const updated = await db.$queryRaw<UpdatedVersion[]>`
+        UPDATE "CompanyKnowledgeDocumentVersion"
+        SET "status" = 'FAILED',
+            "processingWorkerId" = NULL,
+            "processingLeaseToken" = NULL,
+            "processingLeaseExpiresAt" = NULL,
+            "processingError" = ${DOCLING_SUBMISSION_REJECTED},
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "id" = ${claim.id}
+          AND "status" = 'PROCESSING'
+          AND "processingWorkerId" = ${this.workerId}::uuid
+          AND "processingLeaseToken" = ${claim.leaseToken}::uuid
+          AND "processingLeaseExpiresAt" > CURRENT_TIMESTAMP
+        RETURNING "id", "documentId", "processingStartedAt", "updatedAt"
+      `;
+      if (!updated[0]) return null;
+      const attemptUpdated = await db.$executeRaw`
+        UPDATE "CompanyKnowledgeDoclingAttempt"
+        SET "state" = 'FAILED',
+            "failedAt" = CURRENT_TIMESTAMP,
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "id" = ${attemptId}
+          AND "state" = 'SUBMITTING'
+          AND "doclingTaskId" IS NULL
+      `;
+      if (attemptUpdated !== 1)
+        throw new Error('Docling attempt changed while recording rejection');
       return updated[0];
     });
     if (result) await this.emitVersionStatus(result, 'FAILED');
@@ -736,11 +754,14 @@ export class CompanyKnowledgeProcessingWorker
         });
       }
 
-      await db.companyKnowledgeExtractedText.upsert({
-        where: { versionId: claim.id },
-        create: { versionId: claim.id, text: revisionData.text },
-        update: { text: revisionData.text },
-      });
+      if (revisionData.figures.length > 0) {
+        await db.companyKnowledgeFigure.createMany({
+          data: revisionData.figures.map((figure) => ({
+            ...figure,
+            revisionId: revision.id,
+          })),
+        });
+      }
 
       if (attempt) {
         const attemptUpdated = await db.$executeRaw`

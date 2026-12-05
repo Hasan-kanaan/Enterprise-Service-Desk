@@ -2,8 +2,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-// The existing pg dependency is used only for executing historical SQL before
-// the generated client schema exists. Everything is rolled back in a private schema.
 import { Client } from 'pg';
 import type {
   Ticket,
@@ -177,7 +175,6 @@ describe('Work-cycle migration from the nine-migration schema', () => {
           )
         ).rows[0].count,
       ).toBe(0);
-      // No content columns or historical notification fabrication.
       expect(
         (await client.query('SELECT * FROM "Ticket" ORDER BY id')).rows,
       ).toEqual(beforeTickets);

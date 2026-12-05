@@ -52,8 +52,6 @@ export function SetupPage() {
     setDelivery(null)
     try {
       const result = await setupInitialAdmin(values)
-      // A successful response reserves the identity even when SMTP delivery fails.
-      // Keep only normalized identity fields as the comparison baseline, never the secret.
       setLastIdentity(identityOf(values))
       setValue('restart', false)
       setDelivery(result.delivery)

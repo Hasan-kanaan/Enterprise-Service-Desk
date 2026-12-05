@@ -1,7 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { MoreVertical } from 'lucide-react'
 
-/** Native popover provides Escape, light-dismiss and keyboard focus return. */
 export function ActionMenu({
   label = 'Actions',
   children,
@@ -63,8 +62,6 @@ export function ActionMenu({
         onClick={(event) => {
           if ((event.target as HTMLElement).closest('button:not(:disabled), a')) {
             popover.current?.hidePopover()
-            // A form may open from this menu. Restore to its visible trigger,
-            // rather than leaving the dialog to remember a hidden menu item.
             const trigger = popover.current?.previousElementSibling
             if (trigger instanceof HTMLElement) trigger.focus()
           }

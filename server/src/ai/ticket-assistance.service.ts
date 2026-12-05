@@ -44,8 +44,6 @@ export class TicketAssistanceService {
     return this.prisma.$transaction(
       async (db) => {
         await requireActiveActor(db, actor);
-        // Same active public catalogs as ticket-options. No organization-admin API,
-        // user directory, home identity or routing data is needed for this projection.
         const query = {
           where: { archivedAt: null },
           select: { id: true, name: true },
@@ -71,10 +69,7 @@ export class TicketAssistanceService {
     );
   }
 
-  async assist(
-    actor: TicketAuthorizationUser,
-    dto: TicketAssistanceDto,
-  ) {
+  async assist(actor: TicketAuthorizationUser, dto: TicketAssistanceDto) {
     if (
       typeof dto.description !== 'string' ||
       dto.description.length > DRAFT_DESCRIPTION_MAX ||

@@ -132,7 +132,6 @@ describe('Universal requester and identity lifecycle (PostgreSQL/HTTP)', () => {
         await db.userSpecialty.create({
           data: { userId: target.id, specialtyId: specialty.id },
         });
-        // Retain a former Agent's link through a role change and inactivation/pending activation.
         await db.user.update({
           where: { id: target.id },
           data: { role, status: 'INACTIVE', activatedAt: null },

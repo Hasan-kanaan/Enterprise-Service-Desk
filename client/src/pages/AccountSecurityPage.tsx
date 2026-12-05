@@ -79,15 +79,12 @@ export function AccountSecurityPage({ action }: { action: keyof typeof copy }) {
       setToken(''); setPassword(''); setConfirm(''); setEmail('')
       toast.success(consume ? content.done : 'Request received.')
     } catch (failure) {
-      // Only this explicit server response establishes that the link is unusable.
-      // Other 400s, conflicts, rate limits and network failures remain retryable.
       const detail = getApiErrorMessage(failure, 'Unable to connect. Please try again.')
       const invalidLink = consume && getApiStatus(failure) === 400 && detail === 'Invalid, expired or used link'
       if (invalidLink) {
         setUnusable(true)
         setToken(''); setPassword(''); setConfirm('')
       }
-      // Public email requests never display account-specific backend details.
       const message = consume ? detail : getApiStatus(failure) === 429
         ? 'Too many requests. Please wait and try again.'
         : 'Unable to send the request. Please try again.'

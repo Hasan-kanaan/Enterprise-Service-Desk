@@ -141,7 +141,6 @@ describe('Organization maintenance (focused PostgreSQL and HTTP)', () => {
         })),
       ],
     });
-    // Organizational management restricts primary routing, not ticket visibility.
     await db.teamManager.createMany({
       data: [
         { teamId: teamA.id, managerId: users.manager.id },
@@ -191,7 +190,6 @@ describe('Organization maintenance (focused PostgreSQL and HTTP)', () => {
 
   afterEach(async () => {
     if (!db || !users) return;
-    // Delete only this test's explicit fixtures, never truncate shared data.
     const ids = Object.values(users).map((user) => user.id);
     await db.notification.deleteMany({
       where: {
@@ -247,7 +245,6 @@ describe('Organization maintenance (focused PostgreSQL and HTTP)', () => {
       await patch(`/organization/teams/${other.id}`, 'admin', {
         name: teamB.name,
       }).expect(409);
-      // Direct writes also fail: the database, not an API pre-check, is authoritative.
       await expect(
         db.team.create({ data: { name: teamB.name, scope: 'GLOBAL' } }),
       ).rejects.toMatchObject({ code: 'P2002' });
@@ -288,7 +285,6 @@ describe('Organization maintenance (focused PostgreSQL and HTTP)', () => {
       await patch(`/organization/teams/${teamC.id}`, 'admin', {
         name: teamA.name,
       }).expect(409);
-      // GLOBAL and regional namespaces are independent.
       await post('/organization/teams', 'admin', {
         name: teamA.name,
         scope: 'GLOBAL',
@@ -428,7 +424,6 @@ describe('Organization maintenance (focused PostgreSQL and HTTP)', () => {
         affectedDepartmentIds: [departmentId],
       };
       await post('/tickets', 'employee', payload).expect(404);
-      // Active support work blocks requester edits, including retained scope.
       const retainedScope = {
         title: 'Retain scope',
         affectedRegionIds: [regionId],
@@ -445,7 +440,6 @@ describe('Organization maintenance (focused PostgreSQL and HTTP)', () => {
       expect(
         (await db.ticket.findUniqueOrThrow({ where: { id: owned.id } })).title,
       ).toBe(owned.title);
-      // The responsible Manager independently retains metadata authority.
       await patch(`/tickets/${owned.id}`, 'manager', retainedScope).expect(200);
       const visible = (
         await get(`/tickets/${owned.id}`, 'employee').expect(200)
@@ -1025,8 +1019,6 @@ describe('Organization maintenance (focused PostgreSQL and HTTP)', () => {
         const released = new Promise<void>((resolve) => {
           resume = resolve;
         });
-        // Pause before the Team lock, after requireActiveActor established the snapshot.
-        // The real PostgreSQL transaction and SQL remain in use.
         const pausedDb = new Proxy(db, {
           get(target, key) {
             if (key === '$transaction')

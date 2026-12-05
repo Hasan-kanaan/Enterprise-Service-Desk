@@ -95,7 +95,6 @@ export async function accountDirectoryChecks({ accounts, root, securityMail, req
   await until(() => evaluate('!document.querySelector("dialog")'), 'corrected draft saves')
   await waitText('corrected@example.test')
 
-  // Exercise both independent state dimensions, including long identities.
   const pending = accounts.find(a => a.email === 'corrected@example.test')
   const verifiedInactive = { ...pending, id: 8001, email: 'verified.inactive@example.test', status: 'INACTIVE', activatedAt: root.activatedAt }
   const pendingInactive = { ...pending, id: 8002, email: 'verylong'.repeat(15) + '@example.test', displayName: 'Long identity '.repeat(12), status: 'INACTIVE' }

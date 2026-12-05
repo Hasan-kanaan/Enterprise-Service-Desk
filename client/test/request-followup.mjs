@@ -67,7 +67,6 @@ export async function requestFollowup(c) {
   await click('My Requests'); await click('New request'); await waitText('Choose files')
   assert.equal(await value('title'), ''); assert.equal(await value('priority'), 'MEDIUM')
   assert(await checked('Beirut')); assert(await checked('Operations'))
-  // Full reload is deliberately allowed to discard memory-only drafts.
   for (const defaults of [{ regionId: null, departmentId: null }, { regionId: 999, departmentId: 999 }]) {
     options.requesterDefaults = defaults
     await navigate('/tickets/new'); await waitText('Choose files')

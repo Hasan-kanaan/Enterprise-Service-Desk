@@ -6,7 +6,6 @@
   action?: { label: string; link: string; expiry: string };
 };
 
-// Every value is plain text; this module never accepts caller-supplied HTML.
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => {
     switch (character) {
@@ -27,7 +26,6 @@ function escapeHtml(value: string): string {
 function securityEmail(content: SecurityEmailContent) {
   const { heading, introduction, guidance, reason, action } = content;
   if (action) {
-    // Defense in depth at the rendering boundary, without logging the URL.
     let url: URL;
     try {
       url = new URL(action.link);

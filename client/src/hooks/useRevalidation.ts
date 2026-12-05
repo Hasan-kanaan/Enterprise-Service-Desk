@@ -1,6 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
 
-// Event-driven only. Coalesce focus/pageshow bursts; never poll or retry failures.
 export function useRevalidation(reload: () => void, busy = false) {
   const revalidate = useEffectEvent(() => { if (!busy) reload() })
   useEffect(() => {
