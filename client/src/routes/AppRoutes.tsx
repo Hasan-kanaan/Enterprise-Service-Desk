@@ -14,6 +14,9 @@ import { NotificationsPage } from '@/pages/NotificationsPage'
 import { UnsubscribePage } from '@/pages/UnsubscribePage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { EmployeeTicketsPage } from '@/pages/EmployeeTicketsPage'
+import { HelpCenterPage } from '@/pages/HelpCenterPage'
+import { HelpArticlePage } from '@/pages/HelpArticlePage'
+import { HelpArticleEditorPage } from '@/pages/HelpArticleEditorPage'
 
 const LoginPage = lazy(() =>
   import('@/pages/LoginPage').then((module) => ({ default: module.LoginPage })),
@@ -121,6 +124,8 @@ export function AppRoutes() {
               </Route>
             </Route>
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/help" element={<HelpCenterPage />} />
+            <Route path="/help/:articleId" element={<HelpArticlePage />} />
             <Route element={<ProtectedRoute />}>
               <Route path="/tickets" element={<EmployeeTicketsPage />} />
               <Route path="/tickets/new" element={<CreateTicketPage />} />
@@ -130,6 +135,8 @@ export function AppRoutes() {
               />
             </Route>
             <Route element={<ProtectedRoute roles={['MANAGER', 'AGENT']} />}>
+              <Route path="/help/new" element={<HelpArticleEditorPage />} />
+              <Route path="/help/:articleId/edit" element={<HelpArticleEditorPage />} />
               <Route path="/work-history" element={<WorkHistoryPage />} />
               <Route
                 path="/work/tickets"

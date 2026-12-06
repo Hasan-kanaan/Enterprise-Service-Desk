@@ -1,0 +1,433 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  HelpArticleStatus,
+  Prisma,
+  UserRole,
+} from '../../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { requireActiveActor, serializable } from '../prisma/transactions';
+import { listPage, listWindow, after } from '../common/list-query';
+import {
+  CreateHelpArticleDto,
+  ListHelpArticlesQuery,
+  UpdateHelpArticleDto,
+} from './help-articles.dto';
+
+type Db = Prisma.TransactionClient;
+export type HelpActor = {
+  id: number;
+  role: UserRole;
+  sessionVersion?: number;
+};
+
+export const isSupport = (role: UserRole) =>
+  role === UserRole.AGENT || role === UserRole.MANAGER;
+
+const versionSelect = {
+  id: true,
+  versionNumber: true,
+  title: true,
+  body: true,
+  createdAt: true,
+  createdBy: { select: { id: true, displayName: true } },
+} satisfies Prisma.HelpArticleVersionSelect;
+
+const summarySelect = {
+  id: true,
+  status: true,
+  categoryId: true,
+  createdAt: true,
+  updatedAt: true,
+  publishedAt: true,
+  author: { select: { id: true, displayName: true } },
+  currentVersion: { select: { id: true, title: true } },
+  publishedVersion: { select: { id: true, title: true } },
+} satisfies Prisma.HelpArticleSelect;
+
+/** Readers see live articles: published content that isn't archived. */
+const liveWhere: Prisma.HelpArticleWhereInput = {
+  publishedVersionId: { not: null },
+  status: { not: HelpArticleStatus.ARCHIVED },
+};
+
+@Injectable()
+export class HelpArticlesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(user: HelpActor, query: ListHelpArticlesQuery) {
+    const { limit, position, search } = listWindow(query, false);
+    const support = isSupport(user.role);
+    if (query.status && !support)
+      throw new ForbiddenException('Only support staff can filter by status');
+    const titleField =
+      support && query.status !== 'PUBLISHED'
+        ? 'currentVersion'
+        : 'publishedVersion';
+    const where: Prisma.HelpArticleWhereInput = {
+      AND: [
+        !support || query.status === 'PUBLISHED'
+          ? liveWhere
+          : query.status
+            ? { status: query.status }
+            : {},
+        query.categoryId ? { categoryId: query.categoryId } : {},
+        search
+          ? {
+              [titleField]: {
+                OR: [
+                  { title: { contains: search, mode: 'insensitive' } },
+                  { body: { contains: search, mode: 'insensitive' } },
+                ],
+              },
+            }
+          : {},
+        after(position),
+      ],
+    };
+    const rows = await this.prisma.helpArticle.findMany({
+      where,
+      take: limit + 1,
+      orderBy: { id: 'desc' },
+      select: summarySelect,
+    });
+    return listPage(
+      rows.map((row) => this.summary(user, row)),
+      limit,
+      false,
+    );
+  }
+
+  private summary(
+    user: HelpActor,
+    row: Prisma.HelpArticleGetPayload<{ select: typeof summarySelect }>,
+  ) {
+    const reader = !isSupport(user.role);
+    return {
+      id: row.id,
+      title: reader
+        ? row.publishedVersion!.title
+        : (row.currentVersion?.title ?? row.publishedVersion?.title ?? ''),
+      categoryId: row.categoryId,
+      publishedAt: row.publishedAt,
+      updatedAt: row.updatedAt,
+      ...(reader
+        ? {}
+        : {
+            status: row.status,
+            live: row.publishedVersion !== null && row.status !== 'ARCHIVED',
+            author: row.author,
+          }),
+    };
+  }
+
+  async get(user: HelpActor, id: number) {
+    const article = await this.prisma.helpArticle.findUnique({
+      where: { id },
+      select: {
+        ...summarySelect,
+        reviewNote: true,
+        sourceTicketId: true,
+        submittedAt: true,
+        archivedAt: true,
+        publishedBy: { select: { id: true, displayName: true } },
+        currentVersion: { select: versionSelect },
+        publishedVersion: { select: versionSelect },
+      },
+    });
+    const live =
+      article?.publishedVersion &&
+      article.status !== HelpArticleStatus.ARCHIVED;
+    if (!article || (!isSupport(user.role) && !live))
+      throw new NotFoundException('Article not found');
+    const published = article.publishedVersion;
+    if (!isSupport(user.role))
+      return {
+        id: article.id,
+        title: published!.title,
+        body: published!.body,
+        categoryId: article.categoryId,
+        publishedAt: article.publishedAt,
+        updatedAt: published!.createdAt,
+      };
+    return {
+      id: article.id,
+      status: article.status,
+      live: Boolean(live),
+      categoryId: article.categoryId,
+      sourceTicketId: article.sourceTicketId,
+      reviewNote: article.reviewNote,
+      author: article.author,
+      submittedAt: article.submittedAt,
+      publishedAt: article.publishedAt,
+      publishedBy: article.publishedBy,
+      archivedAt: article.archivedAt,
+      createdAt: article.createdAt,
+      updatedAt: article.updatedAt,
+      current: article.currentVersion,
+      published,
+      canPublish: user.role === UserRole.MANAGER,
+    };
+  }
+
+  create(user: HelpActor, dto: CreateHelpArticleDto) {
+    this.assertSupport(user);
+    return serializable(this.prisma, async (db) => {
+      await requireActiveActor(db, user);
+      await this.checkCategory(db, dto.categoryId);
+      const article = await db.helpArticle.create({
+        data: {
+          authorId: user.id,
+          categoryId: dto.categoryId ?? null,
+          sourceTicketId: dto.sourceTicketId ?? null,
+        },
+      });
+      const version = await db.helpArticleVersion.create({
+        data: {
+          articleId: article.id,
+          versionNumber: 1,
+          title: dto.title,
+          body: dto.body,
+          createdById: user.id,
+        },
+      });
+      await db.helpArticle.update({
+        where: { id: article.id },
+        data: { currentVersionId: version.id },
+      });
+      return { id: article.id };
+    }).then(({ id }) => this.get(user, id));
+  }
+
+  update(user: HelpActor, id: number, dto: UpdateHelpArticleDto) {
+    return this.mutate(user, id, async (db, article) => {
+      if (article.status === 'ARCHIVED')
+        throw new ConflictException('Restore the article before editing it');
+      if (article.status === 'IN_REVIEW' && user.role !== UserRole.MANAGER)
+        throw new ConflictException(
+          'This article is in review; a manager must request changes first',
+        );
+      if (article.currentVersionId !== dto.expectedVersionId)
+        throw new ConflictException(
+          'Someone saved a newer version; reload before editing',
+        );
+      await this.checkCategory(db, dto.categoryId);
+      await this.addVersion(db, article, user, dto.title, dto.body);
+      await db.helpArticle.update({
+        where: { id },
+        data: {
+          categoryId: dto.categoryId ?? null,
+          ...(article.status === 'PUBLISHED' ? { status: 'DRAFT' } : {}),
+        },
+      });
+    });
+  }
+
+  submit(user: HelpActor, id: number) {
+    return this.mutate(user, id, async (db, article) => {
+      if (article.status !== 'DRAFT')
+        throw new ConflictException('Only drafts can be sent for review');
+      await db.helpArticle.update({
+        where: { id },
+        data: {
+          status: 'IN_REVIEW',
+          submittedAt: new Date(),
+          reviewNote: null,
+        },
+      });
+    });
+  }
+
+  publish(user: HelpActor, id: number) {
+    this.assertManager(user);
+    return this.mutate(user, id, async (db, article) => {
+      if (article.status !== 'DRAFT' && article.status !== 'IN_REVIEW')
+        throw new ConflictException(
+          'Only drafts or articles in review can be published',
+        );
+      await db.helpArticle.update({
+        where: { id },
+        data: {
+          status: 'PUBLISHED',
+          publishedVersionId: article.currentVersionId,
+          publishedAt: new Date(),
+          publishedById: user.id,
+          reviewNote: null,
+        },
+      });
+      // The stored embedding is for the old text; the worker recomputes it.
+      await db.helpArticleEmbedding.deleteMany({ where: { articleId: id } });
+    });
+  }
+
+  requestChanges(user: HelpActor, id: number, note: string) {
+    this.assertManager(user);
+    return this.mutate(user, id, async (db, article) => {
+      if (article.status !== 'IN_REVIEW')
+        throw new ConflictException('Only articles in review can be sent back');
+      await db.helpArticle.update({
+        where: { id },
+        data: { status: 'DRAFT', reviewNote: note },
+      });
+    });
+  }
+
+  archive(user: HelpActor, id: number) {
+    this.assertManager(user);
+    return this.mutate(user, id, async (db, article) => {
+      if (article.status === 'ARCHIVED')
+        throw new ConflictException('Article is already archived');
+      await db.helpArticle.update({
+        where: { id },
+        data: { status: 'ARCHIVED', archivedAt: new Date() },
+      });
+    });
+  }
+
+  restore(user: HelpActor, id: number) {
+    this.assertManager(user);
+    return this.mutate(user, id, async (db, article) => {
+      if (article.status !== 'ARCHIVED')
+        throw new ConflictException('Only archived articles can be restored');
+      const live =
+        article.publishedVersionId !== null &&
+        article.publishedVersionId === article.currentVersionId;
+      await db.helpArticle.update({
+        where: { id },
+        data: { status: live ? 'PUBLISHED' : 'DRAFT', archivedAt: null },
+      });
+    });
+  }
+
+  async versions(user: HelpActor, id: number) {
+    this.assertSupport(user);
+    const article = await this.prisma.helpArticle.findUnique({
+      where: { id },
+      select: {
+        currentVersionId: true,
+        publishedVersionId: true,
+        versions: {
+          orderBy: { versionNumber: 'desc' },
+          select: {
+            id: true,
+            versionNumber: true,
+            title: true,
+            createdAt: true,
+            createdBy: { select: { id: true, displayName: true } },
+          },
+        },
+      },
+    });
+    if (!article) throw new NotFoundException('Article not found');
+    return article.versions.map((version) => ({
+      ...version,
+      current: version.id === article.currentVersionId,
+      published: version.id === article.publishedVersionId,
+    }));
+  }
+
+  async version(user: HelpActor, id: number, versionId: number) {
+    this.assertSupport(user);
+    const version = await this.prisma.helpArticleVersion.findFirst({
+      where: { id: versionId, articleId: id },
+      select: versionSelect,
+    });
+    if (!version) throw new NotFoundException('Version not found');
+    return version;
+  }
+
+  restoreVersion(user: HelpActor, id: number, versionId: number) {
+    return this.mutate(user, id, async (db, article) => {
+      if (article.status === 'ARCHIVED')
+        throw new ConflictException('Restore the article before editing it');
+      if (article.status === 'IN_REVIEW' && user.role !== UserRole.MANAGER)
+        throw new ConflictException(
+          'This article is in review; a manager must request changes first',
+        );
+      const old = await db.helpArticleVersion.findFirst({
+        where: { id: versionId, articleId: id },
+      });
+      if (!old) throw new NotFoundException('Version not found');
+      if (old.id === article.currentVersionId)
+        throw new BadRequestException('That is already the current version');
+      await this.addVersion(db, article, user, old.title, old.body);
+      if (article.status === 'PUBLISHED')
+        await db.helpArticle.update({
+          where: { id },
+          data: { status: 'DRAFT' },
+        });
+    });
+  }
+
+  private async addVersion(
+    db: Db,
+    article: { id: number },
+    user: HelpActor,
+    title: string,
+    body: string,
+  ) {
+    const last = await db.helpArticleVersion.findFirstOrThrow({
+      where: { articleId: article.id },
+      orderBy: { versionNumber: 'desc' },
+      select: { versionNumber: true },
+    });
+    const version = await db.helpArticleVersion.create({
+      data: {
+        articleId: article.id,
+        versionNumber: last.versionNumber + 1,
+        title,
+        body,
+        createdById: user.id,
+      },
+    });
+    await db.helpArticle.update({
+      where: { id: article.id },
+      data: { currentVersionId: version.id },
+    });
+  }
+
+  private mutate(
+    user: HelpActor,
+    id: number,
+    action: (
+      db: Db,
+      article: Prisma.HelpArticleGetPayload<object>,
+    ) => Promise<void>,
+  ) {
+    this.assertSupport(user);
+    return serializable(this.prisma, async (db) => {
+      const rows = await db.$queryRaw<
+        { id: number }[]
+      >`SELECT id FROM "HelpArticle" WHERE id = ${id} FOR UPDATE`;
+      if (!rows.length) throw new NotFoundException('Article not found');
+      await requireActiveActor(db, user);
+      const article = await db.helpArticle.findUniqueOrThrow({ where: { id } });
+      await action(db, article);
+    }).then(() => this.get(user, id));
+  }
+
+  private async checkCategory(db: Db, categoryId?: number | null) {
+    if (!categoryId) return;
+    const category = await db.ticketCategory.findUnique({
+      where: { id: categoryId },
+    });
+    if (!category) throw new BadRequestException('Category not found');
+  }
+
+  private assertSupport(user: HelpActor) {
+    if (!isSupport(user.role))
+      throw new ForbiddenException(
+        'Only agents and managers can edit articles',
+      );
+  }
+
+  private assertManager(user: HelpActor) {
+    if (user.role !== UserRole.MANAGER)
+      throw new ForbiddenException('Only managers can review and publish');
+  }
+}

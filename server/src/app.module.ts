@@ -10,6 +10,7 @@ import { TicketsAuthorizationModule } from './tickets/tickets-authorization.modu
 import { NotificationsModule } from './notifications/notifications.module';
 import { CompanyKnowledgeModule } from './company-knowledge/company-knowledge.module';
 
+import { HelpModule } from './help/help.module';
 @Module({
   imports: [
     AnalyticsModule,
@@ -20,6 +21,7 @@ import { CompanyKnowledgeModule } from './company-knowledge/company-knowledge.mo
     TicketsAuthorizationModule,
     NotificationsModule,
     CompanyKnowledgeModule,
+    HelpModule,
   ],
   controllers: [AppController],
   providers: [AppService],

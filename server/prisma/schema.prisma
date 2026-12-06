@@ -269,6 +269,9 @@ model User {
   resolvedDoclingAttempts           CompanyKnowledgeDoclingAttempt[]     @relation("CompanyKnowledgeDoclingAttemptResolver")
   companyKnowledgeRevisionsCreated  CompanyKnowledgeExtractionRevision[] @relation("CompanyKnowledgeRevisionCreator")
   companyKnowledgeFiguresReviewed   CompanyKnowledgeFigure[]             @relation("CompanyKnowledgeFigureReviewer")
+  helpArticlesAuthored              HelpArticle[]                        @relation("HelpArticleAuthor")
+  helpArticlesPublished             HelpArticle[]                        @relation("HelpArticlePublisher")
+  helpArticleVersions               HelpArticleVersion[]
 
   @@index([role, status, id])
 }
@@ -416,6 +419,7 @@ model TicketCategory {
   tickets          Ticket[]                  @relation("TicketCategory")
   suggestedTickets Ticket[]                  @relation("TicketSuggestedCategory")
   specialties      TicketCategorySpecialty[]
+  helpArticles     HelpArticle[]
 }
 
 model TicketCategorySpecialty {
@@ -493,6 +497,7 @@ model Ticket {
   workCycles            TicketWorkCycle[]
   ratings               TicketRating[]
   knowledgeSuggestions  TicketKnowledgeSuggestion[]
+  helpArticles          HelpArticle[]
 
   @@unique([requesterId, clientRequestId])
   @@index([requesterId, createdAt, id])
@@ -981,4 +986,68 @@ model CompanyKnowledgePublicationEvent {
   @@unique([versionId, operationId, phase], map: "CompanyKnowledgePublicationEvent_versionId_operationId_phase_ke")
   @@index([versionId, createdAt, id])
   @@index([actorId, createdAt])
+}
+
+enum HelpArticleStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+/// A help article. Every save adds an immutable HelpArticleVersion, so old
+/// text is never lost. currentVersion is the latest text; publishedVersion is
+/// what readers see. Editing a published article moves it back to DRAFT while
+/// the published version stays live until a manager publishes the new one.
+model HelpArticle {
+  id                 Int                   @id @default(autoincrement())
+  status             HelpArticleStatus     @default(DRAFT)
+  authorId           Int
+  categoryId         Int?
+  sourceTicketId     Int?
+  currentVersionId   Int?                  @unique
+  publishedVersionId Int?                  @unique
+  reviewNote         String?               @db.VarChar(2000)
+  submittedAt        DateTime?
+  publishedAt        DateTime?
+  publishedById      Int?
+  archivedAt         DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  author             User                  @relation("HelpArticleAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  publishedBy        User?                 @relation("HelpArticlePublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  category           TicketCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  sourceTicket       Ticket?               @relation(fields: [sourceTicketId], references: [id], onDelete: SetNull)
+  currentVersion     HelpArticleVersion?   @relation("HelpArticleCurrent", fields: [currentVersionId], references: [id], onDelete: Restrict)
+  publishedVersion   HelpArticleVersion?   @relation("HelpArticlePublished", fields: [publishedVersionId], references: [id], onDelete: Restrict)
+  versions           HelpArticleVersion[]  @relation("HelpArticleVersions")
+  embedding          HelpArticleEmbedding?
+
+  @@index([status, updatedAt])
+}
+
+model HelpArticleVersion {
+  id            Int          @id @default(autoincrement())
+  articleId     Int
+  versionNumber Int
+  title         String       @db.VarChar(200)
+  body          String       @db.VarChar(50000)
+  createdById   Int
+  createdAt     DateTime     @default(now())
+  article       HelpArticle  @relation("HelpArticleVersions", fields: [articleId], references: [id], onDelete: Cascade)
+  createdBy     User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  currentOf     HelpArticle? @relation("HelpArticleCurrent")
+  publishedOf   HelpArticle? @relation("HelpArticlePublished")
+
+  @@unique([articleId, versionNumber])
+}
+
+/// Embedding of an article's published version, computed once after publishing.
+model HelpArticleEmbedding {
+  articleId Int                        @id
+  versionId Int
+  model     String                     @db.VarChar(100)
+  embedding Unsupported("vector(768)")
+  createdAt DateTime                   @default(now())
+  article   HelpArticle                @relation(fields: [articleId], references: [id], onDelete: Cascade)
 }

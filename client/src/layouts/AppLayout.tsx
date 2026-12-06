@@ -14,8 +14,7 @@ import {
   Settings,
   Ticket,
   Users,
-  X,
-} from 'lucide-react'
+  X, BookOpen } from 'lucide-react'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -122,6 +121,7 @@ export function AppLayout() {
     ...(workspace.data?.ledTeams.length
       ? [{ label: 'Led-team tickets', to: '/work/team', icon: Ticket }]
       : []),
+    { label: 'Help center', to: '/help', icon: BookOpen },
   ]
   const viewLabel =
     userRole === 'EMPLOYEE'

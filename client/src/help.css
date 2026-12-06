@@ -1,0 +1,80 @@
+.help-search {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.help-search .search-field {
+  flex: 1 1 260px;
+}
+.help-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.help-list a {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border, #d6dee4);
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.help-list a:hover,
+.help-list a:focus-visible {
+  border-color: currentColor;
+}
+.help-list .muted {
+  font-size: 0.875rem;
+}
+.help-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.help-badge.live {
+  background: #dcfce7;
+  color: #166534;
+}
+.article-body {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.article-body p {
+  white-space: pre-wrap;
+}
+.help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.help-versions {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.help-versions li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.help-editor {
+  display: grid;
+  gap: 12px;
+}
+.help-editor textarea {
+  min-height: 320px;
+  font-family: inherit;
+}

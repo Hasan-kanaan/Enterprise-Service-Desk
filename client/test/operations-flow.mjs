@@ -4,6 +4,8 @@ const ai = aiFixture()
 import { revalidatePage } from './revalidation.mjs'
 import { operationsPolish } from './ui-polish.mjs'
 import { analyticsFixture, analyticsBrowser } from './analytics-browser.mjs'
+import { helpFixture } from './help-fixture.mjs'
+import { helpBrowser } from './help-browser.mjs'
 const analytics = analyticsFixture()
 import { pageFixture, historyFixture } from './list-fixture.mjs'
 import assert from 'node:assert/strict'
@@ -71,6 +73,7 @@ const pending = new Map()
 const browserErrors = []
 const requests = []
 const mutations = []
+const help = helpFixture()
 let user = {
   id: 20,
   displayName: 'Sara',
@@ -272,6 +275,7 @@ function response(request) {
   }
   if (!loggedIn) return [401, { message: 'Inactive account' }]
   if (path.startsWith('/notifications')) return notifications.respond(request, user.id)
+  if (path.startsWith('/help/')) return help.respond(request, user)
   if (failure) return [503, { message: 'Service temporarily unavailable' }]
   if (path === '/analytics') return analytics.respond(request)
   if (/^\/tickets\/\d+\/ai-suggestions$/.test(path)) {
@@ -628,7 +632,7 @@ try {
             },
             {
               name: 'Access-Control-Allow-Methods',
-              value: 'GET,POST,PATCH,DELETE,OPTIONS',
+              value: 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
             },
           ],
           body: Buffer.from(JSON.stringify(body)).toString('base64'),
@@ -781,6 +785,11 @@ try {
   await waitText('Owned network issue')
   assert.equal(await evaluate('location.pathname'), '/work/tickets/143')
   console.log('PASS: manager notification panel and authorized ticket navigation')
+  {
+    const savedUser = user
+    await helpBrowser({ fixture: help, navigate, waitText, evaluate, click, fill, setUser: (role, id) => { user = { ...user, role, id } } })
+    user = savedUser
+  }
   tickets[1].assignedTeamId = 10
   tickets[1].assignedAgentId = null
   await navigate('/work/tickets/143')
