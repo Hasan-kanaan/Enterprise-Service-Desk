@@ -82,6 +82,7 @@ let setupDelay = 0, setupFailure = null, setupDeliveryFailed = false
 let requesterDenial = false
 const requests = []
 const mutations = []
+const announcements = []
 const settings = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID', autoCloseAfterHours: 72, autoCloseWarningHours: 24, waitingReminderAfterHours: 48, waitingReminderMax: 2, waitingAutoCloseAfterHours: 168, notificationEmailDelaySeconds: 120, helpSearchHourlyLimit: 20, helpSearchDailyLimit: 1000, defaultPriority: 'MEDIUM', slaCriticalResponseMinutes: 60, slaCriticalResolutionMinutes: 480, slaHighResponseMinutes: 240, slaHighResolutionMinutes: 960, slaMediumResponseMinutes: 480, slaMediumResolutionMinutes: 2400, slaLowResponseMinutes: 960, slaLowResolutionMinutes: 4800, slaCriticalAroundClock: true, businessTimezone: 'UTC', businessDays: [1, 2, 3, 4, 5], businessDayStartMinute: 540, businessDayEndMinute: 1020 }
 let user = {
   id: 1,
@@ -328,6 +329,21 @@ function response(request) {
       !path.startsWith('/ticket-options'),
     'Administrative UI requested ticket data',
   )
+  if (path === '/announcements/active')
+    return [200, { announcements: announcements.filter((a) => a.state === 'ACTIVE').map(({ id, message, level, startsAt, endsAt, updatedAt }) => ({ id, message, level, startsAt, endsAt, updatedAt })) }]
+  if (path === '/announcements' && request.method === 'GET') return [200, { announcements }]
+  if (path === '/announcements' && request.method === 'POST') {
+    const now = new Date().toISOString()
+    const item = { id: announcements.length + 1, ...body, startsAt: now, createdAt: now, updatedAt: now, state: 'ACTIVE', createdBy: null, updatedBy: null }
+    announcements.push(item)
+    return [201, item]
+  }
+  const ending = /^\/announcements\/(\d+)\/end$/.exec(path)
+  if (ending && request.method === 'POST') {
+    const item = announcements.find((a) => a.id === Number(ending[1]))
+    Object.assign(item, { state: 'ENDED', endsAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+    return [201, item]
+  }
   if (path === '/settings/features') return [200, settings]
   if (path === '/settings' && request.method === 'GET') return user.role === 'SUPER_ADMIN' ? [200, settings] : [403, { message: 'Forbidden' }]
   if (path === '/settings' && request.method === 'PUT') {
@@ -1549,7 +1565,21 @@ try {
     await click('Save priority & targets')
     await until(() => settings.slaCriticalResponseMinutes === 30, 'targets saved in minutes')
     assert.equal(settings.slaHighResponseMinutes, 240, 'only changed targets are sent')
+    await navigate('/admin/announcements')
+    await waitText('No announcements yet.')
+    await click('New announcement')
+    await fill('[aria-label="Announcement message"]', 'Email is down, we are on it')
+    await evaluate(`document.querySelector('[aria-label="Outage"]').click()`)
+    await waitText('Preview')
+    await click('Confirm')
+    await until(() => announcements.length === 1 && announcements[0].level === 'OUTAGE', 'announcement published')
+    await until(async () => await evaluate(`!!document.querySelector('.announcements [role="alert"]')?.textContent.includes('Email is down')`), 'outage banner shown')
+    assert(!await evaluate(`!!document.querySelector('.announcements [aria-label="Dismiss announcement"]')`), 'outages cannot be dismissed')
+    await click('End now')
+    await until(() => announcements[0].state === 'ENDED', 'announcement ended')
+    await until(async () => !await evaluate(`!!document.querySelector('.announcements')`), 'banner removed')
     user = saved
+    console.log('PASS: admins publish an outage banner everyone sees, which cannot be dismissed, and end it')
     console.log('PASS: super admin AI switches, search mode, search limits, ticket timings and response targets save immediately; admins do not see them')
   }
   await navigate('/admin/accounts')

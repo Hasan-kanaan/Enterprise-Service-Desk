@@ -14,12 +14,13 @@ import {
   Settings,
   Ticket,
   Users,
-  X, BookOpen } from 'lucide-react'
+  X, BookOpen, Megaphone } from 'lucide-react'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 import { BrandMark } from '@/components/BrandMark'
 import { NotificationBell } from '@/components/NotificationBell'
+import { AnnouncementBanner } from '@/components/AnnouncementBanner'
 import { CompanyKnowledgeReadyNotifier } from '@/components/CompanyKnowledgeReadyNotifier'
 import { useAppSelector } from '@/hooks/storeHooks'
 import { logout } from '@/services/auth.service'
@@ -45,6 +46,7 @@ const navigation = {
       to: '/admin/company-knowledge',
       icon: Settings,
     },
+    { label: 'Announcements', to: '/admin/announcements', icon: Megaphone },
     { label: 'System settings', to: '/admin/settings', icon: Settings },
   ],
   ADMIN: [
@@ -56,6 +58,7 @@ const navigation = {
       to: '/admin/ticket-configuration',
       icon: Settings2,
     },
+    { label: 'Announcements', to: '/admin/announcements', icon: Megaphone },
   ],
   MANAGER: [
     { label: 'Analytics', to: '/analytics', icon: LayoutDashboard },
@@ -336,6 +339,7 @@ export function AppLayout() {
             </NavLink>
           </div>
         </header>
+        <AnnouncementBanner key={user!.id} />
         <main id="main-content" tabIndex={-1} className="app-content">
           <Suspense fallback={<SkeletonState variant="page" label="Loading workspace..." />}><Outlet /></Suspense>
         </main>

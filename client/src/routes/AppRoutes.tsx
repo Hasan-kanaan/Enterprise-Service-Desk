@@ -1,4 +1,5 @@
 import { TicketConfigurationPage } from '@/pages/TicketConfigurationPage'
+import { AnnouncementsPage } from '@/pages/AnnouncementsPage'
 import { AnalyticsPage } from '@/pages/AnalyticsPage'
 import { AccountSecurityPage } from '@/pages/AccountSecurityPage'
 import { WorkHistoryPage } from '@/pages/WorkHistoryPage'
@@ -101,6 +102,10 @@ export function AppRoutes() {
                 element={<TicketConfigurationPage />}
               />
               <Route path="/admin/accounts" element={<UsersPage />} />
+              <Route
+                path="/admin/announcements"
+                element={<AnnouncementsPage />}
+              />
               <Route
                 path="/admin/organization"
                 element={<OrganizationPage />}

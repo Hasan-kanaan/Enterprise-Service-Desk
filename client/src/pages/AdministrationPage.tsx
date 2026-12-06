@@ -18,6 +18,11 @@ const destinations = [
     description: 'Categories and tags',
     to: '/admin/ticket-configuration',
   },
+  {
+    title: 'Announcements',
+    description: 'Banners for everyone, e.g. "Email is down, we\'re on it"',
+    to: '/admin/announcements',
+  },
 ]
 export function AdministrationPage() {
   const role = useAppSelector((state) => state.auth.user?.role)

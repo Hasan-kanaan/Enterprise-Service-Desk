@@ -277,6 +277,8 @@ model User {
   categoryFormVersions              CategoryFormVersion[]                @relation("CategoryFormVersionCreator")
   ticketFormSubmissions             TicketFormSubmission[]               @relation("TicketFormSubmissionCreator")
   ticketPriorityChanges             TicketPriorityChange[]               @relation("TicketPriorityChanger")
+  announcementsCreated              Announcement[]                       @relation("AnnouncementCreator")
+  announcementsUpdated              Announcement[]                       @relation("AnnouncementUpdater")
 
   @@index([role, status, id])
 }
@@ -1239,4 +1241,27 @@ model SystemSettings {
   businessDayEndMinute          Int            @default(1020)
   updatedById                   Int?
   updatedAt                     DateTime       @default(now()) @updatedAt
+}
+
+enum AnnouncementLevel {
+  INFO
+  WARNING
+  OUTAGE
+}
+
+/// A banner shown to every signed-in user, e.g. "Email is down, we're on it".
+model Announcement {
+  id          Int               @id @default(autoincrement())
+  message     String            @db.VarChar(300)
+  level       AnnouncementLevel @default(INFO)
+  startsAt    DateTime          @default(now())
+  endsAt      DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  createdById Int?
+  updatedById Int?
+  createdBy   User?             @relation("AnnouncementCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy   User?             @relation("AnnouncementUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([endsAt, startsAt])
 }

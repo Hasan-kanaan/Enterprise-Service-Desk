@@ -1074,3 +1074,32 @@ button:disabled {
 .priority-control .field { margin: 0; flex: 1 1 10rem; }
 .priority-history { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .35rem; }
 .notice.expected-time { margin-bottom: 1rem; }
+
+/* Announcements banner (all signed-in pages) and its admin previews. */
+.announcements { display: grid; gap: 0; }
+.announcement {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+  padding: .6rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.announcement p { margin: 0; flex: 1; font-weight: 550; overflow-wrap: anywhere; }
+.announcement svg { flex: none; margin-top: .15rem; }
+.announcement .icon-button { margin: -.3rem -.4rem -.3rem 0; }
+.announcement-info { background: color-mix(in srgb, var(--primary) 12%, var(--background)); color: var(--foreground); }
+.announcement-warning { background: color-mix(in srgb, var(--warning) 18%, var(--background)); color: var(--foreground); }
+.announcement-outage { background: color-mix(in srgb, var(--danger) 18%, var(--background)); color: var(--foreground); }
+.announcement-info svg { color: var(--primary); }
+.announcement-warning svg { color: var(--warning); }
+.announcement-outage svg { color: var(--danger); }
+.announcement-preview { margin: 0 0 .25rem; padding: .5rem .75rem; border-radius: 8px; font-weight: 550; overflow-wrap: anywhere; }
+.announcement-row { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.announcement-row > div:first-child { flex: 1; min-width: 0; }
+.announcement-levels { border: 0; padding: 0; margin: 0; display: grid; gap: .35rem; }
+.announcement-levels legend { font-weight: 650; margin-bottom: .35rem; }
+@media (max-width: 640px) {
+  .announcement { padding: .55rem .9rem; }
+  .announcement-row { flex-direction: column; }
+}
+.announcement-row .row-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
