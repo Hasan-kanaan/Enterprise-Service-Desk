@@ -574,7 +574,7 @@ try {
   await click('Turn all off')
   await click('Save email settings')
   await until(() => notifications.preferenceUpdates.length === 2, 'turn all off saved')
-  assert.deepEqual(notifications.preferenceUpdates.at(-1).map((item) => item.type).sort(), ['AUTO_CLOSE_WARNING', 'REOPENED', 'RESOLVED', 'WAITING_FOR_EMPLOYEE', 'WAITING_REMINDER'])
+  assert.deepEqual(notifications.preferenceUpdates.at(-1).map((item) => item.type).sort(), ['AUTO_CLOSE_WARNING', 'CLOSED_NO_RESPONSE', 'REOPENED', 'RESOLVED', 'WAITING_FOR_EMPLOYEE', 'WAITING_REMINDER'])
   await waitText('Turn all on')
   console.log('PASS: email notification settings save only changed types and support turn all off')
   const unsubscribeToken = `${Buffer.from(JSON.stringify({ u: 10, t: 'SUPPORT_MESSAGE', e: 9999999999 })).toString('base64url')}.signature`
@@ -789,6 +789,26 @@ try {
   await waitText('Reopening #2')
   assert.equal(communication.records.at(-1).createdInCycleId, cycles[0].id)
   console.log('PASS: stale-cycle draft remains blocked until explicit review and new-cycle submission')
+  tickets[0].status = 'WAITING_FOR_EMPLOYEE'
+  tickets[0].waitingCloseAt = '2026-09-30T08:00:00.000Z'
+  await revalidatePage(evaluate)
+  await waitText("If we don't hear back by")
+  tickets[0].status = 'CLOSED'
+  tickets[0].waitingCloseAt = null
+  tickets[0].closedAt = now
+  Object.assign(cycles[0], { isEnded: true, outcome: 'CLOSED', endedAt: now, closedAt: now, closeSource: 'NO_RESPONSE', closedBy: null })
+  tickets[0].currentCycle = cycles[0]
+  await revalidatePage(evaluate)
+  await waitText("Closed because we didn't hear back. Reply to reopen.")
+  await waitText('Closed with no reply from the requester')
+  const cyclesBefore = cycles.length
+  await fill('[aria-label="Reply to reopen"]', 'Sorry, I was away. It still fails.')
+  await click('Send reply and reopen')
+  await waitText('Sorry, I was away. It still fails.')
+  assert.equal(cycles.length, cyclesBefore + 1)
+  assert.equal(tickets[0].status, 'IN_PROGRESS')
+  assert.equal(communication.records.at(-1).createdInCycleId, cycles[0].id)
+  console.log('PASS: no-reply closure explains itself and a reply reopens the ticket')
   const screenshot = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(
     join(tmpdir(), 'eds-employee-desktop.png'),

@@ -978,3 +978,7 @@ button:disabled {
   color: var(--muted-foreground);
 }
 .specialty-chip.matches { color: var(--success); font-weight: 600; }
+.reply-to-reopen {
+  display: grid;
+  gap: 10px;
+}

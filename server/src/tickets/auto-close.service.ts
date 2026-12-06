@@ -2,10 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isSerializationConflict } from '../prisma/transactions';
-import { AUTO_CLOSE_AFTER_MS } from './auto-close.config';
+import {
+  AUTO_CLOSE_AFTER_MS,
+  WAITING_AUTO_CLOSE_AFTER_MS,
+} from './auto-close.config';
+import { notify } from '../notifications/notification-events';
 
 export const AUTO_CLOSE_BATCH_SIZE = 100;
 export const AUTO_CLOSE_MAX_BATCHES = 10;
+export const WAITING_CLOSE_BATCH_SIZE = 25;
 
 @Injectable()
 export class AutoCloseService {
@@ -83,6 +88,90 @@ export class AutoCloseService {
         );
         closed += result.closed;
         if (result.selected < AUTO_CLOSE_BATCH_SIZE) break;
+      } catch (error) {
+        if (isSerializationConflict(error)) break;
+        throw error;
+      }
+    }
+    return { closed };
+  }
+
+  /**
+   * Closes tickets that have waited on the requester for too long. The cycle
+   * ends with outcome CLOSED and close source NO_RESPONSE (not a resolution,
+   * so it isn't rated or counted as resolved), and the requester is told
+   * they can reply to reopen.
+   */
+  async runWaitingSweep(now: Date) {
+    if (!Number.isFinite(now.getTime())) throw new Error('Invalid sweep time');
+    if (WAITING_AUTO_CLOSE_AFTER_MS <= 0) return { closed: 0 };
+    const cutoff = new Date(now.getTime() - WAITING_AUTO_CLOSE_AFTER_MS);
+    let closed = 0;
+    for (let batch = 0; batch < AUTO_CLOSE_MAX_BATCHES; batch++) {
+      try {
+        const result = await this.prisma.$transaction(
+          async (db) => {
+            const candidates = await db.$queryRaw<{ id: number }[]>`
+            SELECT id FROM "Ticket"
+            WHERE status = 'WAITING_FOR_EMPLOYEE' AND "waitingSince" <= ${cutoff}
+            ORDER BY "waitingSince" ASC, id ASC
+            LIMIT ${WAITING_CLOSE_BATCH_SIZE}
+            FOR UPDATE SKIP LOCKED`;
+            let count = 0;
+            for (const { id } of candidates) {
+              const ticket = await db.ticket.findUniqueOrThrow({
+                where: { id },
+                select: {
+                  requesterId: true,
+                  assignedManagerId: true,
+                  assignedTeamId: true,
+                  assignedAgentId: true,
+                  workCycles: {
+                    orderBy: { sequenceNumber: 'desc' },
+                    take: 1,
+                    select: { id: true, outcome: true },
+                  },
+                },
+              });
+              const cycle = ticket.workCycles[0];
+              if (!cycle || cycle.outcome !== null)
+                throw new Error(`Waiting ticket ${id} has no open work cycle`);
+              await db.ticketWorkCycle.update({
+                where: { id: cycle.id },
+                data: {
+                  outcome: 'CLOSED',
+                  endedAt: now,
+                  endedById: null,
+                  closedAt: now,
+                  closedById: null,
+                  closeSource: 'NO_RESPONSE',
+                  endingManagerId: ticket.assignedManagerId,
+                  endingTeamId: ticket.assignedTeamId,
+                  endingAgentId: ticket.assignedAgentId,
+                  ownershipSnapshotBasis: 'END_OF_WORK',
+                  ownershipCapturedAt: now,
+                },
+              });
+              await db.ticket.update({
+                where: { id },
+                data: { status: 'CLOSED', closedAt: now, waitingSince: null },
+              });
+              await notify(db, [ticket.requesterId], {
+                type: 'CLOSED_NO_RESPONSE',
+                actorUserId: null,
+                ticketId: id,
+              });
+              count++;
+            }
+            return { selected: candidates.length, closed: count };
+          },
+          {
+            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            timeout: 30000,
+          },
+        );
+        closed += result.closed;
+        if (result.selected < WAITING_CLOSE_BATCH_SIZE) break;
       } catch (error) {
         if (isSerializationConflict(error)) break;
         throw error;

@@ -18,6 +18,7 @@ export const REQUESTER_TICKET_TYPES: readonly NotificationType[] = [
   'RESOLVED',
   'AUTO_CLOSE_WARNING',
   'WAITING_REMINDER',
+  'CLOSED_NO_RESPONSE',
 ];
 
 /** Mirrors the in-app wording; never includes message or ticket content. */
@@ -56,7 +57,9 @@ export function notificationSummary(n: EmailNotification) {
         ? `Ticket #${n.ticketId} will close automatically in about ${n.closesInHours} ${n.closesInHours === 1 ? 'hour' : 'hours'}. Reopen it if the issue isn't fixed.`
         : `Ticket #${n.ticketId} will close automatically soon. Reopen it if the issue isn't fixed.`;
     case 'WAITING_REMINDER':
-      return `Reminder: ticket #${n.ticketId} is still waiting for your response.`;
+      return `Reminder: ticket #${n.ticketId} is still waiting for your response. If we don't hear back, it will close automatically.`;
+    case 'CLOSED_NO_RESPONSE':
+      return `Ticket #${n.ticketId} was closed because we didn't hear back. Reply to reopen it.`;
     case 'LOW_RATING':
       return actor
         ? `${actor} gave ${ticket} a low rating. It may need a follow-up.`

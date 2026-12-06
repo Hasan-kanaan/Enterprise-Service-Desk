@@ -25,10 +25,19 @@ export class AutoCloseScheduler implements OnModuleInit, OnModuleDestroy {
 
   trigger() {
     if (this.running) return this.running;
+    const now = new Date();
     this.running = this.autoClose
-      .runSweep(new Date())
+      .runSweep(now)
       .then(({ closed }) => {
         if (closed) this.logger.log(`Automatically closed ${closed} tickets`);
+      })
+      .catch((error: unknown) => {
+        this.logger.error('Auto-close sweep failed', error);
+      })
+      .then(() => this.autoClose.runWaitingSweep(now))
+      .then(({ closed }) => {
+        if (closed)
+          this.logger.log(`Closed ${closed} tickets with no requester reply`);
       })
       .catch((error: unknown) => {
         this.logger.error('Auto-close sweep failed', error);

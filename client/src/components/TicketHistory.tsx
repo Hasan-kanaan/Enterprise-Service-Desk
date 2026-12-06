@@ -92,7 +92,9 @@ export function TicketHistory({
                 <p className="muted small">
                   {cycle.closeSource === 'AUTO_TIMEOUT'
                     ? 'Automatically closed'
-                    : 'Closed'}{' '}
+                    : cycle.closeSource === 'NO_RESPONSE'
+                      ? 'Closed with no reply from the requester'
+                      : 'Closed'}{' '}
                   {formatDate(cycle.closedAt, true)}
                   {cycle.closedBy ? ` by ${cycle.closedBy.displayName}` : ''}
                 </p>

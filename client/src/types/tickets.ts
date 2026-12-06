@@ -42,6 +42,8 @@ export type TicketSummary = {
   updatedAt: string
   resolvedAt: string | null
   autoCloseAt: string | null
+  /** When a ticket waiting on the requester closes for no reply. */
+  waitingCloseAt?: string | null
   closedAt: string | null
   /** Current requester rating, when this user may see it. */
   rating?: number | null
@@ -61,7 +63,7 @@ export type WorkCycle = {
   endedBy: Person | null
   closedAt: string | null
   closedBy: Person | null
-  closeSource: 'MANUAL' | 'AUTO_TIMEOUT' | null
+  closeSource: 'MANUAL' | 'AUTO_TIMEOUT' | 'NO_RESPONSE' | null
   resolutionSummary: string | null
   ownership: Ownership & {
     basis: 'CURRENT' | 'END_OF_WORK' | 'RECORDED_AT_MIGRATION' | null

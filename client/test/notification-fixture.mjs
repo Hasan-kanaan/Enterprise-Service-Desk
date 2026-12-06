@@ -1,4 +1,4 @@
-const employeeTypes = ['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED', 'REOPENED', 'AUTO_CLOSE_WARNING', 'WAITING_REMINDER']
+const employeeTypes = ['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED', 'REOPENED', 'AUTO_CLOSE_WARNING', 'WAITING_REMINDER', 'CLOSED_NO_RESPONSE']
 
 export function notificationFixture() {
   const records = []

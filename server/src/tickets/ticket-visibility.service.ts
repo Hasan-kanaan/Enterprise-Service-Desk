@@ -47,7 +47,7 @@ function ratingFilter(
     return {
       AND: [
         visible,
-        { status: { in: ['RESOLVED', 'CLOSED'] } },
+        { status: { in: ['RESOLVED', 'CLOSED'] }, resolvedAt: { not: null } },
         { ratings: { none: { clearedAt: null } } },
       ],
     };

@@ -17,6 +17,7 @@ export const LOW_RATING_MAX = 2;
 const ratingTicketSelect = {
   requesterId: true,
   status: true,
+  resolvedAt: true,
   assignedAgentId: true,
   assignedManagerId: true,
   assignedTeam: { select: { teamLeadId: true } },
@@ -77,7 +78,10 @@ export function ratingVisibleWhere(user: Viewer): Prisma.TicketWhereInput {
 
 function rateableCycle(ticket: RatingTicket) {
   const cycle = ticket.workCycles[0];
+  // resolvedAt is null when a ticket closed without being resolved
+  // (for example, no reply from the requester).
   return (ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') &&
+    ticket.resolvedAt &&
     cycle &&
     (cycle.outcome === 'RESOLVED' || cycle.outcome === 'CLOSED')
     ? cycle

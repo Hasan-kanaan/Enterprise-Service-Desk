@@ -1,5 +1,5 @@
 import { postWithAttachments } from './attachments.service'
-import api from '@/services/api'
+import api, { getApiErrorMessage } from '@/services/api'
 import type {
   TicketDetail,
   TicketHistory,
@@ -41,6 +41,25 @@ export const reopenTicket = async (
       ...(returnToIntake ? { returnToIntake: true } : {}),
     })
   ).data
+/**
+ * Reopens a ticket that closed because the requester didn't reply, and posts
+ * their reply in the new cycle.
+ */
+export async function replyToReopen(id: number, content: string) {
+  const reason = 'Replied after the ticket closed with no response'
+  try {
+    await reopenTicket(id, reason)
+  } catch (error) {
+    if (!getApiErrorMessage(error, '').includes('returnToIntake')) throw error
+    await reopenTicket(id, reason, true)
+  }
+  const ticket = await getTicket(id)
+  await api.post(`/tickets/${id}/messages`, {
+    content,
+    expectedCycleId: ticket.currentCycle?.id,
+    clientRequestId: crypto.randomUUID(),
+  })
+}
 export type TicketRating = {
   canRate: boolean
   rating: {

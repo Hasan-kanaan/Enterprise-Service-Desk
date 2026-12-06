@@ -14,6 +14,7 @@ export const notificationTypes = [
   'AUTO_CLOSE_WARNING',
   'WAITING_REMINDER',
   'LOW_RATING',
+  'CLOSED_NO_RESPONSE',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -39,6 +40,7 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   AUTO_CLOSE_WARNING: 'Closing soon',
   WAITING_REMINDER: 'Waiting reminders',
   LOW_RATING: 'Low ratings',
+  CLOSED_NO_RESPONSE: 'Closed with no reply',
 }
 
 const employeeTypes: NotificationType[] = [
@@ -48,6 +50,7 @@ const employeeTypes: NotificationType[] = [
   'REOPENED',
   'AUTO_CLOSE_WARNING',
   'WAITING_REMINDER',
+  'CLOSED_NO_RESPONSE',
 ]
 export function notificationTypesFor(role: UserRole): NotificationType[] {
   if (role === 'EMPLOYEE') return employeeTypes
@@ -87,6 +90,7 @@ const requesterTicketTypes: NotificationType[] = [
   'RESOLVED',
   'AUTO_CLOSE_WARNING',
   'WAITING_REMINDER',
+  'CLOSED_NO_RESPONSE',
 ]
 
 export function notificationDestination(record: Notification, role: UserRole) {
@@ -135,7 +139,9 @@ export function notificationText(record: Notification) {
     case 'AUTO_CLOSE_WARNING':
       return `Ticket #${record.ticketId} will close automatically soon. Reopen it if the issue isn't fixed.`
     case 'WAITING_REMINDER':
-      return `Reminder: ticket #${record.ticketId} is still waiting for your response.`
+      return `Reminder: ticket #${record.ticketId} is still waiting for your response. If we don't hear back, it will close automatically.`
+    case 'CLOSED_NO_RESPONSE':
+      return `Ticket #${record.ticketId} was closed because we didn't hear back. Reply to reopen it.`
     case 'MANAGER_TRANSFERRED':
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`
@@ -163,6 +169,7 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   AUTO_CLOSE_WARNING: 'A resolved request is about to close automatically.',
   WAITING_REMINDER: 'Reminders while support is still waiting for your response.',
   LOW_RATING: 'A requester gives one of your tickets 1 or 2 stars.',
+  CLOSED_NO_RESPONSE: "Your request closed because support didn't hear back.",
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

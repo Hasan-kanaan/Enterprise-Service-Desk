@@ -13,6 +13,7 @@ import {
   getTicketHistory,
   getTicketOptions,
   reopenTicket,
+  replyToReopen,
   updateTicket,
 } from '@/services/tickets.service'
 import { getApiErrorMessage, getApiStatus } from '@/services/api'
@@ -31,6 +32,48 @@ import { TicketRatingPanel } from '@/components/TicketRatingPanel'
 import type { NamedOption, TicketInput } from '@/types/tickets'
 
 type Action = 'cancel' | 'close' | 'reopen'
+
+function ReplyToReopen({ ticketId, onReopened }: { ticketId: number; onReopened: () => void }) {
+  const [content, setContent] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!content.trim() || busy) return
+    setBusy(true)
+    try {
+      await replyToReopen(ticketId, content.trim())
+      toast.success('Reply sent and ticket reopened')
+      setContent('')
+      onReopened()
+    } catch (failure) {
+      toast.error(getApiErrorMessage(failure, 'Could not reopen the ticket. Please try again.'))
+      onReopened()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="notice reply-to-reopen" onSubmit={submit}>
+      <strong>Closed because we didn't hear back. Reply to reopen.</strong>
+      <label className="field">
+        <span>Your reply</span>
+        <textarea
+          aria-label="Reply to reopen"
+          rows={3}
+          maxLength={4000}
+          value={content}
+          onChange={(event) => setContent(event.target.value)}
+          placeholder="Answer support's question or add the details they asked for"
+        />
+      </label>
+      <div>
+        <button type="submit" className="button" disabled={!content.trim() || busy}>
+          {busy ? 'Sending…' : 'Send reply and reopen'}
+        </button>
+      </div>
+    </form>
+  )
+}
 export function EmployeeTicketPage() {
   const { ticketId } = useParams()
   const id = Number(ticketId)
@@ -211,16 +254,26 @@ function TicketContent({ id }: { id: number }) {
           edited or reopened.
         </div>
       )}
-      {ticket.status === 'CLOSED' && (
-        <div className="notice">
-          This request is closed. If the issue returns, you can reopen it with a
-          reason.
-        </div>
-      )}
+      {ticket.status === 'CLOSED' &&
+        (ticket.currentCycle?.closeSource === 'NO_RESPONSE' ? (
+          <ReplyToReopen ticketId={id} onReopened={reload} />
+        ) : (
+          <div className="notice">
+            This request is closed. If the issue returns, you can reopen it with a
+            reason.
+          </div>
+        ))}
       {ticket.status === 'WAITING_FOR_EMPLOYEE' && (
         <div className="notice warning" role="status">
           Support is waiting for your input. Send a new message in the
           conversation below to resume work.
+          {ticket.waitingCloseAt && (
+            <>
+              {' '}If we don't hear back by{' '}
+              {formatDate(ticket.waitingCloseAt, true)}, this ticket will close
+              automatically.
+            </>
+          )}
         </div>
       )}
       <nav className="detail-jumps" aria-label="Request sections">
