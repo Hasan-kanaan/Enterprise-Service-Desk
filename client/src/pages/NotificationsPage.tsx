@@ -7,6 +7,7 @@ import { useAppSelector } from '@/hooks/storeHooks'
 import { usePagedList } from '@/hooks/usePagedList'
 import { useListFilters } from '@/hooks/useListFilters'
 import { useResource } from '@/hooks/useResource'
+import { useNotificationChanges } from '@/hooks/useNotificationChanges'
 import { ListContinuation } from '@/components/ListContinuation'
 import { RefreshSurface } from '@/components/RefreshSurface'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
@@ -52,15 +53,29 @@ export function NotificationsPage() {
   const unread = useResource(getUnreadCount)
   const [readIds, setReadIds] = useState<ReadonlySet<number>>(new Set())
   const [busy, setBusy] = useState(false)
+  const [stale, setStale] = useState(false)
   const isRead = (record: Notification) =>
     !!record.readAt || readIds.has(record.id)
   const filtered = !!(status || type)
 
   const reload = () => {
     setReadIds(new Set())
+    setStale(false)
     resource.reload()
     unread.reload()
   }
+
+  useNotificationChanges((kind) => {
+    void unread.refresh()
+    if (!resource.hasPreviousPage) {
+      setReadIds(new Set())
+      setStale(false)
+      resource.reload()
+    } else if (kind !== 'read') {
+      // Don't yank the user back to the top of a list they have paged into.
+      setStale(true)
+    }
+  })
 
   const markOne = async (record: Notification, open: boolean) => {
     if (busy) return
@@ -122,6 +137,14 @@ export function NotificationsPage() {
           )}
         </header>
         <section className="panel">
+          {stale && (
+            <div className="notification-stale" role="status">
+              <span>New notifications are available.</span>
+              <button className="button secondary" onClick={reload}>
+                Show latest
+              </button>
+            </div>
+          )}
           <div className="ticket-tabs" aria-label="Read filter">
             {readFilters.map(([value, label]) => (
               <button

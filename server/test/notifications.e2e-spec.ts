@@ -8,6 +8,7 @@ import { JwtService } from '@nestjs/jwt';
 import request from './http-test';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
+import { NotificationsGateway } from '../src/notifications/notifications.gateway';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { jwtConstants } from '../src/auth/auth.constants';
 import { User, UserRole } from '../generated/prisma/client';
@@ -598,6 +599,67 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
       'cursor=not*base64',
     ])
       await get(`/notifications?${query}`, 'agent').expect(400);
+  });
+
+  it('signals live clients only after the notification transaction commits', async () => {
+    const publish = jest
+      .spyOn(app.get(NotificationsGateway), 'publish')
+      .mockResolvedValue();
+    const waitFor = async (check: () => boolean | Promise<boolean>) => {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (await check()) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error('Timed out waiting for condition');
+    };
+    try {
+      await waitFor(
+        async () =>
+          (
+            await db.$queryRaw<{ count: bigint }[]>`
+              SELECT count(*) AS count FROM pg_stat_activity
+              WHERE datname = current_database()
+                AND query = 'LISTEN notifications_changed'`
+          )[0].count > 0n,
+      );
+      await message().expect(201);
+      await waitFor(() => publish.mock.calls.length > 0);
+      expect(publish).toHaveBeenCalledWith(
+        expect.arrayContaining([users.agent.id, users.manager.id]),
+        'created',
+      );
+      expect(publish.mock.calls[0][0]).not.toContain(users.employee.id);
+
+      publish.mockClear();
+      await patch('/notifications/read-all', 'agent').expect(200);
+      await waitFor(() => publish.mock.calls.length > 0);
+      expect(publish).toHaveBeenCalledWith([users.agent.id], 'read');
+      publish.mockClear();
+      await patch('/notifications/read-all', 'agent').expect(200);
+
+      const functionName = `fail_commit_${randomUUID().replaceAll('-', '')}`;
+      await db.$executeRawUnsafe(
+        `CREATE FUNCTION "${functionName}"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test commit failure'; END $$`,
+      );
+      await db.$executeRawUnsafe(
+        `CREATE CONSTRAINT TRIGGER "${functionName}" AFTER INSERT ON "Notification" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW."ticketId" = ${ticketId}) EXECUTE FUNCTION "${functionName}"()`,
+      );
+      try {
+        const sent = await rows();
+        await message().expect(500);
+        expect(await rows()).toEqual(sent);
+      } finally {
+        await db.$executeRawUnsafe(
+          `DROP TRIGGER "${functionName}" ON "Notification"`,
+        );
+        await db.$executeRawUnsafe(`DROP FUNCTION "${functionName}"()`);
+      }
+      await message().expect(201);
+      await waitFor(() => publish.mock.calls.length > 0);
+      expect(publish).toHaveBeenCalledTimes(1);
+    } finally {
+      publish.mockRestore();
+    }
   });
 
   it('retains notification history without restoring lost collaborator or administrative ticket access', async () => {

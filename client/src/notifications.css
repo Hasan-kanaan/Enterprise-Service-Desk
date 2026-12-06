@@ -49,3 +49,16 @@
   margin-top: 0.4rem;
   font-size: 0.8rem;
 }
+.notification-stale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid #0e7490;
+  border-radius: 0.6rem;
+  background: var(--muted);
+}

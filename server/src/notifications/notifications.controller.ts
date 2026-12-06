@@ -15,6 +15,7 @@ import { requireActiveActor, serializable } from '../prisma/transactions';
 import { Prisma, UserRole } from '../../generated/prisma/client';
 import { after, listPage, listWindow } from '../common/list-query';
 import { NotificationListQuery } from './dto/notification-list.query';
+import { signalNotificationsChanged } from './notification-signal';
 
 type Request = {
   user: { sub: number; role: UserRole; sessionVersion: number };
@@ -89,10 +90,12 @@ export class NotificationsController {
         !(await db.notification.findFirst({ where, select: { id: true } }))
       )
         throw new NotFoundException('Notification not found');
-      await db.notification.updateMany({
+      const { count } = await db.notification.updateMany({
         where: { ...where, readAt: null },
         data: { readAt: new Date() },
       });
+      if (count)
+        await signalNotificationsChanged(db, [request.user.sub], 'read');
       return { success: true };
     });
   }

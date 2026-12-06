@@ -9,7 +9,9 @@ import { pageFixture, historyFixture } from './list-fixture.mjs'
 import assert from 'node:assert/strict'
 import { communicationFixture, submission } from './communication-fixture.mjs'
 import { notificationFixture } from './notification-fixture.mjs'
+import { notificationSocketFixture } from './notification-socket-fixture.mjs'
 const notifications = notificationFixture()
+const liveNotifications = notificationSocketFixture()
 const communication = communicationFixture()
 import { spawn } from 'node:child_process'
 import {
@@ -605,7 +607,9 @@ try {
       const { requestId, request } = data.params
       try {
         const [status, body, lag, cacheControl] =
-          request.method === 'OPTIONS' ? [200, {}] : await response(request)
+          request.method === 'OPTIONS'
+            ? [200, {}]
+            : (await liveNotifications.respond(request)) ?? (await response(request))
         if (lag) await delay(lag)
         await send('Fetch.fulfillRequest', {
           requestId,
@@ -630,7 +634,7 @@ try {
           body: Buffer.from(JSON.stringify(body)).toString('base64'),
         })
       } catch (error) {
-        if (request.url.includes('/analytics') && String(error).includes('Invalid InterceptionId')) return
+        if ((request.url.includes('/analytics') || request.url.includes('/socket.io/')) && String(error).includes('Invalid InterceptionId')) return
         browserErrors.push(String(error))
         await send('Fetch.failRequest', { requestId, errorReason: 'Failed' })
       }

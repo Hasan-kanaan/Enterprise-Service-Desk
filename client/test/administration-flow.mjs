@@ -11,6 +11,7 @@ import { administrationPolish } from './ui-polish.mjs'
 import { accountDirectoryChecks } from './account-directory.mjs'
 import { manualPolish } from './manual-polish.mjs'
 import { pageFixture } from './list-fixture.mjs'
+import { notificationSocketFixture } from './notification-socket-fixture.mjs'
 import { setMultiSelectFilter } from './multi-select-filter.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -25,6 +26,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
+const liveNotifications = notificationSocketFixture()
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const executable =
@@ -693,7 +695,9 @@ try {
           const wait = securityDelay; securityDelay = 0; await delay(wait)
         }
         const [status, body] =
-          request.method === 'OPTIONS' ? [200, {}] : response(request)
+          request.method === 'OPTIONS'
+            ? [200, {}]
+            : (await liveNotifications.respond(request)) ?? response(request)
         if (directoryDelay && request.method === 'GET' && new URL(request.url).pathname === '/users') {
           delayedDirectoryRequest = true
           const wait = directoryDelay
@@ -722,7 +726,7 @@ try {
           body: Buffer.from(JSON.stringify(body)).toString('base64'),
         })
       } catch (error) {
-        if (delayedDirectoryRequest && String(error).includes('Invalid InterceptionId')) return
+        if ((delayedDirectoryRequest || request.url.includes('/socket.io/')) && String(error).includes('Invalid InterceptionId')) return
         browserErrors.push(String(error))
         await send('Fetch.failRequest', { requestId, errorReason: 'Failed' })
       }

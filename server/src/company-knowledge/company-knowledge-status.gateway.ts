@@ -1,4 +1,4 @@
-import { Logger, UnauthorizedException } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   OnGatewayInit,
@@ -11,9 +11,16 @@ import {
   type CompanyKnowledgeSearchIndexStatus,
   type CompanyKnowledgeVersionStatus,
 } from '../../generated/prisma/client';
-import { jwtConstants } from '../auth/auth.constants';
 import { PrismaService } from '../prisma/prisma.service';
 import { securityConfig } from '../security/security.config';
+import {
+  authenticateSocketToken,
+  isSocketAuthFailure,
+  socketIdentityValidator,
+  type SocketIdentity,
+} from '../security/socket-identity';
+
+const ROLES = [UserRole.SUPER_ADMIN] as const;
 
 export const COMPANY_KNOWLEDGE_STATUS_EVENT = 'company-knowledge:status';
 export const COMPANY_KNOWLEDGE_PROCESSING_STAGE = 'Extracting document text';
@@ -29,12 +36,7 @@ export type CompanyKnowledgeStatusPayload = {
 };
 
 type CompanyKnowledgeSocketData = {
-  companyKnowledgeIdentity?: {
-    userId: number;
-    sessionId: string;
-    sessionVersion: number;
-    expiresAt?: number;
-  };
+  companyKnowledgeIdentity?: SocketIdentity;
 };
 type AuthenticatedSocket = Socket<
   DefaultEventsMap,
@@ -89,33 +91,10 @@ export class CompanyKnowledgeStatusGateway implements OnGatewayInit {
       });
       if (!active.length) return;
 
-      const users = await this.prisma.user.findMany({
-        where: {
-          id: {
-            in: [...new Set(active.map(({ identity }) => identity.userId))],
-          },
-        },
-        select: {
-          id: true,
-          role: true,
-          status: true,
-          activatedAt: true,
-          sessionVersion: true,
-          passwordChangeRequired: true,
-        },
-      });
-      const sessions = await this.prisma.userSession.findMany({
-        where: {
-          id: {
-            in: [...new Set(active.map(({ identity }) => identity.sessionId))],
-          },
-          revokedAt: null,
-        },
-        select: { id: true, userId: true },
-      });
-      const usersById = new Map(users.map((user) => [user.id, user]));
-      const sessionsById = new Map(
-        sessions.map((session) => [session.id, session]),
+      const valid = await socketIdentityValidator(
+        this.prisma,
+        active.map(({ identity }) => identity),
+        ROLES,
       );
       const version =
         await this.prisma.companyKnowledgeDocumentVersion.findUnique({
@@ -144,20 +123,7 @@ export class CompanyKnowledgeStatusGateway implements OnGatewayInit {
       };
 
       for (const { socket, identity } of active) {
-        const user = usersById.get(identity.userId);
-        const session = sessionsById.get(identity.sessionId);
-        if (
-          !user ||
-          user.role !== UserRole.SUPER_ADMIN ||
-          user.status !== 'ACTIVE' ||
-          !user.activatedAt ||
-          user.sessionVersion !== identity.sessionVersion ||
-          user.passwordChangeRequired ||
-          !session ||
-          session.userId !== identity.userId ||
-          (identity.expiresAt !== undefined &&
-            identity.expiresAt <= Math.floor(Date.now() / 1000))
-        ) {
+        if (!valid(identity)) {
           socket.disconnect(true);
           continue;
         }
@@ -173,68 +139,15 @@ export class CompanyKnowledgeStatusGateway implements OnGatewayInit {
     next: (error?: Error) => void,
   ) {
     try {
-      const token: unknown = socket.handshake.auth?.token;
-      if (typeof token !== 'string' || token.length > 8192)
-        throw new UnauthorizedException();
-      const payload = await this.jwt.verifyAsync<{
-        sub: number;
-        sid?: string;
-        sessionVersion?: number;
-        exp?: number;
-      }>(token, { secret: jwtConstants.secret });
-      if (
-        !Number.isInteger(payload.sub) ||
-        payload.sub < 1 ||
-        typeof payload.sid !== 'string' ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          payload.sid,
-        ) ||
-        !Number.isInteger(payload.sessionVersion)
-      )
-        throw new UnauthorizedException();
-
-      const user = await this.prisma.user.findUnique({
-        where: { id: payload.sub },
-        select: {
-          id: true,
-          role: true,
-          status: true,
-          activatedAt: true,
-          sessionVersion: true,
-          passwordChangeRequired: true,
-        },
-      });
-      if (
-        !user ||
-        user.role !== UserRole.SUPER_ADMIN ||
-        user.status !== 'ACTIVE' ||
-        !user.activatedAt ||
-        user.sessionVersion !== payload.sessionVersion ||
-        user.passwordChangeRequired
-      )
-        throw new UnauthorizedException();
-
-      const session = await this.prisma.userSession.findFirst({
-        where: { id: payload.sid, userId: user.id, revokedAt: null },
-        select: { id: true },
-      });
-      if (!session) throw new UnauthorizedException();
-
-      socket.data.companyKnowledgeIdentity = {
-        userId: user.id,
-        sessionId: session.id,
-        sessionVersion: user.sessionVersion,
-        expiresAt: payload.exp,
-      };
+      socket.data.companyKnowledgeIdentity = await authenticateSocketToken(
+        this.jwt,
+        this.prisma,
+        socket.handshake.auth?.token,
+        ROLES,
+      );
       next();
     } catch (error) {
-      if (
-        error instanceof UnauthorizedException ||
-        (error instanceof Error &&
-          ['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(
-            error.name,
-          ))
-      ) {
+      if (isSocketAuthFailure(error)) {
         next(new Error('Unauthorized'));
         return;
       }

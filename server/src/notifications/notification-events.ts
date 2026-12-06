@@ -1,3 +1,4 @@
+import { signalNotificationsChanged } from './notification-signal';
 import {
   NotificationType,
   Prisma,
@@ -35,10 +36,15 @@ export async function notify(
     },
     select: { id: true },
   });
-  if (active.length)
-    await db.notification.createMany({
-      data: active.map(({ id }) => ({ ...event, recipientUserId: id })),
-    });
+  if (!active.length) return;
+  await db.notification.createMany({
+    data: active.map(({ id }) => ({ ...event, recipientUserId: id })),
+  });
+  await signalNotificationsChanged(
+    db,
+    active.map(({ id }) => id),
+    'created',
+  );
 }
 
 export async function supportRecipients(

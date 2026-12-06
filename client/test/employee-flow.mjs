@@ -9,7 +9,9 @@ import { pageFixture, historyFixture } from './list-fixture.mjs'
 import assert from 'node:assert/strict'
 import { communicationFixture, submission } from './communication-fixture.mjs'
 import { notificationFixture } from './notification-fixture.mjs'
+import { notificationSocketFixture } from './notification-socket-fixture.mjs'
 const notifications = notificationFixture()
+const liveNotifications = notificationSocketFixture()
 const communication = communicationFixture()
 const requesterAi = requesterAiFixture()
 let slowOlder = false
@@ -351,8 +353,10 @@ try {
     if (data.method === 'Fetch.requestPaused') {
       const { requestId, request } = data.params
       try {
+        const live =
+          request.method === 'OPTIONS' ? null : await liveNotifications.respond(request)
         const [status, body, lag] =
-          request.method === 'OPTIONS' ? [200, {}] : response(request)
+          request.method === 'OPTIONS' ? [200, {}] : live ?? response(request)
         if (lag) await delay(lag)
         if (slowOlder && new URL(request.url).searchParams.has('cursor') && new URL(request.url).pathname.endsWith('/messages')) await delay(800)
         if (new URL(request.url).searchParams.get('search') === 'scale slow') await delay(1000)
@@ -378,7 +382,7 @@ try {
           body: (Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body))).toString('base64'),
         })
       } catch (error) {
-        if (new URL(request.url).searchParams.get('search') === 'scale slow' && String(error).includes('Invalid InterceptionId')) return
+        if ((new URL(request.url).searchParams.get('search') === 'scale slow' || new URL(request.url).pathname.startsWith('/socket.io/')) && String(error).includes('Invalid InterceptionId')) return
         browserErrors.push(String(error))
         await send('Fetch.failRequest', { requestId, errorReason: 'Failed' })
       }
@@ -530,6 +534,18 @@ try {
   await click('Mark all read')
   await waitText('You are all caught up.')
   assert(notifications.records.filter((n) => n.recipientUserId === 10).every((n) => n.readAt))
+  await until(() => liveNotifications.connected, 'live notification socket')
+  assert(liveNotifications.tokens.at(-1)?.startsWith('token-'))
+  notifications.add(10, 'SUPPORT_MESSAGE', 142, null, { id: 3, displayName: 'Live Agent' })
+  liveNotifications.push('created')
+  await waitText('Live Agent from support replied on ticket #142.')
+  await waitText('1 unread')
+  await until(() => evaluate(`!!document.querySelector('[aria-label="1 unread notifications"]')`), 'bell badge from live signal')
+  notifications.records.at(-1).readAt = new Date().toISOString()
+  liveNotifications.push('read')
+  await waitText('You are all caught up.')
+  await until(() => evaluate(`!document.querySelector('.notification-badge')`), 'bell cleared from live signal')
+  console.log('PASS: live notification signals refresh the page and bell without reload')
   await navigate('/tickets/142')
   await waitText('Request #142')
   console.log('PASS: notifications page actor text, paging, read and type filters, open and mark all read')

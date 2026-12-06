@@ -6,6 +6,7 @@ import '@/notifications.css'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useResource } from '@/hooks/useResource'
+import { useNotificationChanges } from '@/hooks/useNotificationChanges'
 import type { UserRole } from '@/types/auth'
 import {
   getNotifications,
@@ -22,6 +23,7 @@ import { Modal } from './Modal'
 export function NotificationBell({ role }: { role: UserRole }) {
   const resource = useResource(getNotifications)
   const { reload } = resource
+  useNotificationChanges(() => void resource.refresh())
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
