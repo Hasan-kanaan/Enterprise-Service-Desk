@@ -1054,6 +1054,19 @@ model HelpArticleEmbedding {
   article   HelpArticle                @relation(fields: [articleId], references: [id], onDelete: Cascade)
 }
 
+/// Cached Gemini embeddings of search text, keyed by SHA-256 of the model and
+/// normalized text, so repeated searches cost no API call. Unused rows expire.
+model HelpQueryEmbedding {
+  fingerprint String                     @id @db.Char(64)
+  model       String                     @db.VarChar(100)
+  embedding   Unsupported("vector(768)")
+  createdAt   DateTime                   @default(now())
+  lastUsedAt  DateTime                   @default(now())
+
+  @@index([lastUsedAt])
+  @@index([createdAt])
+}
+
 /// One "Was this helpful?" answer per person per article; they can change it.
 model HelpArticleFeedback {
   articleId Int

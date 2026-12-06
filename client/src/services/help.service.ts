@@ -110,3 +110,27 @@ export const searchPublishedArticles = async (search: string, signal?: AbortSign
 /** The line an attached article adds to a reply; message text turns `/help/N` into a link. */
 export const articleReference = (article: Pick<HelpArticleSummary, 'id' | 'title'>) =>
   `Help article: ${article.title} /help/${article.id}`
+
+export type HelpSuggestion = {
+  id: number
+  title: string
+  excerpt: string
+  matchedBy: 'keyword' | 'meaning' | 'both'
+}
+export type HelpSuggestions = { mode: 'HYBRID' | 'KEYWORD'; articles: HelpSuggestion[] }
+/** Matches the server: shorter text gets no suggestions and costs no request. */
+export const HELP_SUGGESTION_MIN_CHARS = 20
+export const normalizeSuggestionText = (text: string) =>
+  text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 2000)
+
+const suggestionCache = new Map<string, HelpSuggestions>()
+/** Articles that might answer the typed text; repeated text is answered from memory. */
+export async function suggestHelpArticles(text: string, signal?: AbortSignal) {
+  const key = normalizeSuggestionText(text)
+  const cached = suggestionCache.get(key)
+  if (cached) return cached
+  const result = (await api.post<HelpSuggestions>('/help/suggestions', { text: key }, { signal })).data
+  if (suggestionCache.size >= 50) suggestionCache.delete(suggestionCache.keys().next().value!)
+  suggestionCache.set(key, result)
+  return result
+}

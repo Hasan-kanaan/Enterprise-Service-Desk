@@ -4,11 +4,25 @@ import { AuthGuard } from '../auth/auth.guard';
 import { jwtConstants } from '../auth/auth.constants';
 import { HelpArticlesController } from './help-articles.controller';
 import { HelpArticlesService } from './help-articles.service';
+import { HelpSearchController } from './help-search.controller';
+import { HelpSearchLimiter, HelpSearchService } from './help-search.service';
+import { HelpEmbeddingWorker } from './help-embedding.worker';
+import { CompanyKnowledgeEmbeddingProvider } from '../company-knowledge/company-knowledge-embedding.provider';
 
 @Module({
   imports: [JwtModule.register({ secret: jwtConstants.secret })],
-  controllers: [HelpArticlesController],
-  providers: [AuthGuard, HelpArticlesService],
+  controllers: [HelpArticlesController, HelpSearchController],
+  providers: [
+    AuthGuard,
+    HelpArticlesService,
+    HelpSearchService,
+    HelpSearchLimiter,
+    HelpEmbeddingWorker,
+    {
+      provide: CompanyKnowledgeEmbeddingProvider,
+      useFactory: () => new CompanyKnowledgeEmbeddingProvider(),
+    },
+  ],
   exports: [HelpArticlesService],
 })
 export class HelpModule {}

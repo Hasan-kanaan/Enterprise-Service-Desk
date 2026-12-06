@@ -71,10 +71,10 @@ export function SystemSettingsPage() {
           </section>
           <section className="panel" aria-labelledby="help-search-settings">
             <h2 id="help-search-settings">Help article search</h2>
-            <p className="muted">Used for article suggestions while employees describe a problem, and for help center search.</p>
+            <p className="muted">Used for the article suggestions employees see while describing a new ticket.</p>
             {([
-              ['HYBRID', 'Hybrid (recommended)', 'Keyword and meaning-based search together. Finds "can\'t connect from home" for a VPN article. Uses a cached Gemini embedding call for new search text.'],
-              ['KEYWORD', 'Keyword only', 'Full-text search with typo tolerance. No AI calls; finds articles that share words with the search.'],
+              ['HYBRID', 'Hybrid (recommended)', 'Keyword and meaning-based search together, so "can\'t connect from home" finds a VPN article. New search text costs one Gemini call; repeated text is cached. Falls back to keywords at the usage limits.'],
+              ['KEYWORD', 'Keyword only', 'Full-text search: finds articles that share words with what was typed, with title matches ranked higher. No AI calls.'],
             ] as const).map(([value, label, help]) => (
               <label key={value} className="check-option settings-switch">
                 <input

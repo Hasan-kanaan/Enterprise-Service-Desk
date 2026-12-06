@@ -95,6 +95,7 @@ const ownership = {
   agent: { id: 31, displayName: 'Ali' },
 }
 const features = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID' }
+const suggestionRequests = []
 let tickets = []
 let cycles = []
 let rating = null
@@ -213,6 +214,10 @@ function response(request) {
   }
   if (path.startsWith('/notifications')) return notifications.respond(request, 10)
   if (path === '/settings/features') return [200, features]
+  if (path === '/help/suggestions') {
+    suggestionRequests.push(body.text)
+    return [200, { mode: 'HYBRID', articles: body.text.includes('vpn') ? [{ id: 7, title: 'Fix VPN drops', excerpt: 'Update the client and reconnect.', matchedBy: 'both' }] : [] }]
+  }
   if (path === '/ticket-options')
     return [
       200,
@@ -470,6 +475,12 @@ try {
   await waitText('Enter a title.')
   await fill('#ticket-title', 'VPN disconnects during calls')
   await fill('#ticket-description', 'The connection drops every few minutes.')
+  await waitText('Articles that might help')
+  assert.equal(await evaluate(`document.querySelector('.help-suggestions a').getAttribute('href')`), '/help/7')
+  assert.equal(await evaluate(`document.querySelector('.help-suggestions a').target`), '_blank')
+  assert.equal(suggestionRequests.length, 1, 'one request after typing pauses')
+  assert.equal(suggestionRequests[0], 'vpn disconnects during calls the connection drops every few minutes.')
+  console.log('PASS: help article suggestions appear after typing pauses and open in a new tab')
   await fill('#ticket-category', '4')
   await checkLabel('Beirut')
   await checkLabel('Operations')

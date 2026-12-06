@@ -91,6 +91,7 @@ export function CreateTicketPage() {
               <TicketForm
                 key={userId}
                 allowAiAssistance
+                suggestArticles
                 initial={
                   draft ?? {
                     title: '',

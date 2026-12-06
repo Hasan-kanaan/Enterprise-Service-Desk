@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { AttachmentPicker } from './Attachments'
 import { TicketDraftAssistance } from './TicketDraftAssistance'
 import { VoiceDictation } from './VoiceDictation'
+import { HelpSuggestions } from './HelpSuggestions'
 import { useForm, useWatch } from 'react-hook-form'
 import type {
   TicketInput,
@@ -25,6 +26,8 @@ type Props = {
   onSave: (values: TicketInput, files?: File[]) => Promise<void>
   allowAttachments?: boolean
   allowAiAssistance?: boolean
+  /** Show help articles that might answer the request (new tickets). */
+  suggestArticles?: boolean
   onCancel: () => void
   submitLabel: string
   locked?: boolean
@@ -51,6 +54,7 @@ export function TicketForm({
   locked = false,
   allowAttachments = false,
   allowAiAssistance = false,
+  suggestArticles = false,
 }: Props) {
   const options = {
     ...activeOptions,
@@ -220,6 +224,11 @@ export function TicketForm({
             <p id="description-error" className="field-error">
               {errors.description.message}
             </p>
+          )}
+          {suggestArticles && (
+            <HelpSuggestions
+              text={`${values.title ?? ''} ${values.description ?? ''}`}
+            />
           )}
           {allowAiAssistance && (
             <div className="ticket-ai-tools">

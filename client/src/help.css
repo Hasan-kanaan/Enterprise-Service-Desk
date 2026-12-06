@@ -117,3 +117,27 @@
   display: grid;
   gap: 4px;
 }
+.help-suggestions {
+  border: 1px solid var(--border, #d0d7de);
+  border-left: 4px solid var(--accent, #2f6feb);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 8px 0 12px;
+}
+.help-suggestions h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+.help-suggestions ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.help-suggestions li p {
+  margin: 2px 0 0;
+}
