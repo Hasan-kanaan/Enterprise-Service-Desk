@@ -19,6 +19,23 @@ export type SystemSettings = FeatureSettings & {
   notificationEmailDelaySeconds: number
   helpSearchHourlyLimit: number
   helpSearchDailyLimit: number
+} & SlaSettings
+/** Default priority, response targets (minutes) and business hours. */
+export type SlaSettings = {
+  defaultPriority: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
+  slaCriticalResponseMinutes: number
+  slaCriticalResolutionMinutes: number
+  slaHighResponseMinutes: number
+  slaHighResolutionMinutes: number
+  slaMediumResponseMinutes: number
+  slaMediumResolutionMinutes: number
+  slaLowResponseMinutes: number
+  slaLowResolutionMinutes: number
+  slaCriticalAroundClock: boolean
+  businessTimezone: string
+  businessDays: number[]
+  businessDayStartMinute: number
+  businessDayEndMinute: number
 }
 export const getSystemSettings = async (signal?: AbortSignal) =>
   (await api.get<SystemSettings>('/settings', { signal })).data

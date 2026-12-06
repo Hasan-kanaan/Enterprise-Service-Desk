@@ -23,6 +23,15 @@ export class ListTicketsDto extends ListQuery {
   @IsOptional()
   @IsIn(['low', 'neutral', 'high', 'unrated'])
   rating?: string;
+
+  /** Comma-separated priorities, e.g. HIGH,CRITICAL. */
+  @IsOptional()
+  priorities?: string;
+
+  /** overdue = past due now; due_soon = in the last quarter of its window. */
+  @IsOptional()
+  @IsIn(['overdue', 'due_soon'])
+  sla?: string;
 }
 
 export class ListSubtasksDto extends ListQuery {

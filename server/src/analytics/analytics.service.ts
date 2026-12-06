@@ -5,8 +5,9 @@ import {
   AnalyticsHelp,
   AnalyticsRatings,
   AnalyticsResponse,
+  AnalyticsSla,
 } from './analytics.dto';
-import { analyticsSql, helpSql, ratingsSql } from './analytics.query';
+import { analyticsSql, helpSql, ratingsSql, slaSql } from './analytics.query';
 
 export function analyticsRange(query: AnalyticsQueryDto, now = new Date()) {
   const days = query.days ?? '30';
@@ -28,9 +29,11 @@ export class AnalyticsService {
     now = new Date(),
   ): Promise<AnalyticsResponse> {
     const range = analyticsRange(query, now);
-    const [[row], [ratings], [help]] = await Promise.all([
+    const [[row], [ratings], [help], [sla]] = await Promise.all([
       this.prisma.$queryRaw<
-        { data: Omit<AnalyticsResponse, 'range' | 'ratings' | 'help'> }[]
+        {
+          data: Omit<AnalyticsResponse, 'range' | 'ratings' | 'help' | 'sla'>;
+        }[]
       >(analyticsSql(range.from, range.to)),
       this.prisma.$queryRaw<{ data: AnalyticsRatings }[]>(
         ratingsSql(range.from, range.to),
@@ -38,11 +41,15 @@ export class AnalyticsService {
       this.prisma.$queryRaw<{ data: AnalyticsHelp }[]>(
         helpSql(range.from, range.to),
       ),
+      this.prisma.$queryRaw<{ data: AnalyticsSla }[]>(
+        slaSql(range.from, range.to),
+      ),
     ]);
     return {
       ...row.data,
       ratings: ratings.data,
       help: help.data,
+      sla: sla.data,
       range: {
         days: range.days,
         from: range.from.toISOString(),

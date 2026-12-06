@@ -276,6 +276,7 @@ model User {
   helpSolvedClicks                  HelpSolvedClick[]
   categoryFormVersions              CategoryFormVersion[]                @relation("CategoryFormVersionCreator")
   ticketFormSubmissions             TicketFormSubmission[]               @relation("TicketFormSubmissionCreator")
+  ticketPriorityChanges             TicketPriorityChange[]               @relation("TicketPriorityChanger")
 
   @@index([role, status, id])
 }
@@ -495,54 +496,67 @@ model TicketTag {
 }
 
 model Ticket {
-  clientRequestId       String?                     @db.VarChar(128)
-  creationHash          String?                     @db.VarChar(64)
-  attachments           Attachment[]
-  notifications         Notification[]
-  id                    Int                         @id @default(autoincrement())
-  title                 String                      @db.VarChar(200)
-  description           String                      @db.Text
-  requesterId           Int
-  categoryId            Int
-  priority              TicketPriority              @default(MEDIUM)
-  status                TicketStatus                @default(NEW)
-  allRegions            Boolean                     @default(false)
-  allDepartments        Boolean                     @default(false)
-  assignedTeamId        Int?
-  assignedManagerId     Int?
-  assignedAgentId       Int?
-  aiSuggestedCategoryId Int?
-  aiSuggestedPriority   TicketPriority?
-  aiSuggestedTeamId     Int?
-  aiSuggestedAgentId    Int?
-  aiConfidence          Decimal?                    @db.Decimal(5, 4)
-  aiReason              String?                     @db.Text
-  aiReviewedAt          DateTime?
-  aiReviewedById        Int?
-  resolvedAt            DateTime?
-  waitingSince          DateTime?
-  closedAt              DateTime?
-  createdAt             DateTime                    @default(now())
-  updatedAt             DateTime                    @updatedAt
-  requester             User                        @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
-  category              TicketCategory              @relation("TicketCategory", fields: [categoryId], references: [id], onDelete: Restrict)
-  affectedRegions       TicketRegion[]
-  affectedDepartments   TicketDepartment[]
-  assignedTeam          Team?                       @relation("TicketAssignedTeam", fields: [assignedTeamId], references: [id], onDelete: SetNull)
-  assignedManager       User?                       @relation("TicketAssignedManager", fields: [assignedManagerId], references: [id], onDelete: Restrict)
-  assignedAgent         User?                       @relation("TicketAssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
-  suggestedCategory     TicketCategory?             @relation("TicketSuggestedCategory", fields: [aiSuggestedCategoryId], references: [id], onDelete: SetNull)
-  suggestedTeam         Team?                       @relation("TicketSuggestedTeam", fields: [aiSuggestedTeamId], references: [id], onDelete: SetNull)
-  suggestedAgent        User?                       @relation("TicketSuggestedAgent", fields: [aiSuggestedAgentId], references: [id], onDelete: SetNull)
-  aiReviewedBy          User?                       @relation("TicketAiReviewer", fields: [aiReviewedById], references: [id], onDelete: SetNull)
-  tags                  TicketTagOnTicket[]
-  aiSuggestedTags       TicketSuggestedTag[]
-  subtasks              Subtask[]
-  workCycles            TicketWorkCycle[]
-  ratings               TicketRating[]
-  knowledgeSuggestions  TicketKnowledgeSuggestion[]
-  helpArticles          HelpArticle[]
-  formSubmissions       TicketFormSubmission[]
+  clientRequestId          String?                     @db.VarChar(128)
+  creationHash             String?                     @db.VarChar(64)
+  attachments              Attachment[]
+  notifications            Notification[]
+  id                       Int                         @id @default(autoincrement())
+  title                    String                      @db.VarChar(200)
+  description              String                      @db.Text
+  requesterId              Int
+  categoryId               Int
+  priority                 TicketPriority              @default(MEDIUM)
+  status                   TicketStatus                @default(NEW)
+  allRegions               Boolean                     @default(false)
+  allDepartments           Boolean                     @default(false)
+  assignedTeamId           Int?
+  assignedManagerId        Int?
+  assignedAgentId          Int?
+  aiSuggestedCategoryId    Int?
+  aiSuggestedPriority      TicketPriority?
+  aiSuggestedTeamId        Int?
+  aiSuggestedAgentId       Int?
+  aiConfidence             Decimal?                    @db.Decimal(5, 4)
+  aiReason                 String?                     @db.Text
+  aiReviewedAt             DateTime?
+  aiReviewedById           Int?
+  resolvedAt               DateTime?
+  waitingSince             DateTime?
+  closedAt                 DateTime?
+  /// Response targets (SLA), computed from the priority and business hours.
+  firstResponseDueAt       DateTime?
+  /// "Due soon" starts here: the last quarter of the first-response window.
+  firstResponseWarnAt      DateTime?
+  /// First public reply from support (or resolution, if that came first).
+  firstRespondedAt         DateTime?
+  resolutionDueAt          DateTime?
+  resolutionWarnAt         DateTime?
+  /// Resolution is measured from creation, or from the latest reopen.
+  resolutionClockStartedAt DateTime?
+  /// Time spent waiting on the requester in this cycle; it extends resolution.
+  slaPausedMinutes         Int                         @default(0)
+  priorityChanges          TicketPriorityChange[]
+  createdAt                DateTime                    @default(now())
+  updatedAt                DateTime                    @updatedAt
+  requester                User                        @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  category                 TicketCategory              @relation("TicketCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  affectedRegions          TicketRegion[]
+  affectedDepartments      TicketDepartment[]
+  assignedTeam             Team?                       @relation("TicketAssignedTeam", fields: [assignedTeamId], references: [id], onDelete: SetNull)
+  assignedManager          User?                       @relation("TicketAssignedManager", fields: [assignedManagerId], references: [id], onDelete: Restrict)
+  assignedAgent            User?                       @relation("TicketAssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  suggestedCategory        TicketCategory?             @relation("TicketSuggestedCategory", fields: [aiSuggestedCategoryId], references: [id], onDelete: SetNull)
+  suggestedTeam            Team?                       @relation("TicketSuggestedTeam", fields: [aiSuggestedTeamId], references: [id], onDelete: SetNull)
+  suggestedAgent           User?                       @relation("TicketSuggestedAgent", fields: [aiSuggestedAgentId], references: [id], onDelete: SetNull)
+  aiReviewedBy             User?                       @relation("TicketAiReviewer", fields: [aiReviewedById], references: [id], onDelete: SetNull)
+  tags                     TicketTagOnTicket[]
+  aiSuggestedTags          TicketSuggestedTag[]
+  subtasks                 Subtask[]
+  workCycles               TicketWorkCycle[]
+  ratings                  TicketRating[]
+  knowledgeSuggestions     TicketKnowledgeSuggestion[]
+  helpArticles             HelpArticle[]
+  formSubmissions          TicketFormSubmission[]
 
   @@unique([requesterId, clientRequestId])
   @@index([requesterId, createdAt, id])
@@ -554,6 +568,22 @@ model Ticket {
   @@index([status])
   @@index([assignedTeamId, createdAt, id])
   @@index([assignedAgentId, createdAt, id])
+  @@index([status, firstResponseDueAt])
+  @@index([status, resolutionDueAt])
+}
+
+/// Who changed a ticket's priority, and from what. Append-only.
+model TicketPriorityChange {
+  id           Int            @id @default(autoincrement())
+  ticketId     Int
+  fromPriority TicketPriority
+  toPriority   TicketPriority
+  changedById  Int?
+  createdAt    DateTime       @default(now())
+  ticket       Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  changedBy    User?          @relation("TicketPriorityChanger", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
 }
 
 enum TicketKnowledgeSuggestionBasis {
@@ -1188,6 +1218,25 @@ model SystemSettings {
   helpSearchHourlyLimit         Int            @default(20)
   /// New help-search embeddings per day across everyone.
   helpSearchDailyLimit          Int            @default(1000)
+  /// Priority given to new tickets; managers and team leads change it.
+  defaultPriority               TicketPriority @default(MEDIUM)
+  /// Response targets in minutes of business time (wall-clock for Critical
+  /// when slaCriticalAroundClock is on).
+  slaCriticalResponseMinutes    Int            @default(60)
+  slaCriticalResolutionMinutes  Int            @default(480)
+  slaHighResponseMinutes        Int            @default(240)
+  slaHighResolutionMinutes      Int            @default(960)
+  slaMediumResponseMinutes      Int            @default(480)
+  slaMediumResolutionMinutes    Int            @default(2400)
+  slaLowResponseMinutes         Int            @default(960)
+  slaLowResolutionMinutes       Int            @default(4800)
+  slaCriticalAroundClock        Boolean        @default(true)
+  /// The company's business hours: IANA timezone, ISO weekdays (1 = Monday)
+  /// and the working day in minutes after midnight.
+  businessTimezone              String         @default("UTC") @db.VarChar(64)
+  businessDays                  Int[]          @default([1, 2, 3, 4, 5])
+  businessDayStartMinute        Int            @default(540)
+  businessDayEndMinute          Int            @default(1020)
   updatedById                   Int?
   updatedAt                     DateTime       @default(now()) @updatedAt
 }

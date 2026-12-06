@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -9,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { requireActiveActor } from '../prisma/transactions';
 import { UpdateSystemSettingsDto } from './system-settings.dto';
 import type { UserRole } from '../../generated/prisma/client';
+import { validTimezone } from '../tickets/sla';
 import {
   RuntimeSettings,
   SETTINGS_DEFAULTS,
@@ -87,6 +89,16 @@ export class SystemSettingsService implements OnModuleInit, OnModuleDestroy {
     actor: { id: number; role: UserRole; sessionVersion?: number },
     dto: UpdateSystemSettingsDto,
   ) {
+    if (
+      dto.businessTimezone !== undefined &&
+      !validTimezone(dto.businessTimezone)
+    )
+      throw new BadRequestException('Unknown timezone');
+    const current = await this.get();
+    const start = dto.businessDayStartMinute ?? current.businessDayStartMinute;
+    const end = dto.businessDayEndMinute ?? current.businessDayEndMinute;
+    if (start >= end)
+      throw new BadRequestException('The working day must end after it starts');
     await this.prisma.$transaction(async (db) => {
       await requireActiveActor(db, actor);
       await db.systemSettings.upsert({

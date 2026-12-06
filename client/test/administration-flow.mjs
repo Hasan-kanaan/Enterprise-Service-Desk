@@ -82,7 +82,7 @@ let setupDelay = 0, setupFailure = null, setupDeliveryFailed = false
 let requesterDenial = false
 const requests = []
 const mutations = []
-const settings = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID', autoCloseAfterHours: 72, autoCloseWarningHours: 24, waitingReminderAfterHours: 48, waitingReminderMax: 2, waitingAutoCloseAfterHours: 168, notificationEmailDelaySeconds: 120, helpSearchHourlyLimit: 20, helpSearchDailyLimit: 1000 }
+const settings = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID', autoCloseAfterHours: 72, autoCloseWarningHours: 24, waitingReminderAfterHours: 48, waitingReminderMax: 2, waitingAutoCloseAfterHours: 168, notificationEmailDelaySeconds: 120, helpSearchHourlyLimit: 20, helpSearchDailyLimit: 1000, defaultPriority: 'MEDIUM', slaCriticalResponseMinutes: 60, slaCriticalResolutionMinutes: 480, slaHighResponseMinutes: 240, slaHighResolutionMinutes: 960, slaMediumResponseMinutes: 480, slaMediumResolutionMinutes: 2400, slaLowResponseMinutes: 960, slaLowResolutionMinutes: 4800, slaCriticalAroundClock: true, businessTimezone: 'UTC', businessDays: [1, 2, 3, 4, 5], businessDayStartMinute: 540, businessDayEndMinute: 1020 }
 let user = {
   id: 1,
   displayName: 'Admin user',
@@ -1545,8 +1545,12 @@ try {
     await click('Save ticket timing')
     await until(() => settings.autoCloseAfterHours === 48, 'timing saved')
     assert.equal(settings.waitingReminderMax, 2, 'only changed fields are sent')
+    await fill('[aria-label="Critical first response target in hours"]', '0.5')
+    await click('Save priority & targets')
+    await until(() => settings.slaCriticalResponseMinutes === 30, 'targets saved in minutes')
+    assert.equal(settings.slaHighResponseMinutes, 240, 'only changed targets are sent')
     user = saved
-    console.log('PASS: super admin AI switches, search mode, search limits and ticket timings save immediately; admins do not see them')
+    console.log('PASS: super admin AI switches, search mode, search limits, ticket timings and response targets save immediately; admins do not see them')
   }
   await navigate('/admin/accounts')
   await waitText('Accounts')

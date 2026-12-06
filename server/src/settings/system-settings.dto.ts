@@ -1,4 +1,20 @@
-import { IsBoolean, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+
+/** Response targets: 1 minute to 90 business days of 24 hours. */
+const SLA_MAX = 90 * 24 * 60;
 
 export class UpdateSystemSettingsDto {
   @IsOptional()
@@ -68,4 +84,89 @@ export class UpdateSystemSettingsDto {
   @Min(0)
   @Max(100000)
   helpSearchDailyLimit?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(SLA_MAX)
+  slaCriticalResponseMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(SLA_MAX)
+  slaCriticalResolutionMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(SLA_MAX)
+  slaHighResponseMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(SLA_MAX)
+  slaHighResolutionMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(SLA_MAX)
+  slaMediumResponseMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(SLA_MAX)
+  slaMediumResolutionMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(SLA_MAX)
+  slaLowResponseMinutes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(SLA_MAX)
+  slaLowResolutionMinutes?: number;
+
+  @IsOptional()
+  @IsIn(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])
+  defaultPriority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+  @IsOptional()
+  @IsBoolean()
+  slaCriticalAroundClock?: boolean;
+
+  /** IANA timezone such as Asia/Beirut; checked by the service. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  businessTimezone?: string;
+
+  /** ISO weekdays, 1 = Monday … 7 = Sunday. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(7)
+  @ArrayUnique()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(7, { each: true })
+  businessDays?: number[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1439)
+  businessDayStartMinute?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  businessDayEndMinute?: number;
 }

@@ -1,6 +1,7 @@
 import { Prisma } from '../../generated/prisma/client';
 import type { Ticket } from '../../generated/prisma/client';
 import { autoCloseAt, waitingAutoCloseAt } from './auto-close.config';
+import { slaSummary } from './sla';
 
 export function mapTicketMutation(ticket: Ticket) {
   const { creationHash, clientRequestId, ...visible } = ticket;
@@ -112,6 +113,7 @@ export function mapTicket(
   return {
     ...scalars,
     autoCloseAt: autoCloseAt(ticket),
+    sla: slaSummary(ticket),
     waitingCloseAt: waitingAutoCloseAt(ticket),
     tagIds: tags.map((tag) => tag.tagId),
     tags: tags.map((link) => link.tag),

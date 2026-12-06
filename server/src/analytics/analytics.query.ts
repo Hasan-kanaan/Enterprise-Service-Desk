@@ -213,3 +213,45 @@ SELECT jsonb_build_object(
     FROM (SELECT * FROM rows ORDER BY suggestion_opens + other_opens DESC, solved DESC, id LIMIT 20) top), '[]'::jsonb)
 ) AS data`;
 }
+
+/**
+ * Response targets met on time. First response counts tickets answered in the
+ * period, plus unanswered tickets whose target fell in it (missed). Resolution
+ * counts tickets resolved in the period. "Overdue now" is the live backlog.
+ */
+export function slaSql(from: Date, to: Date) {
+  return Prisma.sql`
+WITH fr AS MATERIALIZED (
+  SELECT priority, ("firstRespondedAt" IS NOT NULL AND "firstRespondedAt" <= "firstResponseDueAt") AS met
+  FROM "Ticket"
+  WHERE "firstResponseDueAt" IS NOT NULL AND status <> 'CANCELLED' AND (
+    ("firstRespondedAt" >= ${from} AND "firstRespondedAt" < ${to})
+    OR ("firstRespondedAt" IS NULL AND "firstResponseDueAt" >= ${from} AND "firstResponseDueAt" < ${to})
+  )
+), res AS MATERIALIZED (
+  SELECT priority, "resolvedAt" <= "resolutionDueAt" AS met
+  FROM "Ticket"
+  WHERE "resolutionDueAt" IS NOT NULL AND "resolvedAt" >= ${from} AND "resolvedAt" < ${to}
+    AND status IN ('RESOLVED', 'CLOSED')
+), overdue AS MATERIALIZED (
+  SELECT priority FROM "Ticket"
+  WHERE status IN ('NEW','ASSIGNED','IN_PROGRESS','WAITING_FOR_EMPLOYEE','BLOCKED') AND (
+    ("firstRespondedAt" IS NULL AND "firstResponseDueAt" < ${to})
+    OR (status <> 'WAITING_FOR_EMPLOYEE' AND "resolutionDueAt" < ${to})
+  )
+)
+SELECT jsonb_build_object(
+  'firstResponse', jsonb_build_object('total', (SELECT count(*) FROM fr)::int,
+    'met', (SELECT count(*) FROM fr WHERE met)::int),
+  'resolution', jsonb_build_object('total', (SELECT count(*) FROM res)::int,
+    'met', (SELECT count(*) FROM res WHERE met)::int),
+  'overdueNow', (SELECT count(*) FROM overdue)::int,
+  'priorities', (SELECT jsonb_agg(jsonb_build_object('priority', p,
+      'firstResponseTotal', (SELECT count(*) FROM fr WHERE priority::text = p),
+      'firstResponseMet', (SELECT count(*) FROM fr WHERE priority::text = p AND met),
+      'resolutionTotal', (SELECT count(*) FROM res WHERE priority::text = p),
+      'resolutionMet', (SELECT count(*) FROM res WHERE priority::text = p AND met),
+      'overdueNow', (SELECT count(*) FROM overdue WHERE priority::text = p)) ORDER BY ord)
+    FROM unnest(ARRAY['CRITICAL','HIGH','MEDIUM','LOW']) WITH ORDINALITY AS x(p, ord))
+) AS data`;
+}

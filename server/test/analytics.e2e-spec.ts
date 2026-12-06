@@ -52,6 +52,19 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       'expertise',
       'ratings',
       'help',
+      'sla',
+    ]);
+    exactKeys(body.sla, [
+      'firstResponse',
+      'resolution',
+      'overdueNow',
+      'priorities',
+    ]);
+    expect(body.sla.priorities.map((p) => p.priority)).toEqual([
+      'CRITICAL',
+      'HIGH',
+      'MEDIUM',
+      'LOW',
     ]);
     exactKeys(body.help, [
       'suggestionOpens',

@@ -1,3 +1,5 @@
+import { MultiSelectFilter } from '@/components/MultiSelectFilter'
+import { ticketPriorities, type TicketPriority } from '@/types/tickets'
 import { SkeletonState } from '@/components/Skeleton'
 import { RefreshSurface } from '@/components/RefreshSurface'
 import { useCallback } from 'react'
@@ -32,6 +34,8 @@ export function OperationalWorkspacePage({
   const query = filters.get('search')
   const search = useDebouncedValue(query)
   const rating = view === 'intake' || view === 'subtasks' ? '' : filters.get('rating')
+  const priorities = view === 'subtasks' ? [] : (filters.getMany('priority') as TicketPriority[])
+  const sla = view === 'subtasks' ? '' : filters.get('sla')
   const workspace = useResource(getWorkspace)
   const options = useResource(
     useCallback(
@@ -59,6 +63,8 @@ export function OperationalWorkspacePage({
       active: all || rating ? undefined : 'true',
       search: search || undefined,
       rating: rating || undefined,
+      priorities: priorities.length ? priorities.join(',') : undefined,
+      sla: sla || undefined,
     },
   )
   const tasks = usePagedList<Subtask>(
@@ -168,6 +174,29 @@ export function OperationalWorkspacePage({
                 placeholder="Search by title or ticket number"
               />
             </label>
+            {view !== 'subtasks' && !overview && (
+              <MultiSelectFilter
+                label="Filter by priority"
+                allLabel="All priorities"
+                selected={priorities}
+                onChange={(values) => filters.setMany('priority', values)}
+                options={ticketPriorities.map((value) => ({
+                  value,
+                  label: value[0] + value.slice(1).toLowerCase(),
+                }))}
+              />
+            )}
+            {view !== 'subtasks' && !overview && (
+              <select
+                aria-label="Filter by response target"
+                value={sla}
+                onChange={(event) => filters.set('sla', event.target.value)}
+              >
+                <option value="">Any due time</option>
+                <option value="overdue">Overdue</option>
+                <option value="due_soon">Due soon</option>
+              </select>
+            )}
             {view !== 'intake' && view !== 'subtasks' && !overview && (
               <select
                 aria-label="Filter by rating"

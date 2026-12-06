@@ -57,6 +57,31 @@ export type Ownership = {
   team: NamedOption | null
   agent: Person | null
 }
+export type SlaState =
+  | 'ON_TRACK'
+  | 'DUE_SOON'
+  | 'OVERDUE'
+  | 'PAUSED'
+  | 'MET'
+  | 'MISSED'
+/** The clock that matters now for a ticket. */
+export type SlaCurrent = {
+  target: 'FIRST_RESPONSE' | 'RESOLUTION'
+  dueAt: string | null
+  state: SlaState | null
+}
+export type SlaDetail = {
+  firstResponse: { dueAt: string | null; respondedAt: string | null; state: SlaState | null }
+  resolution: { dueAt: string | null; state: SlaState | null }
+  current: SlaCurrent
+}
+export type PriorityChange = {
+  id: number
+  fromPriority: TicketPriority
+  toPriority: TicketPriority
+  createdAt: string
+  changedBy: { id: number; displayName: string } | null
+}
 export type TicketSummary = {
   isCurrentCollaborator?: boolean
   id: number
@@ -80,6 +105,8 @@ export type TicketSummary = {
   closedAt: string | null
   /** Current requester rating, when this user may see it. */
   rating?: number | null
+  /** Response target that matters now (lists). */
+  sla?: SlaCurrent
 }
 export type WorkCycle = {
   id: number
@@ -103,7 +130,7 @@ export type WorkCycle = {
     capturedAt: string | null
   }
 }
-export type TicketDetail = TicketSummary & {
+export type TicketDetail = Omit<TicketSummary, 'sla'> & {
   requesterStatus?: 'ACTIVE' | 'INACTIVE'
   category?: NamedOption
   tags?: NamedOption[]
@@ -118,6 +145,10 @@ export type TicketDetail = TicketSummary & {
   form?: FormSubmission | null
   /** Earlier answers, newest first: kept when answers or the category change. */
   formHistory?: FormSubmission[]
+  /** Both response targets. */
+  sla?: SlaDetail
+  /** Priority history, for the support team only. */
+  priorityChanges?: PriorityChange[]
 }
 export type TicketHistory = {
   ticketId: number

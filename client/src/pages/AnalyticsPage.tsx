@@ -4,7 +4,8 @@ import { useResource } from '@/hooks/useResource'
 import { getAnalytics } from '@/services/analytics.service'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
 import { OpenStatusChart } from '@/components/OpenStatusChart'
-import type { AnalyticsHelp, AnalyticsRatings, AnalyticsResponse } from '@/types/analytics'
+import type { AnalyticsHelp,
+  AnalyticsSla, AnalyticsRatings, AnalyticsResponse } from '@/types/analytics'
 import '@/analytics.css'
 
 const number = (value: number) => value.toLocaleString()
@@ -159,6 +160,53 @@ function Ratings({ ratings }: { ratings: AnalyticsRatings }) {
 
 const share = (yes: number, total: number) =>
   total ? `${Math.round((yes / total) * 100)}%` : '—'
+
+function ResponseTargets({ sla }: { sla: AnalyticsSla }) {
+  return (
+    <section className="panel analytics-section" aria-labelledby="analytics-sla">
+      <h2 id="analytics-sla">Response targets</h2>
+      <p>
+        {share(sla.firstResponse.met, sla.firstResponse.total)} first responses on time ({number(sla.firstResponse.met)} of{' '}
+        {number(sla.firstResponse.total)}) · {share(sla.resolution.met, sla.resolution.total)} resolved on time (
+        {number(sla.resolution.met)} of {number(sla.resolution.total)}) · {number(sla.overdueNow)} overdue now
+      </p>
+      <p className="small muted">
+        First response counts tickets answered in this period, plus unanswered tickets whose target fell in it.
+        Resolution counts tickets resolved in this period; time waiting on the requester does not count against it.
+        Targets are set by the super admin in System settings.
+      </p>
+      <div className="analytics-table-wrap" role="region" aria-label="Response targets by priority" tabIndex={0}>
+        <table>
+          <caption className="sr-only">Response targets met on time, by priority</caption>
+          <thead>
+            <tr>
+              <th scope="col">Priority</th>
+              <th scope="col">First response on time</th>
+              <th scope="col">Resolved on time</th>
+              <th scope="col">Overdue now</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sla.priorities.map((row) => (
+              <tr key={row.priority}>
+                <th scope="row">{row.priority[0] + row.priority.slice(1).toLowerCase()}</th>
+                <td>
+                  {share(row.firstResponseMet, row.firstResponseTotal)}{' '}
+                  <span className="muted">({number(row.firstResponseMet)}/{number(row.firstResponseTotal)})</span>
+                </td>
+                <td>
+                  {share(row.resolutionMet, row.resolutionTotal)}{' '}
+                  <span className="muted">({number(row.resolutionMet)}/{number(row.resolutionTotal)})</span>
+                </td>
+                <td>{number(row.overdueNow)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
 
 function HelpUsage({ help }: { help: AnalyticsHelp }) {
   return (
@@ -423,6 +471,7 @@ export function AnalyticsPage() {
               not confirmed root causes or supplier attribution.
             </p>
             <Ratings ratings={data.ratings} />
+            {data.sla && <ResponseTargets sla={data.sla} />}
             <HelpUsage help={data.help} />
             <section className="panel analytics-section">
               <h2>Team workload and capacity</h2>

@@ -41,6 +41,8 @@ import {
   storedFields,
   validateAnswers,
 } from './category-forms';
+import { dueTimes, resumeAfterWaiting } from './sla';
+import { runtimeSettings } from '../settings/runtime-settings';
 
 type Database = Prisma.TransactionClient;
 const ticketInclude = {
@@ -138,8 +140,18 @@ export class TicketsService {
           dto.categoryId,
         );
         const now = new Date();
+        const priority = runtimeSettings().defaultPriority;
+        const due = dueTimes({
+          priority,
+          createdAt: now,
+          firstRespondedAt: null,
+          resolutionClockStartedAt: now,
+          slaPausedMinutes: 0,
+        });
         const ticket = await db.ticket.create({
           data: {
+            priority,
+            ...due,
             attachments: {
               create: (batch?.files ?? []).map(({ digest, ...file }) => {
                 void digest; // Digest participates in upload validation, not persistence.
@@ -299,15 +311,32 @@ export class TicketsService {
           data: dto.tagIds.map((tagId) => ({ ticketId, tagId })),
         });
       }
+      const priorityChanged =
+        dto.priority !== undefined && dto.priority !== ticket.priority;
+      if (priorityChanged)
+        await db.ticketPriorityChange.create({
+          data: {
+            ticketId,
+            fromPriority: ticket.priority,
+            toPriority: dto.priority!,
+            changedById: user.id,
+          },
+        });
       return db.ticket.update({
         where: { id: ticketId },
         data: {
           title: dto.title,
           description: dto.description,
           categoryId: dto.categoryId,
-          priority: dto.priority,
           allRegions,
           allDepartments,
+          // A new priority recomputes the targets from the original start.
+          ...(priorityChanged
+            ? {
+                priority: dto.priority,
+                ...dueTimes({ ...ticket, priority: dto.priority! }),
+              }
+            : {}),
         },
       });
     });
@@ -522,10 +551,18 @@ export class TicketsService {
             closeSource: 'MANUAL',
           },
         });
+      const leavesWaiting =
+        ticket.status === TicketStatus.WAITING_FOR_EMPLOYEE &&
+        status !== TicketStatus.WAITING_FOR_EMPLOYEE;
       const result = await db.ticket.update({
         where: { id: ticketId },
         data: {
           status,
+          // Waiting on the requester pauses the resolution clock.
+          ...(leavesWaiting ? resumeAfterWaiting(ticket, now) : {}),
+          ...(status === TicketStatus.RESOLVED && !ticket.firstRespondedAt
+            ? { firstRespondedAt: now }
+            : {}),
           waitingSince:
             status === TicketStatus.WAITING_FOR_EMPLOYEE ? now : null,
           ...(status === TicketStatus.RESOLVED ? { resolvedAt: now } : {}),
@@ -847,6 +884,21 @@ export class TicketsService {
           status: intake ? 'NEW' : 'IN_PROGRESS',
           resolvedAt: null,
           closedAt: null,
+          waitingSince: null,
+          // A reopened ticket gets a fresh resolution target.
+          slaPausedMinutes: 0,
+          ...(() => {
+            const due = dueTimes({
+              ...ticket,
+              resolutionClockStartedAt: now,
+              slaPausedMinutes: 0,
+            });
+            return {
+              resolutionClockStartedAt: now,
+              resolutionDueAt: due.resolutionDueAt,
+              resolutionWarnAt: due.resolutionWarnAt,
+            };
+          })(),
           assignedManagerId: intake ? null : ticket.assignedManagerId,
           assignedTeamId: intake ? null : ticket.assignedTeamId,
           assignedAgentId: intake ? null : agentId,

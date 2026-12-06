@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, UserRole } from '../../generated/prisma/client';
-import { TicketStatus } from '../../generated/prisma/client';
+import { TicketPriority, TicketStatus } from '../../generated/prisma/client';
 import { BadRequestException } from '@nestjs/common';
 import { operationalStatuses } from '../prisma/transactions';
 import { ListQuery, after, listPage, listWindow } from '../common/list-query';
@@ -13,6 +13,7 @@ import { ListTicketsDto } from './dto/list-tickets.dto';
 import { cycleInclude, mapCycle, mapTicket } from './ticket-response.mapper';
 import { ratingVisibleWhere } from './ticket-rating.service';
 import { presentSubmission, submissionInclude } from './category-forms';
+import { slaSummary } from './sla';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type TicketVisibilityUser = {
@@ -30,6 +31,51 @@ function parseTicketStatusFilters(value: string): TicketStatus[] {
   )
     throw new BadRequestException('Invalid ticket status filter');
   return statuses as TicketStatus[];
+}
+
+function parsePriorityFilters(value: string): TicketPriority[] {
+  const priorities = [...new Set(value.split(',').filter(Boolean))];
+  if (
+    !priorities.length ||
+    priorities.some(
+      (p) => !Object.values(TicketPriority).includes(p as TicketPriority),
+    )
+  )
+    throw new BadRequestException('Invalid priority filter');
+  return priorities as TicketPriority[];
+}
+
+/** Active tickets whose current clock is overdue or in its last quarter. */
+function slaFilter(sla?: string): Prisma.TicketWhereInput {
+  if (!sla) return {};
+  const now = new Date();
+  const running = operationalStatuses.filter(
+    (status) => status !== 'WAITING_FOR_EMPLOYEE',
+  );
+  if (sla === 'overdue')
+    return {
+      status: { in: [...operationalStatuses] },
+      OR: [
+        { firstRespondedAt: null, firstResponseDueAt: { lt: now } },
+        { status: { in: running }, resolutionDueAt: { lt: now } },
+      ],
+    };
+  return {
+    status: { in: [...operationalStatuses] },
+    OR: [
+      {
+        firstRespondedAt: null,
+        firstResponseWarnAt: { lte: now },
+        firstResponseDueAt: { gte: now },
+      },
+      {
+        firstRespondedAt: { not: null },
+        status: { in: running },
+        resolutionWarnAt: { lte: now },
+        resolutionDueAt: { gte: now },
+      },
+    ],
+  };
 }
 
 const ratingScores: Record<string, number[]> = {
@@ -185,6 +231,10 @@ export class TicketVisibilityService {
             ? { status: { notIn: [...operationalStatuses] } }
             : {},
         query.categoryId ? { categoryId: query.categoryId } : {},
+        query.priorities
+          ? { priority: { in: parsePriorityFilters(query.priorities) } }
+          : {},
+        slaFilter(query.sla),
         ratingFilter(user, query.rating),
         search
           ? {
@@ -252,6 +302,7 @@ export class TicketVisibilityService {
               createdAt: ticket.createdAt,
               updatedAt: ticket.updatedAt,
               rating: this.ratingFor(user, ticket),
+              sla: slaSummary(ticket).current,
               ...(user.role === UserRole.AGENT
                 ? {
                     isCurrentCollaborator:
@@ -394,7 +445,22 @@ export class TicketVisibilityService {
           include: submissionInclude,
         });
         const current = submissions.find((item) => !item.supersededAt);
+        const priorityChanges = support
+          ? await db.ticketPriorityChange.findMany({
+              where: { ticketId },
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              take: 20,
+              select: {
+                id: true,
+                fromPriority: true,
+                toPriority: true,
+                createdAt: true,
+                changedBy: { select: { id: true, displayName: true } },
+              },
+            })
+          : undefined;
         return {
+          ...(priorityChanges ? { priorityChanges } : {}),
           ...mapTicket(ticket),
           form: current ? presentSubmission(current) : null,
           formHistory: submissions

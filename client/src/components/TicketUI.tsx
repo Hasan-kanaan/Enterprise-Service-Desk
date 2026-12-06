@@ -1,3 +1,4 @@
+import { SlaBadge } from './SlaBadge'
 import { RatingStars } from '@/components/TicketRatingPanel'
 import { SkeletonState, type SkeletonVariant } from './Skeleton'
 import { AlertCircle, ArrowUpRight, Inbox } from 'lucide-react'
@@ -116,6 +117,7 @@ export function TicketRows({
             </div>
           </div>
           <div className="ticket-row-end">
+            {basePath === '/work/tickets' && <SlaBadge sla={ticket.sla} />}
             {ticket.rating != null && (
               <span className="ticket-row-rating">
                 <RatingStars score={ticket.rating} size={14} />

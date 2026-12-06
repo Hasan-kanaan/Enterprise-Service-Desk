@@ -13,6 +13,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import { resumeAfterWaiting } from './sla';
 import { Prisma, UserRole } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -372,7 +373,21 @@ export class TicketCommunicationService {
       )
         await db.ticket.update({
           where: { id: ticketId },
-          data: { status: 'IN_PROGRESS', waitingSince: null },
+          data: {
+            status: 'IN_PROGRESS',
+            waitingSince: null,
+            ...resumeAfterWaiting(context.ticket, new Date()),
+          },
+        });
+      // The first public reply from support meets the first-response target.
+      if (
+        kind === 'messages' &&
+        context.ticket.requesterId !== user.id &&
+        !context.ticket.firstRespondedAt
+      )
+        await db.ticket.updateMany({
+          where: { id: ticketId, firstRespondedAt: null },
+          data: { firstRespondedAt: new Date() },
         });
       if (kind === 'messages') {
         const requester = context.ticket.requesterId === user.id;

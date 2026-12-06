@@ -1,3 +1,4 @@
+import { SlaBackfillService } from './sla-backfill.service';
 import { AttachmentsController } from './attachments.controller';
 import { AttachmentStorage, AttachmentUploads } from './attachment-storage';
 import { createAttachmentStorage } from './google-cloud-storage';
@@ -79,6 +80,7 @@ import { TicketRatingService } from './ticket-rating.service';
     TicketAssignmentBoardService,
     TicketVisibilityService,
     TicketsService,
+    SlaBackfillService,
     AuthGuard,
     RolesGuard,
   ],

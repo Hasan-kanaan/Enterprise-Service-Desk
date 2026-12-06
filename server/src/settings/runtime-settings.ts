@@ -18,6 +18,20 @@ export type RuntimeSettings = {
   notificationEmailDelaySeconds: number;
   helpSearchHourlyLimit: number;
   helpSearchDailyLimit: number;
+  defaultPriority: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  slaCriticalResponseMinutes: number;
+  slaCriticalResolutionMinutes: number;
+  slaHighResponseMinutes: number;
+  slaHighResolutionMinutes: number;
+  slaMediumResponseMinutes: number;
+  slaMediumResolutionMinutes: number;
+  slaLowResponseMinutes: number;
+  slaLowResolutionMinutes: number;
+  slaCriticalAroundClock: boolean;
+  businessTimezone: string;
+  businessDays: number[];
+  businessDayStartMinute: number;
+  businessDayEndMinute: number;
 };
 
 export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
@@ -35,6 +49,21 @@ export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
   notificationEmailDelaySeconds: 120,
   helpSearchHourlyLimit: 20,
   helpSearchDailyLimit: 1000,
+  defaultPriority: 'MEDIUM',
+  // Business minutes: a business day is 9:00–17:00 (480 minutes).
+  slaCriticalResponseMinutes: 60,
+  slaCriticalResolutionMinutes: 480,
+  slaHighResponseMinutes: 240,
+  slaHighResolutionMinutes: 960,
+  slaMediumResponseMinutes: 480,
+  slaMediumResolutionMinutes: 2400,
+  slaLowResponseMinutes: 960,
+  slaLowResolutionMinutes: 4800,
+  slaCriticalAroundClock: true,
+  businessTimezone: 'UTC',
+  businessDays: [1, 2, 3, 4, 5],
+  businessDayStartMinute: 540,
+  businessDayEndMinute: 1020,
 });
 
 let current: RuntimeSettings = { ...SETTINGS_DEFAULTS };

@@ -160,3 +160,17 @@
   margin-top: 16px;
   padding-top: 12px;
 }
+
+/* System settings: response targets. */
+.response-targets { display: grid; gap: 1rem; }
+.target-table { width: 100%; border-collapse: collapse; }
+.target-table th, .target-table td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--border); }
+.target-table input { width: 6rem; }
+.business-hours { border: 1px solid var(--border); border-radius: 10px; padding: .75rem 1rem; display: grid; gap: .75rem; }
+.business-hours legend { font-weight: 650; padding: 0 .35rem; }
+.weekday-picker { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+@media (max-width: 560px) {
+  .target-table thead { display: none; }
+  .target-table tr { display: grid; grid-template-columns: 1fr; padding: .5rem 0; border-bottom: 1px solid var(--border); }
+  .target-table th, .target-table td { border: 0; padding: .2rem 0; }
+}

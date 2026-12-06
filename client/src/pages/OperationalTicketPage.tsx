@@ -25,6 +25,7 @@ import { getApiStatus } from '@/services/api'
 import { cycleLabel, formatDate, isTerminal } from '@/types/ticketPresentation'
 import { TicketForm } from '@/components/TicketForm'
 import { TicketAnswers } from '@/components/TicketAnswers'
+import { TicketSlaPanel } from '@/components/TicketSlaPanel'
 import { TicketHistory } from '@/components/TicketHistory'
 import { TicketCommunication } from '@/components/TicketCommunication'
 import { CycleSubtasks } from '@/components/CycleSubtasks'
@@ -166,7 +167,6 @@ function OperationalTicket({ id }: { id: number }) {
               <TicketForm
                 existingReferences={ticket}
                 existingForm={ticket.form}
-                canSetPriority={p.setPriority}
                 initial={{
                   title: ticket.title,
                   description: ticket.description,
@@ -283,6 +283,12 @@ function OperationalTicket({ id }: { id: number }) {
           </section>
         </div>
         <aside id="ticket-information" className="detail-aside">
+          <TicketSlaPanel
+            key={ticket.updatedAt}
+            ticket={ticket}
+            canSetPriority={p.setPriority && !isTerminal(ticket.status)}
+            onChanged={reload}
+          />
           <section className="panel detail-body">
             <h2>Request information</h2>
             <dl className="metadata-grid">
@@ -295,10 +301,6 @@ function OperationalTicket({ id }: { id: number }) {
                     )?.name ??
                     'Name unavailable'}
                 </dd>
-              </div>
-              <div>
-                <dt>Priority</dt>
-                <dd>{ticket.priority}</dd>
               </div>
               <div>
                 <dt>Affected regions</dt>

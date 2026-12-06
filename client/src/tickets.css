@@ -1050,3 +1050,27 @@ button:disabled {
 @media (max-width: 560px) {
   .form-editor-row { grid-template-columns: 1fr; }
 }
+
+/* Response targets: queue badges, ticket panel, priority labels. */
+.sla-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: .1rem .55rem;
+  font-size: .75rem;
+  font-weight: 650;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+.sla-overdue, .sla-text.sla-missed { color: var(--danger); }
+.sla-due-soon { color: var(--warning); }
+.sla-text.sla-met, .sla-text.sla-on-track { color: var(--success); }
+.sla-text.sla-paused { color: var(--muted-foreground); }
+.priority-label { font-weight: 650; }
+.priority-critical { color: var(--danger); }
+.priority-high { color: var(--warning); }
+.ticket-sla-panel h2 { margin-top: 0; }
+.priority-control { display: flex; gap: .5rem; align-items: flex-end; flex-wrap: wrap; }
+.priority-control .field { margin: 0; flex: 1 1 10rem; }
+.priority-history { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .35rem; }
+.notice.expected-time { margin-bottom: 1rem; }

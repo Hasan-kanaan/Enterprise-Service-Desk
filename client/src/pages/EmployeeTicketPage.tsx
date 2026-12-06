@@ -263,6 +263,23 @@ function TicketContent({ id }: { id: number }) {
             reason.
           </div>
         ))}
+      {(() => {
+        // "We aim to …": the expected time, never the internal target names.
+        const sla = ticket.sla
+        if (!sla || ['RESOLVED', 'CLOSED', 'CANCELLED', 'WAITING_FOR_EMPLOYEE'].includes(ticket.status))
+          return null
+        const responding = !sla.firstResponse.respondedAt && sla.firstResponse.dueAt
+        const due = responding ? sla.firstResponse.dueAt : sla.resolution.dueAt
+        if (!due) return null
+        const late = sla.current.state === 'OVERDUE'
+        return (
+          <p className="notice expected-time" role="status">
+            {late
+              ? `This is taking longer than we aimed for. ${responding ? 'Someone will reply' : 'We are still working on it'} as soon as possible.`
+              : `We aim to ${responding ? 'respond' : 'resolve this'} by ${formatDate(due, true)}.`}
+          </p>
+        )
+      })()}
       {ticket.status === 'WAITING_FOR_EMPLOYEE' && (
         <div className="notice warning" role="status">
           Support is waiting for your input. Send a new message in the

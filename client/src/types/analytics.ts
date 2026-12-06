@@ -42,9 +42,24 @@ export interface AnalyticsHelp {
   totalArticles: number
   articles: HelpArticleUsage[]
 }
+export interface AnalyticsSla {
+  firstResponse: { total: number; met: number }
+  resolution: { total: number; met: number }
+  overdueNow: number
+  priorities: {
+    priority: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
+    firstResponseTotal: number
+    firstResponseMet: number
+    resolutionTotal: number
+    resolutionMet: number
+    overdueNow: number
+  }[]
+}
 export interface AnalyticsResponse {
   ratings: AnalyticsRatings
   help: AnalyticsHelp
+  /** Absent from older servers. */
+  sla?: AnalyticsSla
   range: { days: number; from: string; to: string; timezone: 'UTC' }
   current: {
     open: number

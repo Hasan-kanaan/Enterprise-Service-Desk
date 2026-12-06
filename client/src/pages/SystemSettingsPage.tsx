@@ -8,17 +8,22 @@ import {
   getSystemSettings,
   saveSettings,
   type FeatureKey,
+  type SlaSettings,
   type SystemSettings,
 } from '@/services/settings.service'
+import { ResponseTargetSettings } from '@/components/ResponseTargetSettings'
 
 const aiSwitches: { key: FeatureKey; label: string; help: string }[] = [
-  { key: 'aiDraftAssistance', label: 'AI assistance on new tickets', help: 'Employees can have AI fill in the ticket form from their description.' },
-  { key: 'aiVoiceDictation', label: 'Voice dictation', help: 'Employees can describe a problem by voice; speech is transcribed by Gemini.' },
+  { key: 'aiDraftAssistance', label: 'AI assistance on new tickets', help: 'Employees can have AI suggest the category, tags and who is affected from their description.' },
+  { key: 'aiVoiceDictation', label: 'Voice dictation', help: 'Employees can describe a problem by voice. The browser transcribes it (Chrome, Edge, Safari); no AI cost.' },
   { key: 'aiRoutingSuggestions', label: 'AI routing suggestions', help: 'Managers can ask AI for category, priority, team and agent suggestions.' },
   { key: 'aiKnowledgeSuggestions', label: 'AI solution suggestions', help: 'Agents and managers can ask AI for a suggested fix based on company knowledge.' },
 ]
 
-type NumberKey = Exclude<keyof SystemSettings, FeatureKey | 'helpSearchMode'>
+type NumberKey = Exclude<
+  keyof SystemSettings,
+  FeatureKey | 'helpSearchMode' | keyof SlaSettings
+>
 type NumberField = { key: NumberKey; label: string; unit: string; min: number; max: number; help: string }
 
 const ticketTimings: NumberField[] = [
@@ -113,6 +118,15 @@ export function SystemSettingsPage() {
             <NumberSettings
               title="Search limits"
               fields={searchLimits}
+              values={current}
+              saving={saving}
+              onSave={save}
+            />
+          </section>
+          <section className="panel" aria-labelledby="response-target-settings">
+            <h2 id="response-target-settings">Priority &amp; response targets</h2>
+            <ResponseTargetSettings
+              key={JSON.stringify(current.businessDays) + current.businessTimezone}
               values={current}
               saving={saving}
               onSave={save}
