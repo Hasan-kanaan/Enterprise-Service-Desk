@@ -1,3 +1,5 @@
+import { deployedMode } from '../security/security.config';
+
 const delaySeconds = Number(
   process.env.NOTIFICATION_EMAIL_DELAY_SECONDS ?? 120,
 );
@@ -20,3 +22,23 @@ export const NOTIFICATION_EMAIL_RETRY_DELAYS_MS = [
 ];
 export const NOTIFICATION_EMAIL_MAX_ATTEMPTS =
   NOTIFICATION_EMAIL_RETRY_DELAYS_MS.length + 1;
+
+/**
+ * Public base URL of this API, used for the RFC 8058 one-click unsubscribe
+ * header that mail apps POST to directly. Optional: without it, the header
+ * points at the web unsubscribe page instead.
+ */
+export function apiPublicUrl(env: NodeJS.ProcessEnv = process.env) {
+  if (!env.API_PUBLIC_URL) return null;
+  const url = new URL(env.API_PUBLIC_URL);
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    (deployedMode(env) && url.protocol !== 'https:')
+  )
+    throw new Error('Invalid API_PUBLIC_URL');
+  return url.toString().replace(/\/$/, '');
+}

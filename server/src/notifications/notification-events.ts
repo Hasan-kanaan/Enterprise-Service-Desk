@@ -9,7 +9,8 @@ import {
 type Database = Prisma.TransactionClient;
 type Event = {
   type: NotificationType;
-  actorUserId: number;
+  /** null for system-generated notifications such as reminders. */
+  actorUserId: number | null;
   ticketId: number;
   subtaskId?: number;
 };

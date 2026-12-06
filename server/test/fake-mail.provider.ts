@@ -6,21 +6,35 @@ export class FakeMailProvider extends MailProvider {
     link?: string;
     subject?: string;
     content?: MailContent;
+    headers?: Record<string, string>;
   }[] = [];
   fail = false;
   private send(
     type: string,
     email: string,
     link?: string,
-    extra: { subject?: string; content?: MailContent } = {},
+    extra: {
+      subject?: string;
+      content?: MailContent;
+      headers?: Record<string, string>;
+    } = {},
   ) {
     if (this.fail)
       return Promise.reject(new Error('Simulated delivery failure'));
     this.messages.push({ type, email, link, ...extra });
     return Promise.resolve();
   }
-  sendNotification(email: string, subject: string, content: MailContent) {
-    return this.send('notification', email, undefined, { subject, content });
+  sendNotification(
+    email: string,
+    subject: string,
+    content: MailContent,
+    headers?: Record<string, string>,
+  ) {
+    return this.send('notification', email, undefined, {
+      subject,
+      content,
+      headers,
+    });
   }
   sendAccountActivation(email: string, link: string) {
     return this.send('activation', email, link);

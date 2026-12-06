@@ -1,4 +1,4 @@
-const employeeTypes = ['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED', 'REOPENED']
+const employeeTypes = ['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED', 'REOPENED', 'AUTO_CLOSE_WARNING', 'WAITING_REMINDER']
 
 export function notificationFixture() {
   const records = []
@@ -8,6 +8,7 @@ export function notificationFixture() {
     records,
     preferences,
     preferenceUpdates: [],
+    unsubscribes: [],
     add(recipientUserId, type, ticketId, subtaskId = null, actor = null) {
       const record = {
         id: nextId++,
@@ -26,6 +27,13 @@ export function notificationFixture() {
       const url = new URL(request.url)
       const path = url.pathname
       if (!path.startsWith('/notifications')) return null
+      if (path === '/notifications/unsubscribe' && request.method === 'POST') {
+        const body = JSON.parse(request.postData ?? '{}')
+        this.unsubscribes.push(body)
+        return body.token === 'invalid'
+          ? [400, { message: 'This unsubscribe link is invalid or has expired' }]
+          : [200, { type: 'SUPPORT_MESSAGE', scope: body.scope ?? 'type' }]
+      }
       const own = records.filter((n) => n.recipientUserId === userId)
       if (path === '/notifications/preferences') {
         if (request.method === 'PUT') {

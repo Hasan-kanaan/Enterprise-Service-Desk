@@ -11,6 +11,7 @@ import { ProtectedRoute } from '@/routes/ProtectedRoute'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { NotificationsPage } from '@/pages/NotificationsPage'
+import { UnsubscribePage } from '@/pages/UnsubscribePage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { EmployeeTicketsPage } from '@/pages/EmployeeTicketsPage'
 
@@ -78,6 +79,7 @@ export function AppRoutes() {
           {(['activate', 'reset-password', 'forgot-password', 'resend-activation'] as const).map(action => <Route key={action} path={`/${action}`} element={<AccountSecurityPage key={action} action={action} />} />)}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/setup" element={<SetupPage />} />
+          <Route path="/unsubscribe" element={<UnsubscribePage />} />
         </Route>
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>

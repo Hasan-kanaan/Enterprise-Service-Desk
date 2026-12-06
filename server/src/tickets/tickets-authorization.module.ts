@@ -21,6 +21,8 @@ import { WorkHistoryController } from './work-history.controller';
 import { WorkHistoryService } from './work-history.service';
 import { AutoCloseService } from './auto-close.service';
 import { AutoCloseScheduler } from './auto-close.scheduler';
+import { TicketRemindersService } from './ticket-reminders.service';
+import { TicketRemindersScheduler } from './ticket-reminders.scheduler';
 import { AiRecommendationsController } from '../ai/ai-recommendations.controller';
 import { AiRecommendationsService } from '../ai/ai-recommendations.service';
 import { AiRateLimiter } from '../ai/ai-rate-limiter';
@@ -64,6 +66,8 @@ import {
     },
     AutoCloseService,
     AutoCloseScheduler,
+    TicketRemindersService,
+    TicketRemindersScheduler,
     WorkHistoryService,
     { provide: AttachmentStorage, useFactory: () => createAttachmentStorage() },
     AttachmentUploads,

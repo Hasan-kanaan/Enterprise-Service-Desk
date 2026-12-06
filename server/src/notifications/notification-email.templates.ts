@@ -7,7 +7,18 @@ type EmailNotification = {
   ticketId: number | null;
   subtaskId: number | null;
   actorName: string | null;
+  /** Hours until automatic closing, for AUTO_CLOSE_WARNING emails. */
+  closesInHours?: number | null;
 };
+
+/** Types that link the requester to their request page. */
+export const REQUESTER_TICKET_TYPES: readonly NotificationType[] = [
+  'SUPPORT_MESSAGE',
+  'WAITING_FOR_EMPLOYEE',
+  'RESOLVED',
+  'AUTO_CLOSE_WARNING',
+  'WAITING_REMINDER',
+];
 
 /** Mirrors the in-app wording; never includes message or ticket content. */
 export function notificationSummary(n: EmailNotification) {
@@ -40,6 +51,12 @@ export function notificationSummary(n: EmailNotification) {
       return actor
         ? `${actor} reopened ticket #${n.ticketId}.`
         : `Ticket #${n.ticketId} was reopened.`;
+    case 'AUTO_CLOSE_WARNING':
+      return n.closesInHours
+        ? `Ticket #${n.ticketId} will close automatically in about ${n.closesInHours} ${n.closesInHours === 1 ? 'hour' : 'hours'}. Reopen it if the issue isn't fixed.`
+        : `Ticket #${n.ticketId} will close automatically soon. Reopen it if the issue isn't fixed.`;
+    case 'WAITING_REMINDER':
+      return `Reminder: ticket #${n.ticketId} is still waiting for your response.`;
     case 'MANAGER_TRANSFERRED':
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`
@@ -53,7 +70,7 @@ export function notificationSummary(n: EmailNotification) {
 export function notificationPath(n: EmailNotification, role: UserRole) {
   if (
     n.ticketId &&
-    (['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED'].includes(n.type) ||
+    (REQUESTER_TICKET_TYPES.includes(n.type) ||
       role === UserRole.ADMIN ||
       role === UserRole.SUPER_ADMIN)
   )
@@ -66,17 +83,32 @@ export function notificationPath(n: EmailNotification, role: UserRole) {
 export function notificationEmail(
   n: EmailNotification,
   role: UserRole,
-  appUrl: string,
-): { subject: string; content: MailContent } {
+  urls: { app: string; api: string | null; unsubscribeToken: string },
+): {
+  subject: string;
+  content: MailContent;
+  headers: Record<string, string>;
+} {
+  const appUrl = urls.app;
   const summary = notificationSummary(n);
   const link = `${appUrl}${notificationPath(n, role)}`;
   const settings = `${appUrl}/profile#notification-settings`;
+  const token = encodeURIComponent(urls.unsubscribeToken);
+  const unsubscribe = `${appUrl}/unsubscribe#token=${token}`;
+  const headers: Record<string, string> = urls.api
+    ? {
+        'List-Unsubscribe': `<${urls.api}/notifications/unsubscribe?token=${token}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      }
+    : { 'List-Unsubscribe': `<${unsubscribe}>` };
   const label = n.ticketId ? 'Open ticket' : 'View notifications';
   const text = [
     'Kino Service Desk',
     summary,
     `${label}:\n${link}`,
-    `You received this email because email notifications are on for this kind of update. Change your email settings:\n${settings}`,
+    `You received this email because email notifications are on for this kind of update.`,
+    `Unsubscribe from these emails:\n${unsubscribe}`,
+    `All email settings:\n${settings}`,
   ].join('\n\n');
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(summary)}</title></head>
@@ -89,8 +121,12 @@ export function notificationEmail(
 <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td bgcolor="#155e75" style="border-radius:6px;text-align:center;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:14px 24px;border:1px solid #155e75;border-radius:6px;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">${escapeHtml(label)}</a></td></tr></table>
 <p style="margin:24px 0 0;font-size:13px;color:#566575;word-break:break-all;overflow-wrap:anywhere;"><a href="${escapeHtml(link)}" style="color:#155e75;">${escapeHtml(link)}</a></p>
 </td></tr>
-<tr><td style="padding:20px 24px;background-color:#f8fafb;border-top:1px solid #d7e0e6;font-size:12px;line-height:1.6;color:#566575;">You received this email because email notifications are on for this kind of update. <a href="${escapeHtml(settings)}" style="color:#155e75;">Change your email settings</a>.<br>Kino Service Desk · Notifications</td></tr>
+<tr><td style="padding:20px 24px;background-color:#f8fafb;border-top:1px solid #d7e0e6;font-size:12px;line-height:1.6;color:#566575;">You received this email because email notifications are on for this kind of update.<br><a href="${escapeHtml(unsubscribe)}" style="color:#155e75;">Unsubscribe</a> · <a href="${escapeHtml(settings)}" style="color:#155e75;">All email settings</a><br>Kino Service Desk · Notifications</td></tr>
 </table></td></tr></table>
 </body></html>`;
-  return { subject: summary.replace(/\.$/, ''), content: { text, html } };
+  return {
+    subject: summary.replace(/\.$/, ''),
+    content: { text, html },
+    headers,
+  };
 }

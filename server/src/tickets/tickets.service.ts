@@ -410,6 +410,8 @@ export class TicketsService {
         where: { id: ticketId },
         data: {
           status,
+          waitingSince:
+            status === TicketStatus.WAITING_FOR_EMPLOYEE ? now : null,
           ...(status === TicketStatus.RESOLVED ? { resolvedAt: now } : {}),
           ...(status === TicketStatus.CLOSED ? { closedAt: now } : {}),
         },

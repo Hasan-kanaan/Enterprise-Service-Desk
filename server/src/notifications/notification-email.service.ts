@@ -8,6 +8,30 @@ import {
   NOTIFICATION_EMAIL_RETRY_DELAYS_MS,
 } from './notification-email.config';
 import { notificationEmail } from './notification-email.templates';
+import { apiPublicUrl } from './notification-email.config';
+import { AUTO_CLOSE_AFTER_MS } from '../tickets/auto-close.config';
+import type {
+  NotificationType,
+  TicketStatus,
+} from '../../generated/prisma/client';
+
+type TicketState = { status: TicketStatus; resolvedAt: Date | null } | null;
+
+/** Time-sensitive emails are pointless once the ticket has moved on. */
+function stillRelevant(n: { type: NotificationType; ticket: TicketState }) {
+  if (n.type === 'AUTO_CLOSE_WARNING') return n.ticket?.status === 'RESOLVED';
+  if (n.type === 'WAITING_REMINDER' || n.type === 'WAITING_FOR_EMPLOYEE')
+    return n.ticket?.status === 'WAITING_FOR_EMPLOYEE';
+  return true;
+}
+
+function closesInHours(ticket: TicketState, now: Date) {
+  if (ticket?.status !== 'RESOLVED' || !ticket.resolvedAt) return null;
+  const remaining =
+    ticket.resolvedAt.getTime() + AUTO_CLOSE_AFTER_MS - now.getTime();
+  return remaining > 0 ? Math.max(1, Math.round(remaining / 3_600_000)) : null;
+}
+import { createUnsubscribeToken } from './notification-unsubscribe';
 
 type Outcome = 'sent' | 'skipped' | 'retry' | 'failed';
 
@@ -20,6 +44,7 @@ type Outcome = 'sent' | 'skipped' | 'retry' | 'failed';
 export class NotificationEmailService {
   private readonly logger = new Logger(NotificationEmailService.name);
   private readonly appUrl = mailConfig().url;
+  private readonly apiUrl = apiPublicUrl();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -73,6 +98,7 @@ export class NotificationEmailService {
             ticketId: true,
             subtaskId: true,
             readAt: true,
+            ticket: { select: { status: true, resolvedAt: true } },
             actor: { select: { displayName: true } },
             recipient: {
               select: {
@@ -98,6 +124,7 @@ export class NotificationEmailService {
     });
     if (
       notification.readAt ||
+      stillRelevant(notification) === false ||
       recipient.status !== 'ACTIVE' ||
       !recipient.activatedAt ||
       preference?.email === false
@@ -106,18 +133,31 @@ export class NotificationEmailService {
       return 'skipped';
     }
 
-    const { subject, content } = notificationEmail(
+    const { subject, content, headers } = notificationEmail(
       {
         type: notification.type,
         ticketId: notification.ticketId,
         subtaskId: notification.subtaskId,
         actorName: notification.actor?.displayName ?? null,
+        closesInHours: closesInHours(notification.ticket, now),
       },
       recipient.role,
-      this.appUrl,
+      {
+        app: this.appUrl,
+        api: this.apiUrl,
+        unsubscribeToken: createUnsubscribeToken({
+          userId: recipient.id,
+          type: notification.type,
+        }),
+      },
     );
     try {
-      await this.mail.sendNotification(recipient.email, subject, content);
+      await this.mail.sendNotification(
+        recipient.email,
+        subject,
+        content,
+        headers,
+      );
     } catch (error) {
       const reason =
         error instanceof Error ? error.name : 'Unknown delivery error';

@@ -17,6 +17,7 @@ export abstract class MailProvider {
     email: string,
     subject: string,
     content: MailContent,
+    headers?: Record<string, string>,
   ): Promise<void>;
 }
 
@@ -85,12 +86,18 @@ export class SmtpMailProvider extends MailProvider {
     disableFileAccess: true,
     disableUrlAccess: true,
   });
-  private async send(to: string, subject: string, content: MailContent) {
+  private async send(
+    to: string,
+    subject: string,
+    content: MailContent,
+    headers?: Record<string, string>,
+  ) {
     await this.transport.sendMail({
       from: this.config.from,
       to,
       subject,
       ...content,
+      ...(headers ? { headers } : {}),
     });
   }
   sendAccountActivation(email: string, link: string) {
@@ -107,8 +114,13 @@ export class SmtpMailProvider extends MailProvider {
       passwordResetEmail(link),
     );
   }
-  sendNotification(email: string, subject: string, content: MailContent) {
-    return this.send(email, subject, content);
+  sendNotification(
+    email: string,
+    subject: string,
+    content: MailContent,
+    headers?: Record<string, string>,
+  ) {
+    return this.send(email, subject, content, headers);
   }
   sendPasswordChanged(email: string) {
     return this.send(

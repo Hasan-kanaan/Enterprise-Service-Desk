@@ -5,6 +5,8 @@ const requesterTypes: NotificationType[] = [
   NotificationType.WAITING_FOR_EMPLOYEE,
   NotificationType.RESOLVED,
   NotificationType.REOPENED,
+  NotificationType.AUTO_CLOSE_WARNING,
+  NotificationType.WAITING_REMINDER,
 ];
 
 /** Notification types a person in this role can receive. */

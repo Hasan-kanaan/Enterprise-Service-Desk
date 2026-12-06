@@ -11,6 +11,14 @@ import { AppModule } from '../src/app.module';
 import { NotificationsGateway } from '../src/notifications/notifications.gateway';
 import { NotificationEmailService } from '../src/notifications/notification-email.service';
 import { NOTIFICATION_EMAIL_DELAY_MS } from '../src/notifications/notification-email.config';
+import { createUnsubscribeToken } from '../src/notifications/notification-unsubscribe';
+import { TicketRemindersService } from '../src/tickets/ticket-reminders.service';
+import { AUTO_CLOSE_AFTER_MS } from '../src/tickets/auto-close.config';
+import {
+  AUTO_CLOSE_WARNING_LEAD_MS,
+  WAITING_REMINDER_INTERVAL_MS,
+  WAITING_REMINDER_MAX,
+} from '../src/tickets/ticket-reminders.config';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { jwtConstants } from '../src/auth/auth.constants';
 import { User, UserRole } from '../generated/prisma/client';
@@ -669,13 +677,18 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
       await get('/notifications/preferences', 'employee').expect(200)
     ).body.items;
     expect(employee).toEqual(
-      ['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED', 'REOPENED'].map(
-        (type) => ({ type, email: true }),
-      ),
+      [
+        'SUPPORT_MESSAGE',
+        'WAITING_FOR_EMPLOYEE',
+        'RESOLVED',
+        'REOPENED',
+        'AUTO_CLOSE_WARNING',
+        'WAITING_REMINDER',
+      ].map((type) => ({ type, email: true })),
     );
     const agent = (await get('/notifications/preferences', 'agent').expect(200))
       .body.items;
-    expect(agent).toHaveLength(8);
+    expect(agent).toHaveLength(10);
 
     const put = (who: string, body: object) =>
       request(app.getHttpServer())
@@ -806,6 +819,193 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
         Object.values(users).some((u) => u.email === m.email),
       ),
     ).toBe(false);
+  });
+
+  it('unsubscribes in one click from the emailed link without signing in', async () => {
+    const mail = app.get<FakeMailProvider>(MailProvider);
+    mail.messages = [];
+    await message().expect(201);
+    await app
+      .get(NotificationEmailService)
+      .runBatch(new Date(Date.now() + NOTIFICATION_EMAIL_DELAY_MS + 1000));
+    const sent = mail.messages.find((m) => m.email === users.agent.email)!;
+    expect(sent.headers?.['List-Unsubscribe']).toMatch(/\/unsubscribe#token=/);
+    const token = decodeURIComponent(
+      /unsubscribe#token=([^\s>]+)/.exec(sent.content!.text)![1],
+    );
+
+    await request(app.getHttpServer())
+      .get(`/notifications/unsubscribe?token=${encodeURIComponent(token)}`)
+      .expect(404);
+    expect(
+      await db.notificationPreference.count({
+        where: { userId: users.agent.id },
+      }),
+    ).toBe(0);
+
+    expect(
+      (
+        await request(app.getHttpServer())
+          .post(`/notifications/unsubscribe?token=${encodeURIComponent(token)}`)
+          .type('form')
+          .send('List-Unsubscribe=One-Click')
+          .expect(200)
+      ).body,
+    ).toEqual({ type: 'REQUESTER_MESSAGE', scope: 'type' });
+    expect(
+      await db.notificationPreference.findMany({
+        where: { userId: users.agent.id },
+        select: { type: true, email: true },
+      }),
+    ).toEqual([{ type: 'REQUESTER_MESSAGE', email: false }]);
+
+    await request(app.getHttpServer())
+      .post('/notifications/unsubscribe')
+      .send({ token, scope: 'all' })
+      .expect(200);
+    expect(
+      (
+        await get('/notifications/preferences', 'agent').expect(200)
+      ).body.items.every((p) => !p.email),
+    ).toBe(true);
+
+    const other = createUnsubscribeToken({
+      userId: users.employee.id,
+      type: 'RESOLVED',
+    });
+    for (const bad of [
+      `${other.split('.')[0]}.${token.split('.')[1]}`,
+      'not-a-token',
+      createUnsubscribeToken(
+        { userId: users.employee.id, type: 'RESOLVED' },
+        new Date('2020-01-01'),
+      ),
+    ])
+      await request(app.getHttpServer())
+        .post('/notifications/unsubscribe')
+        .send({ token: bad })
+        .expect(400);
+    await request(app.getHttpServer())
+      .post('/notifications/unsubscribe')
+      .send({ token: other, scope: 'everything' })
+      .expect(400);
+    expect(
+      await db.notificationPreference.count({
+        where: { userId: users.employee.id },
+      }),
+    ).toBe(0);
+  });
+
+  it('warns the requester once per resolution before automatic closing', async () => {
+    const reminders = app.get(TicketRemindersService);
+    const warnings = () =>
+      db.notification.findMany({
+        where: { ticketId, type: 'AUTO_CLOSE_WARNING' },
+      });
+    await status('RESOLVED').expect(200);
+    await reminders.runSweep(new Date());
+    expect(await warnings()).toEqual([]);
+
+    const resolvedAt = new Date(
+      Date.now() - (AUTO_CLOSE_AFTER_MS - AUTO_CLOSE_WARNING_LEAD_MS) - 60_000,
+    );
+    await db.ticket.update({ where: { id: ticketId }, data: { resolvedAt } });
+    await db.notification.create({
+      data: {
+        ticketId,
+        recipientUserId: users.employee.id,
+        type: 'AUTO_CLOSE_WARNING',
+        createdAt: new Date(resolvedAt.getTime() - 1000),
+      },
+    });
+    await reminders.runSweep(new Date());
+    const sent = (await warnings()).filter((n) => n.createdAt >= resolvedAt);
+    expect(sent).toEqual([
+      expect.objectContaining({
+        recipientUserId: users.employee.id,
+        actorUserId: null,
+      }),
+    ]);
+    expect(
+      await db.notificationEmail.count({
+        where: { notificationId: sent[0].id },
+      }),
+    ).toBe(1);
+    await reminders.runSweep(new Date());
+    expect(await warnings()).toHaveLength(2);
+
+    await db.ticket.update({
+      where: { id: ticketId },
+      data: { resolvedAt: new Date(Date.now() - AUTO_CLOSE_AFTER_MS - 1000) },
+    });
+    await db.notification.deleteMany({
+      where: { ticketId, type: 'AUTO_CLOSE_WARNING' },
+    });
+    await reminders.runSweep(new Date());
+    expect(await warnings()).toEqual([]);
+  });
+
+  it('reminds a waiting requester on schedule up to the limit and stops when they reply', async () => {
+    const reminders = app.get(TicketRemindersService);
+    const sent = () =>
+      db.notification.count({ where: { ticketId, type: 'WAITING_REMINDER' } });
+    await status('WAITING_FOR_EMPLOYEE').expect(200);
+    const { waitingSince } = await db.ticket.findUniqueOrThrow({
+      where: { id: ticketId },
+    });
+    expect(waitingSince).not.toBeNull();
+    const at = (intervals: number) =>
+      new Date(
+        waitingSince!.getTime() +
+          intervals * WAITING_REMINDER_INTERVAL_MS +
+          1000,
+      );
+
+    await reminders.runSweep(new Date());
+    expect(await sent()).toBe(0);
+    await reminders.runSweep(at(1));
+    expect(await sent()).toBe(1);
+    await reminders.runSweep(at(1));
+    expect(await sent()).toBe(1);
+    await reminders.runSweep(at(WAITING_REMINDER_MAX + 5));
+    expect(await sent()).toBe(2);
+    await reminders.runSweep(at(WAITING_REMINDER_MAX + 5));
+    expect(await sent()).toBe(WAITING_REMINDER_MAX);
+    expect(
+      await db.notification.findMany({
+        where: { ticketId, type: 'WAITING_REMINDER' },
+        select: { recipientUserId: true, actorUserId: true },
+      }),
+    ).toEqual(
+      Array(WAITING_REMINDER_MAX).fill({
+        recipientUserId: users.employee.id,
+        actorUserId: null,
+      }),
+    );
+
+    await message('employee').expect(201);
+    expect(
+      await db.ticket.findUniqueOrThrow({ where: { id: ticketId } }),
+    ).toMatchObject({ status: 'IN_PROGRESS', waitingSince: null });
+    const mail = app.get<FakeMailProvider>(MailProvider);
+    mail.messages = [];
+    await app
+      .get(NotificationEmailService)
+      .runBatch(new Date(Date.now() + NOTIFICATION_EMAIL_DELAY_MS + 1000));
+    expect(
+      await db.notificationEmail.findMany({
+        where: {
+          notification: {
+            ticketId,
+            type: { in: ['WAITING_REMINDER', 'WAITING_FOR_EMPLOYEE'] },
+          },
+        },
+        select: { status: true },
+      }),
+    ).toEqual(Array(WAITING_REMINDER_MAX + 1).fill({ status: 'SKIPPED' }));
+    expect(mail.messages.some((m) => m.email === users.employee.email)).toBe(
+      false,
+    );
   });
 
   it('retries failed deliveries with backoff', async () => {

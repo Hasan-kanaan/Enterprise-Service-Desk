@@ -372,7 +372,7 @@ export class TicketCommunicationService {
       )
         await db.ticket.update({
           where: { id: ticketId },
-          data: { status: 'IN_PROGRESS' },
+          data: { status: 'IN_PROGRESS', waitingSince: null },
         });
       if (kind === 'messages') {
         const requester = context.ticket.requesterId === user.id;

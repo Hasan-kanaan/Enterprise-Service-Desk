@@ -7,6 +7,10 @@ import {
 } from './notification-email.config';
 import { NotificationEmailService } from './notification-email.service';
 import { notificationEmail } from './notification-email.templates';
+import {
+  createUnsubscribeToken,
+  verifyUnsubscribeToken,
+} from './notification-unsubscribe';
 
 const now = new Date('2026-12-06T12:00:00.000Z');
 const row = (overrides: Record<string, unknown> = {}) => ({
@@ -88,6 +92,9 @@ describe('NotificationEmailService', () => {
       expect.objectContaining({
         text: expect.stringContaining('/tickets/142') as string,
       }),
+      expect.objectContaining({
+        'List-Unsubscribe': expect.stringContaining('/unsubscribe') as string,
+      }),
     );
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: 7, status: 'PENDING' },
@@ -164,7 +171,11 @@ describe('notificationEmail', () => {
         actorName: '<b>Eve</b>',
       },
       'AGENT',
-      'https://desk.example.test',
+      {
+        app: 'https://desk.example.test',
+        api: null,
+        unsubscribeToken: 'tok.sig',
+      },
     );
     expect(subject).toBe('<b>Eve</b> assigned you a subtask on ticket #9');
     expect(content.html).toContain('&lt;b&gt;Eve&lt;/b&gt;');
@@ -175,5 +186,63 @@ describe('notificationEmail', () => {
     expect(content.text).toContain(
       'https://desk.example.test/profile#notification-settings',
     );
+    expect(content.text).toContain(
+      'https://desk.example.test/unsubscribe#token=tok.sig',
+    );
+  });
+
+  it('adds RFC 8058 one-click headers when the API URL is known', () => {
+    const urls = {
+      app: 'https://desk.example.test',
+      api: 'https://api.example.test',
+      unsubscribeToken: 'tok.sig',
+    };
+    const n = {
+      type: 'RESOLVED',
+      ticketId: 1,
+      subtaskId: null,
+      actorName: null,
+    } as const;
+    expect(notificationEmail(n, 'EMPLOYEE', urls).headers).toEqual({
+      'List-Unsubscribe':
+        '<https://api.example.test/notifications/unsubscribe?token=tok.sig>',
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    });
+    expect(
+      notificationEmail(n, 'EMPLOYEE', { ...urls, api: null }).headers,
+    ).toEqual({
+      'List-Unsubscribe':
+        '<https://desk.example.test/unsubscribe#token=tok.sig>',
+    });
+  });
+});
+
+describe('unsubscribe tokens', () => {
+  const claim = { userId: 10, type: 'SUPPORT_MESSAGE' } as const;
+
+  it('round-trips a signed claim', () => {
+    expect(verifyUnsubscribeToken(createUnsubscribeToken(claim))).toEqual(
+      claim,
+    );
+  });
+
+  it('rejects tampered, malformed and expired tokens', () => {
+    const token = createUnsubscribeToken(claim);
+    const [payload, signature] = token.split('.');
+    const forged = Buffer.from(
+      JSON.stringify({ u: 11, t: 'SUPPORT_MESSAGE', e: 9999999999 }),
+    ).toString('base64url');
+    for (const bad of [
+      `${forged}.${signature}`,
+      `${payload}.${signature.slice(0, -2)}xx`,
+      `${payload}`,
+      `${token}.extra`,
+      '',
+      undefined,
+      'x'.repeat(600),
+    ])
+      expect(verifyUnsubscribeToken(bad)).toBeNull();
+    const old = createUnsubscribeToken(claim, new Date('2020-01-01'));
+    expect(verifyUnsubscribeToken(old)).toBeNull();
   });
 });

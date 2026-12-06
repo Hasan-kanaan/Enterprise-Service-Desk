@@ -11,6 +11,8 @@ export const notificationTypes = [
   'RESOLVED',
   'REOPENED',
   'MANAGER_TRANSFERRED',
+  'AUTO_CLOSE_WARNING',
+  'WAITING_REMINDER',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -33,6 +35,8 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   RESOLVED: 'Resolved',
   REOPENED: 'Reopened',
   MANAGER_TRANSFERRED: 'Responsibility transferred',
+  AUTO_CLOSE_WARNING: 'Closing soon',
+  WAITING_REMINDER: 'Waiting reminders',
 }
 
 const employeeTypes: NotificationType[] = [
@@ -40,6 +44,8 @@ const employeeTypes: NotificationType[] = [
   'WAITING_FOR_EMPLOYEE',
   'RESOLVED',
   'REOPENED',
+  'AUTO_CLOSE_WARNING',
+  'WAITING_REMINDER',
 ]
 export function notificationTypesFor(role: UserRole): NotificationType[] {
   return role === 'EMPLOYEE' ? employeeTypes : [...notificationTypes]
@@ -68,12 +74,18 @@ export async function markAllNotificationsRead() {
   await api.patch('/notifications/read-all')
 }
 
+const requesterTicketTypes: NotificationType[] = [
+  'SUPPORT_MESSAGE',
+  'WAITING_FOR_EMPLOYEE',
+  'RESOLVED',
+  'AUTO_CLOSE_WARNING',
+  'WAITING_REMINDER',
+]
+
 export function notificationDestination(record: Notification, role: UserRole) {
   if (
     record.ticketId &&
-    (['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED'].includes(
-      record.type,
-    ) ||
+    (requesterTicketTypes.includes(record.type) ||
       role === 'ADMIN' ||
       role === 'SUPER_ADMIN')
   )
@@ -113,6 +125,10 @@ export function notificationText(record: Notification) {
       return actor
         ? `${actor} reopened ticket #${record.ticketId}.`
         : `Ticket #${record.ticketId} was reopened.`
+    case 'AUTO_CLOSE_WARNING':
+      return `Ticket #${record.ticketId} will close automatically soon. Reopen it if the issue isn't fixed.`
+    case 'WAITING_REMINDER':
+      return `Reminder: ticket #${record.ticketId} is still waiting for your response.`
     case 'MANAGER_TRANSFERRED':
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`
@@ -133,6 +149,8 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   RESOLVED: 'Your request is resolved.',
   REOPENED: 'A ticket you are involved in is reopened.',
   MANAGER_TRANSFERRED: 'Responsibility for a ticket is transferred to you.',
+  AUTO_CLOSE_WARNING: 'A resolved request is about to close automatically.',
+  WAITING_REMINDER: 'Reminders while support is still waiting for your response.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

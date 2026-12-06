@@ -90,6 +90,8 @@ enum NotificationType {
   RESOLVED
   REOPENED
   MANAGER_TRANSFERRED
+  AUTO_CLOSE_WARNING
+  WAITING_REMINDER
 }
 
 enum NotificationEmailStatus {
@@ -467,6 +469,7 @@ model Ticket {
   aiReviewedAt          DateTime?
   aiReviewedById        Int?
   resolvedAt            DateTime?
+  waitingSince          DateTime?
   closedAt              DateTime?
   createdAt             DateTime                    @default(now())
   updatedAt             DateTime                    @updatedAt
