@@ -130,7 +130,8 @@ describe('Ticket watchers (PostgreSQL and HTTP)', () => {
 
   it('lets the requester add a watcher who can read but not change the ticket', async () => {
     await detail('boss').expect(404);
-    const added = (await add('employee', 'boss').expect(201)).body as {
+    const added = (await add('employee', 'boss').expect(201))
+      .body as unknown as {
       addedBy: { id: number };
     };
     expect(added.addedBy.id).toBe(users.employee.id);
@@ -206,7 +207,7 @@ describe('Ticket watchers (PostgreSQL and HTTP)', () => {
             .get(`/tickets/${ticketId}/watchers/candidates`)
             .query({ search })
             .set('Authorization', auth(who))
-        ).body as { id: number }[]
+        ).body as unknown as { id: number }[]
       ).map((p) => p.id);
     const prefix = users.boss.displayName.split('-')[1];
     const everyone = await found('employee', prefix);

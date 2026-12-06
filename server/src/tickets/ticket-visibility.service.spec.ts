@@ -314,10 +314,7 @@ describe('TicketVisibilityService', () => {
         AND: [
           { id: 99 },
           {
-            OR: [
-              { requesterId: 10 },
-              { watchers: { some: { userId: 10 } } },
-            ],
+            OR: [{ requesterId: 10 }, { watchers: { some: { userId: 10 } } }],
           },
         ],
       },
