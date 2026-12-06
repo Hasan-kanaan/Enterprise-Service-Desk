@@ -41,6 +41,14 @@ Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is 
 - **Unsubscribe:** every email has one-click unsubscribe without signing in. Mail apps get RFC 8058 `List-Unsubscribe` headers (a direct POST when `API_PUBLIC_URL` is set), and the footer links to a `/unsubscribe` page with one button and a "stop all" option.
 - **Scheduled:** requesters are warned once before a resolved ticket closes automatically (`AUTO_CLOSE_WARNING_HOURS`, default 24). They're reminded while a ticket waits on them (`WAITING_REMINDER_AFTER_HOURS`, default 48, up to `WAITING_REMINDER_MAX`, default 2; 0 turns reminders off).
 
+## Ticket ratings
+
+- **Who rates:** only the requester, once a ticket is resolved or closed. It's optional: 1–5 stars and an optional review (up to 2,000 characters). The requester can change it at any time with no deadline. The resolved notification and email ask them to rate.
+- **Reopening:** a reopen clears the current rating (kept in the database for history), and the next resolution asks again.
+- **Who sees it:** the requester, the ticket's primary Agent, the assigned team's lead, and the responsible Manager. Subtask collaborators and other roles don't.
+- **Low ratings:** a rating of 1–2 stars notifies the responsible Manager (`LOW_RATING`, in-app and email) so they can follow up. It fires again only if the rating rises above 2 and drops back.
+- **Lists and analytics:** support work lists show the stars and can filter by rating (low, okay, high, resolved but not rated). Analytics shows the rating count, average, distribution, and averages per Team, category and Agent, credited to the owners at resolution.
+
 ## AI assistance
 
 AI is optional and server-configured through Gemini. Requester assistance first classifies whether a draft concerns an in-scope IT service request, then may suggest ticket fields. The requester reviews and can edit the populated form before normal submission. Manager routing assistance returns recommendations for explicit human review and application through existing authorized workflows.
@@ -59,7 +67,7 @@ Attachments are validated and stored through a backend storage adapter. Local fi
 
 ## Analytics and privacy
 
-Operational analytics are available to Managers as aggregate statistics. Responses contain bounded counts, catalog names, scope labels, and aggregate durations rather than ticket records, requester identities, communications, or individual Agent performance. Analytics access does not grant ticket-detail or employee-directory access. Time ranges and grouping semantics are documented in [service analytics](docs/service-analytics.md) and the [analytics privacy review](docs/analytics-privacy-review.md).
+Operational analytics are available to Managers as aggregate statistics. Responses contain bounded counts, catalog names, scope labels, and aggregate durations rather than ticket records, requester identities, or communications. The one per-person figure is each Agent's average requester rating (with its rating count); individual ratings and reviews stay on the tickets. Analytics access does not grant ticket-detail or employee-directory access. Time ranges and grouping semantics are documented in [service analytics](docs/service-analytics.md) and the [analytics privacy review](docs/analytics-privacy-review.md).
 
 ## AI knowledge base (decided; implementation in progress)
 

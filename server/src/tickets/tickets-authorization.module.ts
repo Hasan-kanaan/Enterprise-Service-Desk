@@ -37,6 +37,8 @@ import {
   GeminiRecommendationProvider,
 } from '../ai/gemini.provider';
 
+import { TicketRatingController } from './ticket-rating.controller';
+import { TicketRatingService } from './ticket-rating.service';
 @Module({
   imports: [
     JwtModule.register({ secret: jwtConstants.secret }),
@@ -54,6 +56,7 @@ import {
     TicketRoutingController,
     TicketOptionsController,
     TicketWorkspaceController,
+    TicketRatingController,
   ],
   providers: [
     TicketAssistanceService,
@@ -68,6 +71,7 @@ import {
     AutoCloseScheduler,
     TicketRemindersService,
     TicketRemindersScheduler,
+    TicketRatingService,
     WorkHistoryService,
     { provide: AttachmentStorage, useFactory: () => createAttachmentStorage() },
     AttachmentUploads,

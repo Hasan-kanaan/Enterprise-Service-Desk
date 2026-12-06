@@ -41,3 +41,19 @@ export const reopenTicket = async (
       ...(returnToIntake ? { returnToIntake: true } : {}),
     })
   ).data
+export type TicketRating = {
+  canRate: boolean
+  rating: {
+    score: number
+    comment: string | null
+    createdAt: string
+    updatedAt: string
+  } | null
+}
+export const getTicketRating = async (id: number, signal?: AbortSignal) =>
+  (await api.get<TicketRating>(`/tickets/${id}/rating`, { signal })).data
+export const rateTicket = async (
+  id: number,
+  score: number,
+  comment: string,
+) => (await api.put<TicketRating>(`/tickets/${id}/rating`, { score, comment })).data

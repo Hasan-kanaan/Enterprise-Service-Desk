@@ -6,6 +6,7 @@ import type { TicketCommunicationService } from '../src/tickets/ticket-communica
 import type { AttachmentsController } from '../src/tickets/attachments.controller';
 import type { WorkHistoryService } from '../src/tickets/work-history.service';
 import type { NotificationsController } from '../src/notifications/notifications.controller';
+import type { TicketRatingService } from '../src/tickets/ticket-rating.service';
 import type { AuthService } from '../src/auth/auth.service';
 
 type Json<T> = T extends Date
@@ -92,30 +93,33 @@ type GetBody<P extends string> = P extends
                             ? Result<TicketWorkspaceController['subtask']>
                             : P extends '/ticket-workspace'
                               ? Result<TicketWorkspaceController['context']>
-                              : P extends `/tickets/${string}/history`
-                                ? Result<TicketVisibilityService['history']>
-                                : P extends `/tickets/${string}/attachments`
-                                  ? Result<AttachmentsController['list']>
-                                  : P extends
-                                        | `/tickets/${string}/messages`
-                                        | `/tickets/${string}/internal-notes`
-                                    ? Communication
-                                    : P extends `/tickets/subtasks/${string}`
-                                      ? Json<Subtask>
-                                      : P extends `/tickets/subtasks${string}`
-                                        ? Result<
-                                            TicketVisibilityService['listVisibleSubtasks']
-                                          >
-                                        : P extends
-                                              '/tickets' | `/tickets?${string}`
+                              : P extends `/tickets/${string}/rating`
+                                ? Result<TicketRatingService['get']>
+                                : P extends `/tickets/${string}/history`
+                                  ? Result<TicketVisibilityService['history']>
+                                  : P extends `/tickets/${string}/attachments`
+                                    ? Result<AttachmentsController['list']>
+                                    : P extends
+                                          | `/tickets/${string}/messages`
+                                          | `/tickets/${string}/internal-notes`
+                                      ? Communication
+                                      : P extends `/tickets/subtasks/${string}`
+                                        ? Json<Subtask>
+                                        : P extends `/tickets/subtasks${string}`
                                           ? Result<
-                                              TicketVisibilityService['listVisible']
+                                              TicketVisibilityService['listVisibleSubtasks']
                                             >
-                                          : P extends `/tickets/${string}`
+                                          : P extends
+                                                | '/tickets'
+                                                | `/tickets?${string}`
                                             ? Result<
-                                                TicketVisibilityService['findVisibleById']
+                                                TicketVisibilityService['listVisible']
                                               >
-                                            : unknown;
+                                            : P extends `/tickets/${string}`
+                                              ? Result<
+                                                  TicketVisibilityService['findVisibleById']
+                                                >
+                                              : unknown;
 type WriteBody<P extends string> = P extends
   | '/company-knowledge/documents'
   | `/company-knowledge/documents/${number}/versions`

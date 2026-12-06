@@ -45,8 +45,8 @@ export function notificationSummary(n: EmailNotification) {
       return `Ticket #${n.ticketId} is waiting for your response.`;
     case 'RESOLVED':
       return actor
-        ? `${actor} resolved ticket #${n.ticketId}.`
-        : `Ticket #${n.ticketId} was resolved.`;
+        ? `${actor} resolved ticket #${n.ticketId}. How did it go? Rate your experience.`
+        : `Ticket #${n.ticketId} was resolved. How did it go? Rate your experience.`;
     case 'REOPENED':
       return actor
         ? `${actor} reopened ticket #${n.ticketId}.`
@@ -57,6 +57,10 @@ export function notificationSummary(n: EmailNotification) {
         : `Ticket #${n.ticketId} will close automatically soon. Reopen it if the issue isn't fixed.`;
     case 'WAITING_REMINDER':
       return `Reminder: ticket #${n.ticketId} is still waiting for your response.`;
+    case 'LOW_RATING':
+      return actor
+        ? `${actor} gave ${ticket} a low rating. It may need a follow-up.`
+        : `${ticket[0].toUpperCase()}${ticket.slice(1)} got a low rating. It may need a follow-up.`;
     case 'MANAGER_TRANSFERRED':
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`

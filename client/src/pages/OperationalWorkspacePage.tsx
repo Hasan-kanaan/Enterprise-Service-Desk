@@ -31,6 +31,7 @@ export function OperationalWorkspacePage({
   const all = filters.get('all') === 'true'
   const query = filters.get('search')
   const search = useDebouncedValue(query)
+  const rating = view === 'intake' || view === 'subtasks' ? '' : filters.get('rating')
   const workspace = useResource(getWorkspace)
   const options = useResource(
     useCallback(
@@ -55,8 +56,9 @@ export function OperationalWorkspacePage({
           : view === 'team'
             ? 'team'
             : filters.get('queue') || 'mine',
-      active: all ? undefined : 'true',
+      active: all || rating ? undefined : 'true',
       search: search || undefined,
+      rating: rating || undefined,
     },
   )
   const tasks = usePagedList<Subtask>(
@@ -166,6 +168,19 @@ export function OperationalWorkspacePage({
                 placeholder="Search by title or ticket number"
               />
             </label>
+            {view !== 'intake' && view !== 'subtasks' && !overview && (
+              <select
+                aria-label="Filter by rating"
+                value={rating}
+                onChange={(event) => filters.set('rating', event.target.value)}
+              >
+                <option value="">Any rating</option>
+                <option value="low">Low (1–2 stars)</option>
+                <option value="neutral">Okay (3 stars)</option>
+                <option value="high">High (4–5 stars)</option>
+                <option value="unrated">Resolved, not rated</option>
+              </select>
+            )}
           </div>
         }
         {!manager && view === 'mine' && (

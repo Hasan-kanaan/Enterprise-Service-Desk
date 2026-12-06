@@ -710,6 +710,10 @@ export class TicketsService {
           'Intake restart is reserved for invalid historical routing',
         );
       const now = new Date();
+      await db.ticketRating.updateMany({
+        where: { ticketId, clearedAt: null },
+        data: { clearedAt: now },
+      });
       await db.ticketWorkCycle.create({
         data: {
           ticketId,

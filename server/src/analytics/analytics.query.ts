@@ -119,3 +119,43 @@ SELECT jsonb_build_object(
     FROM (SELECT * FROM expertise_rows ORDER BY open DESC, id LIMIT 50) s),'[]'::jsonb))
 ) AS data`;
 }
+
+/** Average requester ratings for the period: current ratings only (reopening clears one). */
+export function ratingsSql(from: Date, to: Date) {
+  return Prisma.sql`
+WITH r AS MATERIALIZED (
+  SELECT tr.score, t."categoryId", c."endingTeamId", c."endingAgentId"
+  FROM "TicketRating" tr
+  JOIN "TicketWorkCycle" c ON c.id = tr."cycleId"
+  JOIN "Ticket" t ON t.id = tr."ticketId"
+  WHERE tr."clearedAt" IS NULL AND tr."createdAt" >= ${from} AND tr."createdAt" < ${to}
+), by_team AS (
+  SELECT g.id, g.name, count(*)::int AS count, round(avg(r.score), 2)::float8 AS average,
+    count(*) FILTER (WHERE r.score <= 2)::int AS low
+  FROM r JOIN "Team" g ON g.id = r."endingTeamId" GROUP BY g.id, g.name
+), by_category AS (
+  SELECT g.id, g.name, count(*)::int AS count, round(avg(r.score), 2)::float8 AS average,
+    count(*) FILTER (WHERE r.score <= 2)::int AS low
+  FROM r JOIN "TicketCategory" g ON g.id = r."categoryId" GROUP BY g.id, g.name
+), by_agent AS (
+  SELECT g.id, g."displayName" AS name, count(*)::int AS count, round(avg(r.score), 2)::float8 AS average,
+    count(*) FILTER (WHERE r.score <= 2)::int AS low
+  FROM r JOIN "User" g ON g.id = r."endingAgentId" GROUP BY g.id, g."displayName"
+)
+SELECT jsonb_build_object(
+  'count', (SELECT count(*) FROM r)::int,
+  'average', (SELECT round(avg(score), 2)::float8 FROM r),
+  'low', (SELECT count(*) FROM r WHERE score <= 2)::int,
+  'distribution', (SELECT jsonb_agg(jsonb_build_object('score', s, 'count', (SELECT count(*) FROM r WHERE score = s)) ORDER BY s)
+    FROM generate_series(1, 5) s),
+  'teams', jsonb_build_object('totalGroups', (SELECT count(*) FROM by_team), 'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+    'name', name, 'count', count, 'average', average, 'low', low) ORDER BY count DESC, id)
+    FROM (SELECT * FROM by_team ORDER BY count DESC, id LIMIT 50) x), '[]'::jsonb)),
+  'categories', jsonb_build_object('totalGroups', (SELECT count(*) FROM by_category), 'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+    'name', name, 'count', count, 'average', average, 'low', low) ORDER BY count DESC, id)
+    FROM (SELECT * FROM by_category ORDER BY count DESC, id LIMIT 50) x), '[]'::jsonb)),
+  'agents', jsonb_build_object('totalGroups', (SELECT count(*) FROM by_agent), 'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+    'name', name, 'count', count, 'average', average, 'low', low) ORDER BY count DESC, id)
+    FROM (SELECT * FROM by_agent ORDER BY count DESC, id LIMIT 50) x), '[]'::jsonb))
+) AS data`;
+}

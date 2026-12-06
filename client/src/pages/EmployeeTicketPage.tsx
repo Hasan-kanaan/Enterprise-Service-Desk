@@ -27,6 +27,7 @@ import { TicketForm } from '@/components/TicketForm'
 import { TicketHistory } from '@/components/TicketHistory'
 import { TicketCommunication } from '@/components/TicketCommunication'
 import { Modal } from '@/components/Modal'
+import { TicketRatingPanel } from '@/components/TicketRatingPanel'
 import type { NamedOption, TicketInput } from '@/types/tickets'
 
 type Action = 'cancel' | 'close' | 'reopen'
@@ -191,7 +192,8 @@ function TicketContent({ id }: { id: number }) {
             <strong>Your request has been resolved.</strong>
             <p>
               Review the result below. Close the ticket if it is fixed, or
-              reopen it if you still need help.
+              reopen it if you still need help. You can also{' '}
+              <a href="#ticket-rating-heading">rate your experience</a>.
             </p>
             {ticket.autoCloseAt && (
               <p>
@@ -278,6 +280,9 @@ function TicketContent({ id }: { id: number }) {
               </div>
             )}
           </section>
+          {(ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') && (
+            <TicketRatingPanel ticketId={id} refreshKey={ticketResource.revision} />
+          )}
           {history.data && (
             <TicketCommunication
               refreshKey={ticketResource.revision}

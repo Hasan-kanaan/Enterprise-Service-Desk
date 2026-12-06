@@ -1,0 +1,54 @@
+.rating-stars {
+  display: inline-flex;
+  gap: 2px;
+  vertical-align: middle;
+  color: var(--muted-foreground);
+}
+.rating-stars svg.filled,
+.rating-picker button.filled svg {
+  color: #f59e0b;
+  fill: #f59e0b;
+}
+.rating-form {
+  display: grid;
+  gap: 12px;
+}
+.rating-picker {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rating-picker button {
+  border: 0;
+  background: transparent;
+  padding: 4px;
+  cursor: pointer;
+  color: var(--muted-foreground);
+  border-radius: 6px;
+}
+.rating-picker button:focus-visible {
+  outline: 2px solid currentColor;
+}
+.rating-label {
+  margin-left: 8px;
+  color: var(--muted-foreground);
+  min-height: 1.2em;
+}
+.rating-summary > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rating-comment {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+.ticket-row-rating {
+  white-space: nowrap;
+}
+.rating-form .form-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

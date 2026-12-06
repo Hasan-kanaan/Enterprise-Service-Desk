@@ -4,7 +4,7 @@ import { useResource } from '@/hooks/useResource'
 import { getAnalytics } from '@/services/analytics.service'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
 import { OpenStatusChart } from '@/components/OpenStatusChart'
-import type { AnalyticsResponse } from '@/types/analytics'
+import type { AnalyticsRatings, AnalyticsResponse } from '@/types/analytics'
 import '@/analytics.css'
 
 const number = (value: number) => value.toLocaleString()
@@ -77,6 +77,82 @@ function Groups({
           No activity or current backlog for this grouping.
         </p>
       )}
+    </section>
+  )
+}
+
+function RatingTable({
+  title,
+  label,
+  group,
+}: {
+  title: string
+  label: string
+  group: AnalyticsRatings['teams']
+}) {
+  return (
+    <>
+      <h3>{title}</h3>
+      <LimitNote count={group.rows.length} total={group.totalGroups} />
+      {group.rows.length ? (
+        <div className="analytics-table-wrap" role="region" aria-label={`Ratings by ${label}`} tabIndex={0}>
+          <table>
+            <caption className="sr-only">Average requester rating by {label} in the selected period</caption>
+            <thead>
+              <tr>
+                <th scope="col">{label[0].toUpperCase() + label.slice(1)}</th>
+                <th scope="col">Ratings</th>
+                <th scope="col">Average</th>
+                <th scope="col">Low (1–2 stars)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {group.rows.map((row, index) => (
+                <tr key={index}>
+                  <th scope="row">{row.name}</th>
+                  <td>{number(row.count)}</td>
+                  <td>{row.average.toFixed(2)} / 5</td>
+                  <td>{number(row.low)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="muted">No ratings in this period.</p>
+      )}
+    </>
+  )
+}
+
+function Ratings({ ratings }: { ratings: AnalyticsRatings }) {
+  const max = Math.max(1, ...ratings.distribution.map((d) => d.count))
+  return (
+    <section className="panel analytics-section" aria-labelledby="analytics-ratings">
+      <h2 id="analytics-ratings">Requester ratings</h2>
+      <p>
+        {ratings.count
+          ? `${number(ratings.count)} ratings · average ${ratings.average?.toFixed(2)} / 5 · ${number(ratings.low)} low (1–2 stars)`
+          : 'No ratings in this period.'}
+      </p>
+      <p className="muted">
+        Current ratings given in the selected period. Reopening a ticket clears
+        its rating. Team and Agent are the owners when the ticket was resolved.
+      </p>
+      {ratings.count > 0 && (
+        <ul className="rating-distribution" aria-label="Rating distribution">
+          {[...ratings.distribution].reverse().map((d) => (
+            <li key={d.score}>
+              <span>{d.score} ★</span>
+              <span className="rating-bar"><span style={{ width: `${(d.count / max) * 100}%` }} /></span>
+              <span>{number(d.count)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <RatingTable title="By Team" label="team" group={ratings.teams} />
+      <RatingTable title="By category" label="category" group={ratings.categories} />
+      <RatingTable title="By Agent" label="agent" group={ratings.agents} />
     </section>
   )
 }
@@ -292,6 +368,7 @@ export function AnalyticsPage() {
               Category + Tag combinations are correlations for investigation,
               not confirmed root causes or supplier attribution.
             </p>
+            <Ratings ratings={data.ratings} />
             <section className="panel analytics-section">
               <h2>Team workload and capacity</h2>
               <p>

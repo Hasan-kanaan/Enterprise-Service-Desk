@@ -210,7 +210,15 @@ describe('TicketVisibilityService', () => {
         where: {
           AND: [
             {
-              AND: [service.operationalWhere(manager(30)), {}, {}, {}, {}, {}],
+              AND: [
+                service.operationalWhere(manager(30)),
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+              ],
             },
             {},
           ],
@@ -244,6 +252,8 @@ describe('TicketVisibilityService', () => {
         clientRequestId: 'private-request-key',
         aiReason: 'internal recommendation',
         aiSuggestedAgentId: 42,
+        assignedTeam: null,
+        ratings: [{ score: 4 }],
       },
     ]);
 
@@ -266,6 +276,7 @@ describe('TicketVisibilityService', () => {
       closedAt: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      rating: 4,
     });
   });
 

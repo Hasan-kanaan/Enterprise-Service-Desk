@@ -92,6 +92,7 @@ enum NotificationType {
   MANAGER_TRANSFERRED
   AUTO_CLOSE_WARNING
   WAITING_REMINDER
+  LOW_RATING
 }
 
 enum NotificationEmailStatus {
@@ -488,6 +489,7 @@ model Ticket {
   aiSuggestedTags       TicketSuggestedTag[]
   subtasks              Subtask[]
   workCycles            TicketWorkCycle[]
+  ratings               TicketRating[]
   knowledgeSuggestions  TicketKnowledgeSuggestion[]
 
   @@unique([requesterId, clientRequestId])
@@ -595,6 +597,25 @@ model Subtask {
   @@index([createdInCycleId, ticketId])
 }
 
+/// The requester's rating of one resolved work cycle. Reopening clears it
+/// (clearedAt) so the next resolution can be rated afresh; cleared rows stay
+/// for history. Team and agent come from the cycle's ending ownership.
+model TicketRating {
+  id        Int             @id @default(autoincrement())
+  ticketId  Int
+  cycleId   Int             @unique
+  score     Int
+  comment   String?         @db.VarChar(2000)
+  clearedAt DateTime?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  ticket    Ticket          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  cycle     TicketWorkCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, clearedAt])
+  @@index([createdAt])
+}
+
 model TicketWorkCycle {
   id                     Int                     @id @default(autoincrement())
   ticketId               Int
@@ -626,6 +647,7 @@ model TicketWorkCycle {
   subtasks               Subtask[]
   messages               TicketMessage[]
   internalNotes          TicketInternalNote[]
+  rating                 TicketRating?
 
   @@unique([ticketId, sequenceNumber])
   @@unique([id, ticketId])

@@ -1,3 +1,4 @@
+import { RatingStars } from '@/components/TicketRatingPanel'
 import { SkeletonState, type SkeletonVariant } from './Skeleton'
 import { AlertCircle, ArrowUpRight, Inbox } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -115,6 +116,11 @@ export function TicketRows({
             </div>
           </div>
           <div className="ticket-row-end">
+            {ticket.rating != null && (
+              <span className="ticket-row-rating">
+                <RatingStars score={ticket.rating} size={14} />
+              </span>
+            )}
             <StatusBadge status={ticket.status} requester={basePath === '/tickets'} />
             <ArrowUpRight size={18} aria-hidden="true" />
           </div>

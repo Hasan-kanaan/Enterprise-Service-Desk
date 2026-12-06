@@ -14,7 +14,25 @@ export interface AnalyticsGroup {
   reopened: number;
 }
 
+export interface RatingGroup {
+  name: string;
+  count: number;
+  average: number;
+  low: number;
+}
+
+export interface AnalyticsRatings {
+  count: number;
+  average: number | null;
+  low: number;
+  distribution: { score: number; count: number }[];
+  teams: { rows: RatingGroup[]; totalGroups: number };
+  categories: { rows: RatingGroup[]; totalGroups: number };
+  agents: { rows: RatingGroup[]; totalGroups: number };
+}
+
 export interface AnalyticsResponse {
+  ratings: AnalyticsRatings;
   range: { days: number; from: string; to: string; timezone: 'UTC' };
   current: {
     open: number;

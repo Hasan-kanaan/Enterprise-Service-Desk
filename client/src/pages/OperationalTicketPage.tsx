@@ -9,6 +9,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { workOrigin, workPaths, workLabels } from '@/types/workNavigation'
 import { toast } from 'sonner'
 import { useAppSelector } from '@/hooks/storeHooks'
+import { TicketRatingPanel } from '@/components/TicketRatingPanel'
 import { useResource } from '@/hooks/useResource'
 import {
   getTicket,
@@ -238,6 +239,9 @@ function OperationalTicket({ id }: { id: number }) {
               </p>
             )}
           </section>
+          {(ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') && (
+            <TicketRatingPanel ticketId={id} refreshKey={resource.revision} />
+          )}
           <TicketCommunication
               refreshKey={resource.revision}
             ticketId={id}

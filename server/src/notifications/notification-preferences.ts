@@ -11,9 +11,10 @@ const requesterTypes: NotificationType[] = [
 
 /** Notification types a person in this role can receive. */
 export function notificationTypesForRole(role: UserRole): NotificationType[] {
-  return role === UserRole.EMPLOYEE
-    ? requesterTypes
-    : Object.values(NotificationType);
+  if (role === UserRole.EMPLOYEE) return requesterTypes;
+  return Object.values(NotificationType).filter(
+    (type) => type !== NotificationType.LOW_RATING || role === UserRole.MANAGER,
+  );
 }
 
 /** Email is on unless the user turned it off for that type. */

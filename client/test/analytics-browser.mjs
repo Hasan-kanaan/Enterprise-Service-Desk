@@ -122,6 +122,26 @@ export function analyticsFixture() {
                   },
                 ],
           },
+          ratings: {
+            count: empty ? 0 : 3,
+            average: empty ? null : 3.67,
+            low: empty ? 0 : 1,
+            distribution: [1, 2, 3, 4, 5].map((score) => ({
+              score,
+              count: empty ? 0 : [0, 1, 0, 0, 2][score - 1],
+            })),
+            ...Object.fromEntries(
+              ['teams', 'categories', 'agents'].map((key) => [
+                key,
+                {
+                  totalGroups: empty ? 0 : 1,
+                  rows: empty
+                    ? []
+                    : [{ name: key === 'agents' ? 'Rania' : key === 'teams' ? 'Network support' : 'Hardware', count: 3, average: 3.67, low: 1 }],
+                },
+              ]),
+            ),
+          },
           expertise: {
             totalGroups: empty ? 0 : 1,
             rows: empty
@@ -187,6 +207,7 @@ export async function analyticsBrowser({
       'groups',
       'teams',
       'expertise',
+      'ratings',
     ])
     keys(body.range, ['days', 'from', 'to', 'timezone'])
     keys(body.current, ['open', 'awaitingTeam', 'awaitingAgent', 'statuses'])
@@ -263,6 +284,10 @@ export async function analyticsBrowser({
     'Team workload and capacity',
     'Expertise coverage signals',
     'Work with no configured specialist coverage',
+    'Requester ratings',
+    'average 3.67 / 5',
+    'By Agent',
+    'Rania',
   ])
     await waitText(text)
   assert.equal(

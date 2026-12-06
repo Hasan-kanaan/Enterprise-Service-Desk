@@ -43,6 +43,8 @@ export type TicketSummary = {
   resolvedAt: string | null
   autoCloseAt: string | null
   closedAt: string | null
+  /** Current requester rating, when this user may see it. */
+  rating?: number | null
 }
 export type WorkCycle = {
   id: number

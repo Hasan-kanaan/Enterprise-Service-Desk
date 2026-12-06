@@ -11,6 +11,7 @@ import { ListQuery, after, listPage, listWindow } from '../common/list-query';
 import { ListSubtasksDto } from './dto/list-tickets.dto';
 import { ListTicketsDto } from './dto/list-tickets.dto';
 import { cycleInclude, mapCycle, mapTicket } from './ticket-response.mapper';
+import { ratingVisibleWhere } from './ticket-rating.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type TicketVisibilityUser = {
@@ -28,6 +29,38 @@ function parseTicketStatusFilters(value: string): TicketStatus[] {
   )
     throw new BadRequestException('Invalid ticket status filter');
   return statuses as TicketStatus[];
+}
+
+const ratingScores: Record<string, number[]> = {
+  low: [1, 2],
+  neutral: [3],
+  high: [4, 5],
+};
+
+function ratingFilter(
+  user: TicketVisibilityUser,
+  rating?: string,
+): Prisma.TicketWhereInput {
+  if (!rating) return {};
+  const visible = ratingVisibleWhere(user);
+  if (rating === 'unrated')
+    return {
+      AND: [
+        visible,
+        { status: { in: ['RESOLVED', 'CLOSED'] } },
+        { ratings: { none: { clearedAt: null } } },
+      ],
+    };
+  return {
+    AND: [
+      visible,
+      {
+        ratings: {
+          some: { clearedAt: null, score: { in: ratingScores[rating] } },
+        },
+      },
+    ],
+  };
 }
 
 @Injectable()
@@ -151,6 +184,7 @@ export class TicketVisibilityService {
             ? { status: { notIn: [...operationalStatuses] } }
             : {},
         query.categoryId ? { categoryId: query.categoryId } : {},
+        ratingFilter(user, query.rating),
         search
           ? {
               OR: [
@@ -176,6 +210,14 @@ export class TicketVisibilityService {
           where,
           take: limit + 1,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          include: {
+            assignedTeam: { select: { teamLeadId: true } },
+            ratings: {
+              where: { clearedAt: null },
+              take: 1,
+              select: { score: true },
+            },
+          },
         });
         const collaborations =
           user.role === UserRole.AGENT && rows.length
@@ -208,6 +250,7 @@ export class TicketVisibilityService {
               closedAt: ticket.closedAt,
               createdAt: ticket.createdAt,
               updatedAt: ticket.updatedAt,
+              rating: this.ratingFor(user, ticket),
               ...(user.role === UserRole.AGENT
                 ? {
                     isCurrentCollaborator:
@@ -224,6 +267,25 @@ export class TicketVisibilityService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
+  }
+
+  private ratingFor(
+    user: TicketVisibilityUser,
+    ticket: {
+      requesterId: number;
+      assignedAgentId: number | null;
+      assignedManagerId: number | null;
+      assignedTeam: { teamLeadId: number | null } | null;
+      ratings: { score: number }[];
+    },
+  ) {
+    const visible =
+      ticket.requesterId === user.id ||
+      (user.role === UserRole.AGENT &&
+        (ticket.assignedAgentId === user.id ||
+          ticket.assignedTeam?.teamLeadId === user.id)) ||
+      (user.role === UserRole.MANAGER && ticket.assignedManagerId === user.id);
+    return visible ? (ticket.ratings[0]?.score ?? null) : null;
   }
 
   async summary(user: TicketVisibilityUser, queue?: string) {

@@ -96,6 +96,8 @@ const ownership = {
 }
 let tickets = []
 let cycles = []
+let rating = null
+const ratingUpdates = []
 const original = (id) => ({
   id: id * 10,
   sequenceNumber: 1,
@@ -258,6 +260,19 @@ function response(request) {
   const communicationTicket = tickets.find(item => item.id === Number(path.split('/')[2]))
   if (communicationTicket && /\/(messages|internal-notes)/.test(path))
     return communication.respond(request, communicationTicket, cycles[0], { id: 10, displayName: 'Maya', role: 'EMPLOYEE' }, true, false)
+  const ratingMatch = path.match(/^\/tickets\/(\d+)\/rating$/)
+  if (ratingMatch) {
+    const ticket = tickets.find((item) => item.id === Number(ratingMatch[1]))
+    if (!ticket || role !== 'EMPLOYEE') return [404, { message: 'Ticket rating not found' }]
+    const canRate = ['RESOLVED', 'CLOSED'].includes(ticket.status)
+    if (!canRate) rating = null
+    if (request.method === 'PUT') {
+      if (!canRate) return [409, { message: 'Only resolved tickets can be rated' }]
+      ratingUpdates.push(body)
+      rating = { score: body.score, comment: body.comment.trim() || null, createdAt: now, updatedAt: now }
+    }
+    return [200, { canRate, rating }]
+  }
   const match = path.match(
     /^\/tickets\/(\d+)(?:\/(history|cancel|status|reopen))?$/,
   )
@@ -497,11 +512,11 @@ try {
   assert.equal(await evaluate('location.pathname'), '/tickets/142')
   notifications.add(10, 'RESOLVED', 999)
   await evaluate(`document.querySelector('[aria-label="Notifications"]').click()`)
-  await waitText('Ticket #999 was resolved.')
-  await click('Ticket #999 was resolved.')
+  await waitText('Ticket #999 was resolved. Rate how it went.')
+  await click('Ticket #999 was resolved. Rate how it went.')
   await waitText('This ticket could not be found')
   await evaluate(`document.querySelector('[aria-label="Notifications"]').click()`)
-  await waitText('Ticket #999 was resolved.')
+  await waitText('Ticket #999 was resolved. Rate how it went.')
   await evaluate(`document.querySelector('[aria-label="Close dialog"]').click()`)
   await navigate('/tickets/142')
   await waitText('Request #142')
@@ -516,13 +531,13 @@ try {
   await navigate('/notifications')
   await waitText('Ada Agent from support replied on ticket #142.')
   await waitText('26 unread')
-  assert(!await evaluate(`document.body.textContent.includes('Ticket #999 was resolved.')`))
+  assert(!await evaluate(`document.body.textContent.includes('Ticket #999 was resolved. Rate how it went.')`))
   await click('Load more')
-  await waitText('Ticket #999 was resolved.')
+  await waitText('Ticket #999 was resolved. Rate how it went.')
   await waitText('End of results')
   await click('Unread')
   await until(() => evaluate(`location.search === '?status=unread'`), 'unread filter in URL')
-  await until(() => evaluate(`!document.body.textContent.includes('Ticket #999 was resolved.')`), 'read notifications hidden')
+  await until(() => evaluate(`!document.body.textContent.includes('Ticket #999 was resolved. Rate how it went.')`), 'read notifications hidden')
   await navigate('/notifications?type=SUPPORT_MESSAGE')
   await waitText('Ada Agent from support replied on ticket #142.')
   assert(!await evaluate(`document.body.textContent.includes('was reopened.')`))
@@ -721,6 +736,23 @@ try {
   await revalidatePage(evaluate)
   await waitText('Your request has been resolved.')
   console.log('PASS: accurate auto-close date, automatic CLOSED history and resolved mobile layout')
+  await waitText('Rate your experience')
+  assert(await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent === 'Submit rating').disabled`), 'rating needs a score')
+  await evaluate(`document.querySelector('[role="radio"][aria-label^="4 stars"]').click()`)
+  await fill('[aria-label="Review"]', '  Fast fix, thanks  ')
+  await click('Submit rating')
+  await waitText('Edit rating')
+  assert.deepEqual(ratingUpdates.at(-1), { score: 4, comment: '  Fast fix, thanks  ' })
+  await waitText('Fast fix, thanks')
+  assert(await evaluate(`!!document.querySelector('[aria-label="4 out of 5 stars"]')`))
+  await click('Edit rating')
+  assert.equal(await evaluate(`document.querySelector('[aria-label="Review"]').value`), 'Fast fix, thanks')
+  await evaluate(`document.querySelector('[role="radio"][aria-label^="2 stars"]').click()`)
+  await fill('[aria-label="Review"]', '')
+  await click('Update rating')
+  await waitText('No review left.')
+  assert.deepEqual(ratingUpdates.at(-1), { score: 2, comment: '' })
+  console.log('PASS: requester rates a resolved ticket with a review, then edits the rating')
   await click('Close ticket')
   await click('Confirm closure')
   await waitText('This request is closed.')

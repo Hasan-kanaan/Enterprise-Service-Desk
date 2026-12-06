@@ -18,6 +18,11 @@ export class ListTicketsDto extends ListQuery {
   @ValidateIf((_object, value) => value !== undefined)
   @IsIn(['true', 'false'])
   active?: string;
+
+  /** low = 1–2 stars, neutral = 3, high = 4–5, unrated = resolved without a rating. */
+  @IsOptional()
+  @IsIn(['low', 'neutral', 'high', 'unrated'])
+  rating?: string;
 }
 
 export class ListSubtasksDto extends ListQuery {

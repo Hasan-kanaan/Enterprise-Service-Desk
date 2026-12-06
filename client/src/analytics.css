@@ -143,3 +143,28 @@
   .status-composition { justify-content: center; gap: 16px; }
   .status-legend { flex-basis: 100%; }
 }
+.rating-distribution {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+  display: grid;
+  gap: 4px;
+  max-width: 420px;
+}
+.rating-distribution li {
+  display: grid;
+  grid-template-columns: 3em 1fr 4em;
+  align-items: center;
+  gap: 8px;
+}
+.rating-bar {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--muted);
+  overflow: hidden;
+}
+.rating-bar > span {
+  display: block;
+  height: 100%;
+  background: #f59e0b;
+}

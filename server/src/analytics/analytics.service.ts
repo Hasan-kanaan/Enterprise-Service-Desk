@@ -1,7 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AnalyticsQueryDto, AnalyticsResponse } from './analytics.dto';
-import { analyticsSql } from './analytics.query';
+import {
+  AnalyticsQueryDto,
+  AnalyticsRatings,
+  AnalyticsResponse,
+} from './analytics.dto';
+import { analyticsSql, ratingsSql } from './analytics.query';
 
 export function analyticsRange(query: AnalyticsQueryDto, now = new Date()) {
   const days = query.days ?? '30';
@@ -23,11 +27,17 @@ export class AnalyticsService {
     now = new Date(),
   ): Promise<AnalyticsResponse> {
     const range = analyticsRange(query, now);
-    const [row] = await this.prisma.$queryRaw<
-      { data: Omit<AnalyticsResponse, 'range'> }[]
-    >(analyticsSql(range.from, range.to));
+    const [[row], [ratings]] = await Promise.all([
+      this.prisma.$queryRaw<
+        { data: Omit<AnalyticsResponse, 'range' | 'ratings'> }[]
+      >(analyticsSql(range.from, range.to)),
+      this.prisma.$queryRaw<{ data: AnalyticsRatings }[]>(
+        ratingsSql(range.from, range.to),
+      ),
+    ]);
     return {
       ...row.data,
+      ratings: ratings.data,
       range: {
         days: range.days,
         from: range.from.toISOString(),

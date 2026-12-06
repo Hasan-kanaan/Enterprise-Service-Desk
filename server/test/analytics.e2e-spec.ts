@@ -50,7 +50,23 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       'groups',
       'teams',
       'expertise',
+      'ratings',
     ]);
+    exactKeys(body.ratings, [
+      'count',
+      'average',
+      'low',
+      'distribution',
+      'teams',
+      'categories',
+      'agents',
+    ]);
+    for (const key of ['teams', 'categories', 'agents'] as const) {
+      exactKeys(body.ratings[key], ['rows', 'totalGroups']);
+      body.ratings[key].rows.forEach((row) =>
+        exactKeys(row, ['name', 'count', 'average', 'low']),
+      );
+    }
     exactKeys(body.range, ['days', 'from', 'to', 'timezone']);
     exactKeys(body.current, [
       'open',
@@ -105,17 +121,22 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
         'blocked',
         'awaitingAgent',
       ]);
-    const visit = (value: unknown) => {
+    const visit = (value: unknown, path = '') => {
       if (Array.isArray(value)) {
-        for (const item of value) visit(item);
+        for (const item of value) visit(item, path);
         return;
       }
       if (value && typeof value === 'object')
         for (const [key, item] of Object.entries(value)) {
+          // The one approved per-person figure: average rating per Agent.
+          if (`${path}.${key}` === '.ratings.agents') {
+            visit(item, `${path}.${key}`);
+            continue;
+          }
           expect(key).not.toMatch(
             /^(id|.*Id|.*Ids|displayName|email|phone|phoneNumber|jobTitle|activatedAt|emailVerifiedAt|session.*|password.*|role|members|agents|users|manager|teamLead|requester|homeRegion|homeDepartment|userSpecialties|title|description|message.*|content|internalNotes?|attachments?|filename|fileName|storageKey|objectKey|bucket|resolutionSummary|startReason)$/i,
           );
-          visit(item);
+          visit(item, `${path}.${key}`);
         }
     };
     const { aging, ...otherSections } = body;

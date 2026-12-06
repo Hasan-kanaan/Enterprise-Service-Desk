@@ -13,6 +13,7 @@ export const notificationTypes = [
   'MANAGER_TRANSFERRED',
   'AUTO_CLOSE_WARNING',
   'WAITING_REMINDER',
+  'LOW_RATING',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -37,6 +38,7 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   MANAGER_TRANSFERRED: 'Responsibility transferred',
   AUTO_CLOSE_WARNING: 'Closing soon',
   WAITING_REMINDER: 'Waiting reminders',
+  LOW_RATING: 'Low ratings',
 }
 
 const employeeTypes: NotificationType[] = [
@@ -48,7 +50,10 @@ const employeeTypes: NotificationType[] = [
   'WAITING_REMINDER',
 ]
 export function notificationTypesFor(role: UserRole): NotificationType[] {
-  return role === 'EMPLOYEE' ? employeeTypes : [...notificationTypes]
+  if (role === 'EMPLOYEE') return employeeTypes
+  return notificationTypes.filter(
+    (type) => type !== 'LOW_RATING' || role === 'MANAGER',
+  )
 }
 
 export const BELL_NOTIFICATION_LIMIT = 8
@@ -121,8 +126,8 @@ export function notificationText(record: Notification) {
       return `Ticket #${record.ticketId} is waiting for your response.`
     case 'RESOLVED':
       return actor
-        ? `${actor} resolved ticket #${record.ticketId}.`
-        : `Ticket #${record.ticketId} was resolved.`
+        ? `${actor} resolved ticket #${record.ticketId}. Rate how it went.`
+        : `Ticket #${record.ticketId} was resolved. Rate how it went.`
     case 'REOPENED':
       return actor
         ? `${actor} reopened ticket #${record.ticketId}.`
@@ -135,6 +140,10 @@ export function notificationText(record: Notification) {
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`
         : `Responsibility for ${ticket} was transferred to you.`
+    case 'LOW_RATING':
+      return actor
+        ? `${actor} gave ${ticket} a low rating. It may need a follow-up.`
+        : `Ticket #${record.ticketId} got a low rating. It may need a follow-up.`
     default:
       return 'Service desk update.'
   }
@@ -153,6 +162,7 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   MANAGER_TRANSFERRED: 'Responsibility for a ticket is transferred to you.',
   AUTO_CLOSE_WARNING: 'A resolved request is about to close automatically.',
   WAITING_REMINDER: 'Reminders while support is still waiting for your response.',
+  LOW_RATING: 'A requester gives one of your tickets 1 or 2 stars.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {
