@@ -15,6 +15,7 @@ export const notificationTypes = [
   'WAITING_REMINDER',
   'LOW_RATING',
   'CLOSED_NO_RESPONSE',
+  'WATCHER_ADDED',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -25,6 +26,8 @@ export type Notification = {
   subtaskId: number | null
   createdAt: string
   readAt: string | null
+  /** Sent because the recipient follows the ticket. */
+  watching?: boolean
   actor: { id: number; displayName: string } | null
 }
 
@@ -41,6 +44,7 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   WAITING_REMINDER: 'Waiting reminders',
   LOW_RATING: 'Low ratings',
   CLOSED_NO_RESPONSE: 'Closed with no reply',
+  WATCHER_ADDED: 'Added as a watcher',
 }
 
 const employeeTypes: NotificationType[] = [
@@ -51,6 +55,7 @@ const employeeTypes: NotificationType[] = [
   'AUTO_CLOSE_WARNING',
   'WAITING_REMINDER',
   'CLOSED_NO_RESPONSE',
+  'WATCHER_ADDED',
 ]
 export function notificationTypesFor(role: UserRole): NotificationType[] {
   if (role === 'EMPLOYEE') return employeeTypes
@@ -96,7 +101,9 @@ const requesterTicketTypes: NotificationType[] = [
 export function notificationDestination(record: Notification, role: UserRole) {
   if (
     record.ticketId &&
-    (requesterTicketTypes.includes(record.type) ||
+    (record.watching ||
+      record.type === 'WATCHER_ADDED' ||
+      requesterTicketTypes.includes(record.type) ||
       role === 'ADMIN' ||
       role === 'SUPER_ADMIN')
   )
@@ -106,7 +113,35 @@ export function notificationDestination(record: Notification, role: UserRole) {
   return record.ticketId ? `/tickets/${record.ticketId}` : null
 }
 
+/** Wording for someone following a ticket they did not request. */
+function watchingText(record: Notification) {
+  const ticket = `ticket #${record.ticketId}`
+  const Ticket = `Ticket #${record.ticketId}`
+  const actor = record.actor?.displayName
+  switch (record.type) {
+    case 'WATCHER_ADDED':
+      return actor
+        ? `${actor} added you as a watcher on ${ticket}.`
+        : `You were added as a watcher on ${ticket}.`
+    case 'SUPPORT_MESSAGE':
+      return actor
+        ? `${actor} from support replied on ${ticket}, which you follow.`
+        : `Support replied on ${ticket}, which you follow.`
+    case 'WAITING_FOR_EMPLOYEE':
+      return `Support is waiting for the requester's reply on ${ticket}, which you follow.`
+    case 'RESOLVED':
+      return `${Ticket}, which you follow, was resolved.`
+    case 'REOPENED':
+      return `${Ticket}, which you follow, was reopened.`
+    case 'CLOSED_NO_RESPONSE':
+      return `${Ticket}, which you follow, was closed because the requester didn't reply.`
+    default:
+      return `There is an update on ${ticket}, which you follow.`
+  }
+}
+
 export function notificationText(record: Notification) {
+  if (record.watching || record.type === 'WATCHER_ADDED') return watchingText(record)
   const ticket = `ticket #${record.ticketId}`
   const actor = record.actor?.displayName
   switch (record.type) {
@@ -170,6 +205,7 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   WAITING_REMINDER: 'Reminders while support is still waiting for your response.',
   LOW_RATING: 'A requester gives one of your tickets 1 or 2 stars.',
   CLOSED_NO_RESPONSE: "Your request closed because support didn't hear back.",
+  WATCHER_ADDED: 'Someone added you as a watcher on their ticket. Updates on tickets you follow use the same types above.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

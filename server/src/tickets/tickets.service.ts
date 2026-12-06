@@ -32,6 +32,7 @@ import { UpdateTicketDto } from './dto/update-ticket.dto';
 import {
   notify,
   supportRecipients,
+  notifyWatchers,
 } from '../notifications/notification-events';
 import {
   FORM_CHANGED,
@@ -569,12 +570,19 @@ export class TicketsService {
           ...(status === TicketStatus.CLOSED ? { closedAt: now } : {}),
         },
       });
-      if (status === 'WAITING_FOR_EMPLOYEE' || status === 'RESOLVED')
+      if (status === 'WAITING_FOR_EMPLOYEE' || status === 'RESOLVED') {
         await notify(db, [ticket.requesterId], {
           type: status,
           actorUserId: user.id,
           ticketId,
         });
+        await notifyWatchers(db, {
+          type: status,
+          actorUserId: user.id,
+          ticketId,
+          requesterId: ticket.requesterId,
+        });
+      }
       return result;
     });
   }
@@ -912,6 +920,12 @@ export class TicketsService {
         type: 'REOPENED',
         actorUserId: user.id,
         ticketId,
+      });
+      await notifyWatchers(db, {
+        type: 'REOPENED',
+        actorUserId: user.id,
+        ticketId,
+        requesterId: ticket.requesterId,
       });
       return result;
     });

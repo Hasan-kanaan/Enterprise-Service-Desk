@@ -37,7 +37,7 @@ export function EmployeeTicketsPage({
   const statuses = filters.getMany('status') as TicketStatus[]
   const search = useDebouncedValue(query)
   const resource = usePagedList<TicketSummary>('/tickets', {
-    queue: 'requests',
+    queue: filter === 'following' ? 'watching' : 'requests',
     search: search || undefined,
     statuses:
       filter === 'waiting'
@@ -105,6 +105,7 @@ export function EmployeeTicketsPage({
                 ['active', 'Open'],
                 ['waiting', 'Waiting on me'],
                 ['finished', 'Resolved & closed'],
+                ['following', 'Following'],
               ].map(([value, label]) => (
                 <button
                   key={value}

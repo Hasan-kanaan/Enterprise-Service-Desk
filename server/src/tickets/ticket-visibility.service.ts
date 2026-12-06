@@ -120,6 +120,19 @@ export class TicketVisibilityService {
     return { requesterId: user.id };
   }
 
+  /** Tickets this person follows as a watcher. */
+  watcherWhere(user: TicketVisibilityUser): Prisma.TicketWhereInput {
+    return { watchers: { some: { userId: user.id } } };
+  }
+
+  /**
+   * Read-only access: everything buildWhere allows plus followed tickets.
+   * Use only where nothing is changed; writes keep their own checks.
+   */
+  readWhere(user: TicketVisibilityUser): Prisma.TicketWhereInput {
+    return { OR: [this.buildWhere(user), this.watcherWhere(user)] };
+  }
+
   operationalWhere(user: TicketVisibilityUser): Prisma.TicketWhereInput {
     switch (user.role) {
       case UserRole.EMPLOYEE:
@@ -171,6 +184,7 @@ export class TicketVisibilityService {
     queue?: string,
   ): Prisma.TicketWhereInput {
     if (queue === 'requests') return { requesterId: user.id };
+    if (queue === 'watching') return this.watcherWhere(user);
     if (
       (user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN) &&
       queue
@@ -217,10 +231,12 @@ export class TicketVisibilityService {
     const reference = Number(query.search?.trim().replace(/^#/, ''));
     return {
       AND: [
-        query.queue === 'requests' ||
-        (user.role !== UserRole.AGENT && user.role !== UserRole.MANAGER)
-          ? { requesterId: user.id }
-          : this.operationalWhere(user),
+        query.queue === 'watching'
+          ? this.watcherWhere(user)
+          : query.queue === 'requests' ||
+              (user.role !== UserRole.AGENT && user.role !== UserRole.MANAGER)
+            ? { requesterId: user.id }
+            : this.operationalWhere(user),
         this.queueWhere(user, query.queue),
         query.statuses
           ? { status: { in: parseTicketStatusFilters(query.statuses) } }
@@ -384,7 +400,7 @@ export class TicketVisibilityService {
     return this.prisma.$transaction(
       async (db) => {
         const ticket = await db.ticket.findFirst({
-          where: { AND: [{ id: ticketId }, this.buildWhere(user)] },
+          where: { AND: [{ id: ticketId }, this.readWhere(user)] },
           include: {
             workCycles: {
               orderBy: { sequenceNumber: 'desc' },
@@ -424,6 +440,15 @@ export class TicketVisibilityService {
         if (!ticket) {
           throw new NotFoundException('Ticket not found');
         }
+        const watchers = await db.ticketWatcher.findMany({
+          where: { ticketId },
+          orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
+          select: {
+            createdAt: true,
+            user: { select: { id: true, displayName: true } },
+            addedBy: { select: { id: true, displayName: true } },
+          },
+        });
 
         const support =
           user.role === UserRole.AGENT || user.role === UserRole.MANAGER
@@ -468,6 +493,12 @@ export class TicketVisibilityService {
             .slice(0, 20)
             .map(presentSubmission),
           ...(requester ? { requesterStatus: requester.status } : {}),
+          watchers,
+          /** Following only: read the ticket, never change it. */
+          watching:
+            ticket.requesterId !== user.id &&
+            !support &&
+            watchers.some((w) => w.user.id === user.id),
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -483,7 +514,7 @@ export class TicketVisibilityService {
     return this.prisma.$transaction(
       async (db) => {
         const ticket = await db.ticket.findFirst({
-          where: { AND: [{ id: ticketId }, this.buildWhere(user)] },
+          where: { AND: [{ id: ticketId }, this.readWhere(user)] },
           include: {
             assignedManager: {
               select: {

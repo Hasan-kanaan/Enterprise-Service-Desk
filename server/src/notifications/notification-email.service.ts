@@ -116,6 +116,7 @@ export class NotificationEmailService {
             ticketId: true,
             subtaskId: true,
             readAt: true,
+            watching: true,
             ticket: { select: { status: true, resolvedAt: true } },
             actor: { select: { displayName: true } },
             recipient: {
@@ -158,6 +159,7 @@ export class NotificationEmailService {
         subtaskId: notification.subtaskId,
         actorName: notification.actor?.displayName ?? null,
         closesInHours: closesInHours(notification.ticket, now),
+        watching: notification.watching,
       },
       recipient.role,
       {

@@ -28,6 +28,7 @@ describe('TicketVisibilityService', () => {
       action({
         ticket: { findMany, findFirst, count },
         ticketFormSubmission: { findMany: jest.fn().mockResolvedValue([]) },
+        ticketWatcher: { findMany: jest.fn().mockResolvedValue([]) },
       }),
     ticket: { findMany, findFirst, count },
   } as unknown as PrismaService);
@@ -309,7 +310,17 @@ describe('TicketVisibilityService', () => {
     expect(detail).not.toHaveProperty('aiSuggestedAgentId');
 
     expect(findFirst).toHaveBeenCalledWith({
-      where: { AND: [{ id: 99 }, { requesterId: 10 }] },
+      where: {
+        AND: [
+          { id: 99 },
+          {
+            OR: [
+              { requesterId: 10 },
+              { watchers: { some: { userId: 10 } } },
+            ],
+          },
+        ],
+      },
       include: expect.objectContaining({
         workCycles: expect.any(Object) as unknown,
       }) as unknown,

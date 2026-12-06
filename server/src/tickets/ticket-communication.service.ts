@@ -26,6 +26,7 @@ import { TicketAuthorizationUser } from './ticket-authorization.types';
 import {
   notify,
   supportRecipients,
+  notifyWatchers,
 } from '../notifications/notification-events';
 import {
   CreateCommunicationDto,
@@ -89,7 +90,7 @@ export class TicketCommunicationService {
     const where =
       kind === 'internal-notes'
         ? this.visibility.supportWhere(user)
-        : this.visibility.buildWhere(user);
+        : this.visibility.readWhere(user);
     const ticket = await db.ticket.findFirst({
       where: { AND: [{ id: ticketId }, where] },
       include: { workCycles: { orderBy: { sequenceNumber: 'desc' }, take: 1 } },
@@ -402,6 +403,13 @@ export class TicketCommunicationService {
             ticketId,
           },
         );
+        if (!requester)
+          await notifyWatchers(db, {
+            type: 'SUPPORT_MESSAGE',
+            actorUserId: user.id,
+            ticketId,
+            requesterId: context.ticket.requesterId,
+          });
       }
       if (batch) batch.used = true;
       return publicRecord(record);

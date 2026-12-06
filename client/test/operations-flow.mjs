@@ -274,6 +274,7 @@ function response(request) {
     return [401, { message: 'Token expired' }]
   }
   if (!loggedIn) return [401, { message: 'Inactive account' }]
+  if (path === '/announcements/active') return [200, { announcements: [] }]
   if (path.startsWith('/notifications')) return notifications.respond(request, user.id)
   if (path.startsWith('/help/')) return help.respond(request, user)
   if (failure) return [503, { message: 'Service temporarily unavailable' }]

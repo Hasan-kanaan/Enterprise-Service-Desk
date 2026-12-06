@@ -26,6 +26,7 @@ import { cycleLabel, formatDate, isTerminal } from '@/types/ticketPresentation'
 import { TicketForm } from '@/components/TicketForm'
 import { TicketAnswers } from '@/components/TicketAnswers'
 import { TicketSlaPanel } from '@/components/TicketSlaPanel'
+import { TicketWatchers } from '@/components/TicketWatchers'
 import { TicketHistory } from '@/components/TicketHistory'
 import { TicketCommunication } from '@/components/TicketCommunication'
 import { CycleSubtasks } from '@/components/CycleSubtasks'
@@ -287,6 +288,15 @@ function OperationalTicket({ id }: { id: number }) {
             key={ticket.updatedAt}
             ticket={ticket}
             canSetPriority={p.setPriority && !isTerminal(ticket.status)}
+            onChanged={reload}
+          />
+          <TicketWatchers
+            ticket={ticket}
+            canManage={
+              ticket.assignedManagerId === user.id ||
+              ticket.assignedAgentId === user.id ||
+              p.setPriority
+            }
             onChanged={reload}
           />
           <section className="panel detail-body">

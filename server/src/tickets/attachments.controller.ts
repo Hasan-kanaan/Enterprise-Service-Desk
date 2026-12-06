@@ -53,7 +53,7 @@ export class AttachmentsController {
           where: {
             AND: [
               { id: ticketId },
-              this.visibility.buildWhere({
+              this.visibility.readWhere({
                 id: request.user.sub,
                 role: request.user.role,
               }),
@@ -103,7 +103,7 @@ export class AttachmentsController {
           file.internalNote?.ticketId;
         const access = file.internalNoteId
           ? this.visibility.supportWhere(actor)
-          : this.visibility.buildWhere(actor);
+          : this.visibility.readWhere(actor);
         const ticket = await db.ticket.findFirst({
           where: { AND: [{ id: ticketId }, access] },
           select: { id: true },

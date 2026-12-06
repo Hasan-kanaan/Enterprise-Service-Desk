@@ -1103,3 +1103,14 @@ button:disabled {
   .announcement-row { flex-direction: column; }
 }
 .announcement-row .row-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+
+/* Watchers panel. */
+.ticket-watchers h2 { display: flex; align-items: center; gap: .4rem; margin-top: 0; }
+.watcher-list { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .35rem; }
+.watcher-list li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.watcher-add { display: grid; gap: .5rem; }
+.watcher-candidates { list-style: none; padding: 0; margin: 0; border: 1px solid var(--border); border-radius: 8px; max-height: 16rem; overflow: auto; }
+.watcher-candidates li + li { border-top: 1px solid var(--border); }
+.watcher-candidates button { width: 100%; text-align: left; background: none; border: 0; padding: .5rem .75rem; cursor: pointer; color: inherit; font: inherit; }
+.watcher-candidates button:hover, .watcher-candidates button:focus-visible { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.watcher-candidates .muted { padding: .5rem .75rem; display: block; }

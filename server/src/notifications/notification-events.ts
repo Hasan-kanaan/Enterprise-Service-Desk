@@ -13,6 +13,8 @@ type Event = {
   actorUserId: number | null;
   ticketId: number;
   subtaskId?: number;
+  /** Sent to followers of the ticket; worded for someone who is not the requester. */
+  watching?: boolean;
 };
 
 export async function notify(
@@ -67,6 +69,27 @@ export async function notify(
     active.map(({ id }) => id),
     'created',
   );
+}
+
+/**
+ * Tell the ticket's watchers about a requester-facing update (a support reply,
+ * waiting, resolved, reopened, closed). Skips the requester and the actor.
+ */
+export async function notifyWatchers(
+  db: Database,
+  event: Omit<Event, 'watching'> & { requesterId: number },
+) {
+  const { requesterId, ...rest } = event;
+  const watchers = await db.ticketWatcher.findMany({
+    where: { ticketId: event.ticketId, userId: { not: requesterId } },
+    select: { userId: true },
+  });
+  if (watchers.length)
+    await notify(
+      db,
+      watchers.map((w) => w.userId),
+      { ...rest, watching: true },
+    );
 }
 
 export async function supportRecipients(

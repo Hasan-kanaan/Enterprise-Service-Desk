@@ -525,6 +525,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
         'subtaskId',
         'createdAt',
         'readAt',
+        'watching',
         'actor',
       ].sort(),
     );
@@ -691,11 +692,12 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
         'AUTO_CLOSE_WARNING',
         'WAITING_REMINDER',
         'CLOSED_NO_RESPONSE',
+        'WATCHER_ADDED',
       ].map((type) => ({ type, email: true })),
     );
     const agent = (await get('/notifications/preferences', 'agent').expect(200))
       .body.items;
-    expect(agent).toHaveLength(11);
+    expect(agent).toHaveLength(12);
 
     const put = (who: string, body: object) =>
       request(app.getHttpServer())

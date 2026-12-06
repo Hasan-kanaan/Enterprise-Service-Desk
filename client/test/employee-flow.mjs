@@ -213,6 +213,7 @@ function response(request) {
     return [201, {}]
   }
   if (path.startsWith('/notifications')) return notifications.respond(request, 10)
+  if (path === '/announcements/active') return [200, { announcements: [] }]
   if (path === '/settings/features') return [200, features]
   if (path === '/help/suggestions') {
     suggestionRequests.push(body.text)
@@ -405,7 +406,7 @@ try {
           body: (Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body))).toString('base64'),
         })
       } catch (error) {
-        if ((new URL(request.url).searchParams.get('search') === 'scale slow' || new URL(request.url).pathname.startsWith('/socket.io/')) && String(error).includes('Invalid InterceptionId')) return
+        if ((new URL(request.url).searchParams.get('search') === 'scale slow' || new URL(request.url).pathname.startsWith('/socket.io/')) && /Invalid InterceptionId|CDP timeout/.test(String(error))) return
         browserErrors.push(String(error))
         await send('Fetch.failRequest', { requestId, errorReason: 'Failed' })
       }

@@ -30,6 +30,7 @@ import { TicketHistory } from '@/components/TicketHistory'
 import { TicketCommunication } from '@/components/TicketCommunication'
 import { Modal } from '@/components/Modal'
 import { TicketRatingPanel } from '@/components/TicketRatingPanel'
+import { TicketWatchers } from '@/components/TicketWatchers'
 import type { NamedOption, TicketInput } from '@/types/tickets'
 
 type Action = 'cancel' | 'close' | 'reopen'
@@ -182,6 +183,66 @@ function TicketContent({ id }: { id: number }) {
           items?.find((item) => item.id === value)?.name ?? 'Name unavailable',
       )
       .join(', ') || 'None selected'
+  if (ticket.watching)
+    return (
+      <RefreshSurface busy={!!(ticketResource.loading && ticketResource.data)}><div className="ticket-workspace ticket-detail">
+        <Link className="back-link" to="/tickets?state=following">
+          <ArrowLeft size={16} />
+          Following
+        </Link>
+        <header className="page-heading ticket-detail-heading">
+          <div>
+            <div className="button-row">
+              <p className="eyebrow">Ticket #{ticket.id}</p>
+              <StatusBadge status={ticket.status} />
+            </div>
+            <h1>{ticket.title}</h1>
+            <p className="muted">Opened {formatDate(ticket.createdAt, true)}</p>
+          </div>
+        </header>
+        <p className="notice" role="status">
+          You're following this ticket. You can read it and you'll get its updates, but only the requester and
+          support can change it or reply.
+        </p>
+        <div className="ticket-detail-grid">
+          <div className="detail-main">
+            <section className="panel">
+              <h2>Request details</h2>
+              <div className="detail-body">
+                <p className="description">{ticket.description}</p>
+                <TicketAnswers ticket={ticket} />
+              </div>
+            </section>
+            {history.data && (
+              <TicketCommunication
+                refreshKey={ticketResource.revision}
+                ticketId={id}
+                requesterId={ticket.requesterId}
+                cycles={history.data.cycles}
+                onChanged={() => void ticketResource.refresh()}
+              />
+            )}
+            <TicketAttachments ticketId={id} refreshKey={ticketResource.revision} />
+          </div>
+          <aside className="detail-aside">
+            <section className="panel detail-body">
+              <h2>Who is handling it</h2>
+              <dl className="metadata-grid">
+                <div>
+                  <dt>Team</dt>
+                  <dd>{ticket.ownership.team?.name ?? 'Awaiting assignment'}</dd>
+                </div>
+                <div>
+                  <dt>Primary agent</dt>
+                  <dd>{ticket.ownership.agent?.displayName ?? 'Not assigned'}</dd>
+                </div>
+              </dl>
+            </section>
+            <TicketWatchers ticket={ticket} canManage={false} onChanged={reload} />
+          </aside>
+        </div>
+      </div></RefreshSurface>
+    )
   if (ticket.requesterId !== user?.id)
     return <Navigate to={`/work/tickets/${id}`} replace />
   const initial: TicketInput = {
@@ -378,6 +439,7 @@ function TicketContent({ id }: { id: number }) {
           </section>
         </div>
         <aside id="ticket-information" className="detail-aside">
+          <TicketWatchers ticket={ticket} canManage onChanged={reload} />
           <section className="panel detail-body">
             <h2>Request information</h2>
             <dl className="metadata-grid">

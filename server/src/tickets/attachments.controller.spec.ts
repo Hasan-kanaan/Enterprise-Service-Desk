@@ -31,7 +31,10 @@ function setup(stream = Readable.from([Buffer.from('%PDF-1.7')])) {
         operation(database),
     ),
   };
-  const visibility = { buildWhere: jest.fn().mockReturnValue({}) };
+  const visibility = {
+    buildWhere: jest.fn().mockReturnValue({}),
+    readWhere: jest.fn().mockReturnValue({}),
+  };
   const storage = { stream: jest.fn().mockReturnValue(stream) };
   const controller = new AttachmentsController(
     prisma as unknown as PrismaService,

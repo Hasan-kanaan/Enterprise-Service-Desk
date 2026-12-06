@@ -8,6 +8,7 @@ const requesterTypes: NotificationType[] = [
   NotificationType.AUTO_CLOSE_WARNING,
   NotificationType.WAITING_REMINDER,
   NotificationType.CLOSED_NO_RESPONSE,
+  NotificationType.WATCHER_ADDED,
 ];
 
 /** Notification types a person in this role can receive. */

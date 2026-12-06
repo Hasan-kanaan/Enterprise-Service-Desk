@@ -9,6 +9,8 @@ type EmailNotification = {
   actorName: string | null;
   /** Hours until automatic closing, for AUTO_CLOSE_WARNING emails. */
   closesInHours?: number | null;
+  /** Sent because the recipient follows the ticket. */
+  watching?: boolean;
 };
 
 /** Types that link the requester to their request page. */
@@ -19,10 +21,38 @@ export const REQUESTER_TICKET_TYPES: readonly NotificationType[] = [
   'AUTO_CLOSE_WARNING',
   'WAITING_REMINDER',
   'CLOSED_NO_RESPONSE',
+  'WATCHER_ADDED',
 ];
+
+/** Wording for someone following a ticket they did not request. */
+function watchingSummary(n: EmailNotification) {
+  const ticket = `ticket #${n.ticketId}`;
+  const actor = n.actorName;
+  switch (n.type) {
+    case 'WATCHER_ADDED':
+      return actor
+        ? `${actor} added you as a watcher on ${ticket}. You'll get its updates.`
+        : `You were added as a watcher on ${ticket}. You'll get its updates.`;
+    case 'SUPPORT_MESSAGE':
+      return actor
+        ? `${actor} from support replied on ${ticket}, which you follow.`
+        : `Support replied on ${ticket}, which you follow.`;
+    case 'WAITING_FOR_EMPLOYEE':
+      return `Support is waiting for the requester's reply on ${ticket}, which you follow.`;
+    case 'RESOLVED':
+      return `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was resolved.`;
+    case 'REOPENED':
+      return `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was reopened.`;
+    case 'CLOSED_NO_RESPONSE':
+      return `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was closed because the requester didn't reply.`;
+    default:
+      return `There is an update on ${ticket}, which you follow.`;
+  }
+}
 
 /** Mirrors the in-app wording; never includes message or ticket content. */
 export function notificationSummary(n: EmailNotification) {
+  if (n.watching || n.type === 'WATCHER_ADDED') return watchingSummary(n);
   const ticket = `ticket #${n.ticketId}`;
   const actor = n.actorName;
   switch (n.type) {
@@ -77,7 +107,8 @@ export function notificationSummary(n: EmailNotification) {
 export function notificationPath(n: EmailNotification, role: UserRole) {
   if (
     n.ticketId &&
-    (REQUESTER_TICKET_TYPES.includes(n.type) ||
+    (n.watching ||
+      REQUESTER_TICKET_TYPES.includes(n.type) ||
       role === UserRole.ADMIN ||
       role === UserRole.SUPER_ADMIN)
   )

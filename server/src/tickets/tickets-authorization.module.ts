@@ -31,6 +31,8 @@ import { TicketAssistanceService } from '../ai/ticket-assistance.service';
 import { TicketAssistanceController } from '../ai/ticket-assistance.controller';
 import { TicketKnowledgeSuggestionsController } from '../ai/ticket-knowledge-suggestions.controller';
 import { TicketKnowledgeSuggestionsService } from '../ai/ticket-knowledge-suggestions.service';
+import { TicketWatchersController } from './ticket-watchers.controller';
+import { TicketWatchersService } from './ticket-watchers.service';
 import { HelpModule } from '../help/help.module';
 import { CompanyKnowledgeModule } from '../company-knowledge/company-knowledge.module';
 import {
@@ -47,6 +49,7 @@ import { TicketRatingService } from './ticket-rating.service';
     HelpModule,
   ],
   controllers: [
+    TicketWatchersController,
     TicketAssistanceController,
     AiRecommendationsController,
     TicketKnowledgeSuggestionsController,
@@ -60,6 +63,7 @@ import { TicketRatingService } from './ticket-rating.service';
     TicketRatingController,
   ],
   providers: [
+    TicketWatchersService,
     TicketAssistanceService,
     AiRecommendationsService,
     TicketKnowledgeSuggestionsService,

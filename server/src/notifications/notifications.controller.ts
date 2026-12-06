@@ -42,6 +42,7 @@ const projection = {
   subtaskId: true,
   createdAt: true,
   readAt: true,
+  watching: true,
   actor: { select: { id: true, displayName: true } },
 } as const satisfies Prisma.NotificationSelect;
 

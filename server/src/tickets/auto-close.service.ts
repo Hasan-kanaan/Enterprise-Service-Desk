@@ -3,7 +3,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isSerializationConflict } from '../prisma/transactions';
 import { autoCloseAfterMs, waitingAutoCloseAfterMs } from './auto-close.config';
-import { notify } from '../notifications/notification-events';
+import { notify, notifyWatchers } from '../notifications/notification-events';
 
 export const AUTO_CLOSE_BATCH_SIZE = 100;
 export const AUTO_CLOSE_MAX_BATCHES = 10;
@@ -157,6 +157,12 @@ export class AutoCloseService {
                 type: 'CLOSED_NO_RESPONSE',
                 actorUserId: null,
                 ticketId: id,
+              });
+              await notifyWatchers(db, {
+                type: 'CLOSED_NO_RESPONSE',
+                actorUserId: null,
+                ticketId: id,
+                requesterId: ticket.requesterId,
               });
               count++;
             }

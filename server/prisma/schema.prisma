@@ -95,6 +95,7 @@ enum NotificationType {
   WAITING_REMINDER
   LOW_RATING
   CLOSED_NO_RESPONSE
+  WATCHER_ADDED
 }
 
 enum NotificationEmailStatus {
@@ -179,6 +180,8 @@ model Notification {
   subtaskId       Int?
   createdAt       DateTime           @default(now())
   readAt          DateTime?
+  /// Sent because the recipient follows the ticket, not as its requester.
+  watching        Boolean            @default(false)
   recipient       User               @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
   actor           User?              @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: Restrict)
   ticket          Ticket?            @relation(fields: [ticketId], references: [id], onDelete: Restrict)
@@ -278,6 +281,8 @@ model User {
   ticketFormSubmissions             TicketFormSubmission[]               @relation("TicketFormSubmissionCreator")
   ticketPriorityChanges             TicketPriorityChange[]               @relation("TicketPriorityChanger")
   announcementsCreated              Announcement[]                       @relation("AnnouncementCreator")
+  watchedTickets                    TicketWatcher[]                      @relation("TicketWatcherUser")
+  watchersAdded                     TicketWatcher[]                      @relation("TicketWatcherAdder")
   announcementsUpdated              Announcement[]                       @relation("AnnouncementUpdater")
 
   @@index([role, status, id])
@@ -538,6 +543,7 @@ model Ticket {
   /// Time spent waiting on the requester in this cycle; it extends resolution.
   slaPausedMinutes         Int                         @default(0)
   priorityChanges          TicketPriorityChange[]
+  watchers                 TicketWatcher[]
   createdAt                DateTime                    @default(now())
   updatedAt                DateTime                    @updatedAt
   requester                User                        @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
@@ -1264,4 +1270,18 @@ model Announcement {
   updatedBy   User?             @relation("AnnouncementUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@index([endsAt, startsAt])
+}
+
+/// Someone who follows a ticket: reads it and gets updates, but cannot change it.
+model TicketWatcher {
+  ticketId  Int
+  userId    Int
+  addedById Int?
+  createdAt DateTime @default(now())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user      User     @relation("TicketWatcherUser", fields: [userId], references: [id], onDelete: Cascade)
+  addedBy   User?    @relation("TicketWatcherAdder", fields: [addedById], references: [id], onDelete: SetNull)
+
+  @@id([ticketId, userId])
+  @@index([userId, ticketId])
 }

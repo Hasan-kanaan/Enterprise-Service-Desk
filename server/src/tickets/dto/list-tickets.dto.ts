@@ -4,7 +4,15 @@ import { ListQuery } from '../../common/list-query';
 
 export class ListTicketsDto extends ListQuery {
   @IsOptional()
-  @IsIn(['requests', 'intake', 'mine', 'primary', 'collaboration', 'team'])
+  @IsIn([
+    'requests',
+    'watching',
+    'intake',
+    'mine',
+    'primary',
+    'collaboration',
+    'team',
+  ])
   queue?: string;
 
   @IsOptional()

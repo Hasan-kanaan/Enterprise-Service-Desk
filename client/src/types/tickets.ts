@@ -149,6 +149,15 @@ export type TicketDetail = Omit<TicketSummary, 'sla'> & {
   sla?: SlaDetail
   /** Priority history, for the support team only. */
   priorityChanges?: PriorityChange[]
+  /** People following the ticket. */
+  watchers?: TicketWatcher[]
+  /** The viewer only follows this ticket: read it, never change it. */
+  watching?: boolean
+}
+export type TicketWatcher = {
+  createdAt: string
+  user: { id: number; displayName: string }
+  addedBy: { id: number; displayName: string } | null
 }
 export type TicketHistory = {
   ticketId: number
