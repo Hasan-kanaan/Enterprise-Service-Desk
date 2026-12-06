@@ -4,6 +4,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../users/user-role.enum';
 import { PrismaService } from '../prisma/prisma.service';
+import { storedFields } from './category-forms';
 
 @Controller('ticket-options')
 @UseGuards(AuthGuard, RolesGuard)
@@ -25,7 +26,15 @@ export class TicketOptionsController {
       await Promise.all([
         this.prisma.ticketCategory.findMany({
           where: { archivedAt: null },
-          select,
+          select: {
+            ...select,
+            hint: true,
+            formVersions: {
+              orderBy: { version: 'desc' },
+              take: 1,
+              select: { id: true, fields: true },
+            },
+          },
           orderBy,
         }),
         this.prisma.ticketTag.findMany({
@@ -48,6 +57,22 @@ export class TicketOptionsController {
           select: { regionId: true, departmentId: true },
         }),
       ]);
-    return { categories, tags, regions, departments, requesterDefaults };
+    return {
+      categories: categories.map(({ formVersions, ...category }) => {
+        const fields = formVersions[0]
+          ? storedFields(formVersions[0].fields)
+          : [];
+        return {
+          ...category,
+          form: fields.length
+            ? { versionId: formVersions[0].id, fields }
+            : null,
+        };
+      }),
+      tags,
+      regions,
+      departments,
+      requesterDefaults,
+    };
   }
 }

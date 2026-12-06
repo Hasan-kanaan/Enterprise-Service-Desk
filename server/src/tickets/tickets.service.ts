@@ -33,6 +33,14 @@ import {
   notify,
   supportRecipients,
 } from '../notifications/notification-events';
+import {
+  FORM_CHANGED,
+  FormAnswers,
+  answersForCurrentForm,
+  sameAnswers,
+  storedFields,
+  validateAnswers,
+} from './category-forms';
 
 type Database = Prisma.TransactionClient;
 const ticketInclude = {
@@ -76,7 +84,8 @@ export class TicketsService {
           dto.title,
           dto.description,
           dto.categoryId,
-          dto.priority ?? 'MEDIUM',
+          dto.formVersionId ?? null,
+          dto.formAnswers ?? null,
           allRegions,
           allDepartments,
           [...dto.affectedRegionIds].sort((a, b) => a - b),
@@ -115,6 +124,12 @@ export class TicketsService {
         const existing = await replay(db);
         if (existing) return existing;
         await this.requireCategory(dto.categoryId, db);
+        const form = await answersForCurrentForm(
+          db,
+          dto.categoryId,
+          dto.formVersionId,
+          dto.formAnswers,
+        );
         await this.requireTags(dto.tagIds ?? [], db);
         await this.requireRegions(dto.affectedRegionIds, db);
         await this.requireDepartments(dto.affectedDepartmentIds, db);
@@ -150,7 +165,6 @@ export class TicketsService {
             assignedAgentId: null,
             status: TicketStatus.NEW,
             categoryId: dto.categoryId,
-            priority: dto.priority,
             allRegions,
             allDepartments,
             affectedRegions: {
@@ -162,6 +176,18 @@ export class TicketsService {
               })),
             },
             tags: { create: (dto.tagIds ?? []).map((tagId) => ({ tagId })) },
+            ...(form
+              ? {
+                  formSubmissions: {
+                    create: {
+                      formVersionId: form.form.id,
+                      answers: form.answers,
+                      createdById: user.id,
+                      createdAt: now,
+                    },
+                  },
+                }
+              : {}),
           },
         });
         created = true;
@@ -209,8 +235,20 @@ export class TicketsService {
           : ticket.affectedDepartments.map(({ departmentId }) => departmentId));
       this.validateScope(allRegions, regionIds, 'regions');
       this.validateScope(allDepartments, departmentIds, 'departments');
-      if (dto.categoryId !== undefined && dto.categoryId !== ticket.categoryId)
-        await this.requireCategory(dto.categoryId, db);
+      const categoryChanged =
+        dto.categoryId !== undefined && dto.categoryId !== ticket.categoryId;
+      if (categoryChanged) await this.requireCategory(dto.categoryId!, db);
+      if (dto.priority !== undefined && dto.priority !== ticket.priority)
+        this.authorization.assertCanSetPriority(user, ticket);
+      if (categoryChanged || dto.formAnswers !== undefined)
+        await this.updateFormAnswers(
+          db,
+          ticket,
+          user.id,
+          categoryChanged ? dto.categoryId! : null,
+          dto.formVersionId,
+          dto.formAnswers,
+        );
       if (dto.affectedRegionIds !== undefined)
         await this.requireRegions(
           regionIds.filter(
@@ -273,6 +311,84 @@ export class TicketsService {
         },
       });
     });
+  }
+
+  /**
+   * Replaces a ticket's form answers. The previous answers stay as history
+   * (superseded), so a category change or correction never rewrites them.
+   */
+  private async updateFormAnswers(
+    db: Database,
+    ticket: EditableTicket,
+    actorId: number,
+    newCategoryId: number | null,
+    formVersionId: number | null | undefined,
+    answers: Record<string, unknown> | undefined,
+  ) {
+    const current = await db.ticketFormSubmission.findFirst({
+      where: { ticketId: ticket.id, supersededAt: null },
+      include: { formVersion: { select: { id: true, fields: true } } },
+    });
+    let next: { formVersionId: number; answers: FormAnswers } | null;
+    if (newCategoryId !== null) {
+      const resolved = await answersForCurrentForm(
+        db,
+        newCategoryId,
+        formVersionId,
+        answers,
+      );
+      next = resolved
+        ? { formVersionId: resolved.form.id, answers: resolved.answers }
+        : null;
+    } else if (current) {
+      // Same category: answers stay tied to the questions originally asked.
+      if (
+        formVersionId !== undefined &&
+        formVersionId !== current.formVersion.id
+      )
+        throw new ConflictException(FORM_CHANGED);
+      next = {
+        formVersionId: current.formVersion.id,
+        answers: validateAnswers(
+          storedFields(current.formVersion.fields),
+          answers,
+        ),
+      };
+    } else {
+      // An older ticket with no answers yet answers the category's current form.
+      const resolved = await answersForCurrentForm(
+        db,
+        ticket.categoryId,
+        formVersionId,
+        answers,
+      );
+      next = resolved
+        ? { formVersionId: resolved.form.id, answers: resolved.answers }
+        : null;
+    }
+    if (
+      current &&
+      next &&
+      current.formVersionId === next.formVersionId &&
+      sameAnswers(current.answers, next.answers)
+    )
+      return;
+    const now = new Date();
+    if (current)
+      await db.ticketFormSubmission.update({
+        where: { id: current.id },
+        data: { supersededAt: now },
+      });
+    if (next)
+      await db.ticketFormSubmission.create({
+        data: {
+          ticketId: ticket.id,
+          formVersionId: next.formVersionId,
+          answers: next.answers,
+          createdById: actorId,
+          createdAt: now,
+        },
+      });
   }
 
   async assignManager(

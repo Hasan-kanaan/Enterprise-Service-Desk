@@ -982,3 +982,71 @@ button:disabled {
   display: grid;
   gap: 10px;
 }
+
+/* Writing tools under the description: dictation and AI suggestions. */
+.ticket-ai-tools {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--muted);
+  padding: .25rem .85rem;
+  margin-top: .5rem;
+}
+.voice-dictation .button.is-recording {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.voice-dictation .button.is-recording svg { fill: currentColor; }
+
+/* Category hint and the category's questions. */
+.category-hint {
+  margin: .4rem 0 0;
+  padding: .55rem .75rem;
+  border-left: 3px solid var(--primary, var(--border));
+  background: var(--muted);
+  border-radius: 0 8px 8px 0;
+  font-size: .9rem;
+}
+.category-form {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: .75rem 1rem 1rem;
+  margin-top: 1rem;
+}
+.category-form > legend { font-weight: 650; padding: 0 .35rem; }
+.category-questions { display: grid; gap: .85rem; }
+.category-question .field { margin: 0; }
+.category-question > p { margin: .3rem 0 0; }
+
+/* Answers on the ticket page. */
+.ticket-answers { margin-top: 1.25rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+.ticket-answers h3 { font-size: .95rem; margin: 0 0 .6rem; }
+.answer-list { display: grid; gap: .55rem; margin: 0; }
+.answer-list > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 40%) 1fr;
+  gap: .75rem;
+}
+.answer-list dt { color: var(--muted-foreground); font-size: .85rem; }
+.answer-list dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.answer-history { margin-top: .75rem; padding-top: .75rem; border-top: 1px dashed var(--border); }
+@media (max-width: 560px) {
+  .answer-list > div { grid-template-columns: 1fr; gap: .15rem; }
+}
+
+/* Admin request form editor. */
+.catalog-form-summary { display: block; margin-top: .15rem; }
+.form-editor-heading { margin: 1.25rem 0 .25rem; font-size: 1rem; }
+.form-editor-list { list-style: none; padding: 0; margin: .75rem 0; display: grid; gap: .75rem; }
+.form-editor-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: .75rem;
+  display: grid;
+  gap: .5rem;
+}
+.form-editor-item .field { margin: 0; }
+.form-editor-row { display: grid; grid-template-columns: 1fr 9rem; gap: .5rem; }
+.form-editor-actions { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .form-editor-row { grid-template-columns: 1fr; }
+}

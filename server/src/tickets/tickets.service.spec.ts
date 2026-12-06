@@ -36,6 +36,7 @@ describe('TicketsService', () => {
       updateMany: jest.fn(),
     },
     ticketCategory: { findUnique: jest.fn() },
+    categoryFormVersion: { findFirst: jest.fn().mockResolvedValue(null) },
     ticketTag: { findMany: jest.fn() },
     region: { findMany: jest.fn() },
     department: { findMany: jest.fn() },

@@ -126,7 +126,7 @@ export function TicketDraftAssistance({
       setUndo(current)
       latest.current.onApply(patch)
       setMessage(
-        'AI helped complete this ticket. Review the fields before submitting.',
+        'AI filled in its suggestions. Review them, then answer the category questions below.',
       )
     } catch (failure) {
       if (sequence.current !== version) return
@@ -168,7 +168,8 @@ export function TicketDraftAssistance({
             aria-describedby="draft-ai-limit"
             onClick={() => void analyze()}
           >
-            <><Sparkles size={16} aria-hidden="true" /> Use AI assistance</>
+            <Sparkles size={16} aria-hidden="true" /> Suggest category &amp;
+            details
           </button>
         </AdminDisabled>
         {undo && (
@@ -184,10 +185,10 @@ export function TicketDraftAssistance({
         )}
       </div>
       <p className="small muted" id="draft-ai-limit">
-        AI uses your title and description to fill in this form for your review.
-        Attachments are not sent to Gemini. Description limit: 20 letters or
-        digits to 3,000 characters (
-        {draft.description.length}/3,000).
+        AI reads your title and description and suggests the category, tags
+        and who is affected. You review them and answer the category&apos;s
+        questions yourself. Attachments are not sent. Description: 20 letters
+        or digits to 3,000 characters ({draft.description.length}/3,000).
       </p>
       {undo && (
         <p className="quiet-note" id="draft-ai-undo">

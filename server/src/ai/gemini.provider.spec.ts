@@ -5,7 +5,6 @@ import {
   AiProviderError,
 } from './ai-contract';
 import { GeminiRecommendationProvider } from './gemini.provider';
-import { priorities } from './ai-contract';
 
 describe('Gemini HTTPS boundary', () => {
   const input: AiInput = {
@@ -77,7 +76,6 @@ describe('Gemini HTTPS boundary', () => {
         description: 'VPN connection fails on my work laptop.',
       },
       candidates: { categories: [], tags: [], regions: [], departments: [] },
-      priorities,
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -154,7 +152,7 @@ describe('Gemini HTTPS boundary', () => {
     await expect(
       provider.generate({
         ...input,
-        ticket: { ...input.ticket, description: 'x'.repeat(50000) },
+        ticket: { ...input.ticket, description: 'x'.repeat(100_000) },
       }),
     ).rejects.toMatchObject({ category: 'invalid' });
     expect(fetchMock).not.toHaveBeenCalled();

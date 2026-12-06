@@ -28,7 +28,6 @@ import { AiRecommendationsService } from '../ai/ai-recommendations.service';
 import { AiRateLimiter } from '../ai/ai-rate-limiter';
 import { TicketAssistanceService } from '../ai/ticket-assistance.service';
 import { TicketAssistanceController } from '../ai/ticket-assistance.controller';
-import { TranscriptionController } from '../ai/transcription.controller';
 import { TicketKnowledgeSuggestionsController } from '../ai/ticket-knowledge-suggestions.controller';
 import { TicketKnowledgeSuggestionsService } from '../ai/ticket-knowledge-suggestions.service';
 import { CompanyKnowledgeModule } from '../company-knowledge/company-knowledge.module';
@@ -46,7 +45,6 @@ import { TicketRatingService } from './ticket-rating.service';
   ],
   controllers: [
     TicketAssistanceController,
-    TranscriptionController,
     AiRecommendationsController,
     TicketKnowledgeSuggestionsController,
     WorkHistoryController,

@@ -261,7 +261,11 @@ describe('Service desk configuration (focused PostgreSQL and HTTP)', () => {
         ).find((item) => item.id === id)!;
         expect(row.name).toBe(`${name}-renamed`);
         expect(row.archivedAt).toBeTruthy();
-        expect(Object.keys(row).sort()).toEqual(['archivedAt', 'id', 'name']);
+        expect(Object.keys(row).sort()).toEqual(
+          kind === 'categories'
+            ? ['archivedAt', 'form', 'hint', 'id', 'name']
+            : ['archivedAt', 'id', 'name'],
+        );
         await config(kind, id, 'reactivate').expect(201);
         await patch(`/ticket-configuration/${kind}/${id}`, 'admin', {
           name: ' ',

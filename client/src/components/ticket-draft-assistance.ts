@@ -1,8 +1,4 @@
-import type {
-  TicketInput,
-  TicketOptions,
-  TicketPriority,
-} from '@/types/tickets'
+import type { TicketInput, TicketOptions } from '@/types/tickets'
 
 type Choice = { id: number | null; confidence: number; reason: string }
 export type DraftAssistance = {
@@ -16,11 +12,6 @@ export type DraftAssistance = {
     title: string | null
     description: string | null
     category: Choice
-    priority: {
-      value: TicketPriority | null
-      confidence: number
-      reason: string
-    }
     tags: Choice[]
     region: Choice
     department: Choice
@@ -73,12 +64,6 @@ export function assistedDraftPatch(
     set({ description: s.description })
   if (eligible(s.category, options.categories))
     set({ categoryId: s.category.id! })
-  if (
-    s.priority.value &&
-    ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(s.priority.value) &&
-    confident(s.priority.confidence)
-  )
-    set({ priority: s.priority.value })
   const tags = s.tags
     .slice(0, 3)
     .filter((tag) => eligible(tag, options.tags))

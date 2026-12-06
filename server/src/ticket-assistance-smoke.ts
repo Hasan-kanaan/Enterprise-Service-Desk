@@ -1,4 +1,4 @@
-import { AI_MODEL, AiProviderError, priorities } from './ai/ai-contract';
+import { AI_MODEL, AiProviderError } from './ai/ai-contract';
 import { GeminiRecommendationProvider } from './ai/gemini.provider';
 import {
   DraftAiInput,
@@ -26,7 +26,6 @@ async function main() {
         regions: [{ id: 3, name: 'Beirut' }],
         departments: [{ id: 4, name: 'Operations' }],
       },
-      priorities,
     };
     try {
       const result = validateDraftResult(

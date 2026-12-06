@@ -1,158 +1,137 @@
+import { useEffect, useRef, useState } from 'react'
+import { Mic, Square } from 'lucide-react'
 import { useFeature } from '@/hooks/useFeature'
 import { AdminDisabled } from '@/components/AdminDisabled'
-import { useRef, useState } from 'react'
-import api from '@/services/api'
-import { Mic } from 'lucide-react'
 
-function encode(bytes: Uint8Array) {
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary)
+/**
+ * Dictation uses the browser's built-in speech recognition (Web Speech API):
+ * free, no server call. Chrome, Edge and Safari support it; where it is
+ * missing (e.g. Firefox) the button is not shown.
+ */
+type Recognition = {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  start: () => void
+  stop: () => void
+  abort: () => void
+  onresult: ((event: RecognitionEvent) => void) | null
+  onerror: ((event: { error: string }) => void) | null
+  onend: (() => void) | null
+}
+type RecognitionEvent = {
+  resultIndex: number
+  results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>
+}
+type RecognitionConstructor = new () => Recognition
+
+function recognitionClass(): RecognitionConstructor | null {
+  if (typeof window === 'undefined') return null
+  const scope = window as unknown as {
+    SpeechRecognition?: RecognitionConstructor
+    webkitSpeechRecognition?: RecognitionConstructor
+  }
+  return scope.SpeechRecognition ?? scope.webkitSpeechRecognition ?? null
 }
 
-export function VoiceDictation({ onTranscript, disabled = false }: { onTranscript: (text: string) => void; disabled?: boolean }) {
-  const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'finishing'>('idle')
-  const [error, setError] = useState('')
-  const socket = useRef<WebSocket | null>(null)
-  const stream = useRef<MediaStream | null>(null)
-  const context = useRef<AudioContext | null>(null)
-  const source = useRef<MediaStreamAudioSourceNode | null>(null)
-  const processor = useRef<ScriptProcessorNode | null>(null)
-  const silentGain = useRef<GainNode | null>(null)
-  const transcript = useRef('')
-  const interimTranscript = useRef('')
-  const stopRequested = useRef(false)
-  const finishTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const cleanup = (insertTranscript = true) => {
-    if (finishTimer.current) clearTimeout(finishTimer.current)
-    processor.current?.disconnect(); silentGain.current?.disconnect(); source.current?.disconnect()
-    stream.current?.getTracks().forEach((track) => track.stop())
-    void context.current?.close(); socket.current?.close()
-    processor.current = null; silentGain.current = null; source.current = null; stream.current = null; context.current = null; socket.current = null
-    setState('idle')
-    const completedTranscript =
-      transcript.current.trim() || interimTranscript.current.trim()
-    if (insertTranscript && completedTranscript) onTranscript(completedTranscript)
-  }
-  const stop = () => {
-    if (socket.current?.readyState === WebSocket.OPEN && processor.current) {
-      stopRequested.current = true
-      processor.current.disconnect(); processor.current = null
-      source.current?.disconnect(); source.current = null
-      stream.current?.getTracks().forEach((track) => track.stop()); stream.current = null
-      void context.current?.close(); context.current = null
-      socket.current.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }))
-      setState('finishing')
-      finishTimer.current = setTimeout(() => cleanup(), 8000)
-      return
-    }
-    cleanup()
-  }
-  const start = async () => {
-    setError(''); setState('starting'); transcript.current = ''; interimTranscript.current = ''
-    stopRequested.current = false
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('MIC_UNAVAILABLE')
-      const [{ data }, media] = await Promise.all([
-        api.post<{ token: string; model: string }>('/ai/transcription/token'),
-        navigator.mediaDevices.getUserMedia({ audio: true }),
-      ])
-      stream.current = media
-      const ws = new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(data.token)}`)
-      socket.current = ws
-      ws.onopen = () => {
-        ws.send(JSON.stringify({ setup: { model: `models/${data.model}`, generationConfig: { responseModalities: ['TEXT'] }, inputAudioTranscription: {} } }))
-      }
-      ws.onmessage = async (event) => {
-        try {
-          const raw = typeof event.data === 'string'
-            ? event.data
-            : event.data instanceof Blob
-              ? await event.data.text()
-              : new TextDecoder().decode(event.data)
-          const message = JSON.parse(raw) as {
-            setupComplete?: unknown
-            serverContent?: {
-              inputTranscription?: { text?: string }
-              interimInputTranscription?: { text?: string }
-            }
-            error?: { code?: number; message?: string; status?: string }
-          }
-          if (message.error) {
-            setError('Gemini rejected the voice session. Try again or type your description instead.')
-            cleanup(false)
-            return
-          }
-          const text = message.serverContent?.inputTranscription?.text
-          if (text) {
-            transcript.current += `${transcript.current ? ' ' : ''}${text.trim()}`
-            interimTranscript.current = ''
-            if (stopRequested.current) {
-              cleanup()
-              return
-            }
-          }
-          if (message.serverContent?.interimInputTranscription?.text) {
-            interimTranscript.current =
-              message.serverContent.interimInputTranscription.text
-          }
-          if (message.setupComplete) {
-            const audio = new AudioContext()
-            context.current = audio
-            const input = audio.createMediaStreamSource(media)
-            const node = audio.createScriptProcessor(4096, 1, 1)
-            const mute = audio.createGain()
-            mute.gain.value = 0
-            source.current = input; processor.current = node; silentGain.current = mute
-            node.onaudioprocess = (event) => {
-              if (ws.readyState !== WebSocket.OPEN) return
-              const samples = event.inputBuffer.getChannelData(0)
-              const ratio = audio.sampleRate / 16000
-              const count = Math.floor(samples.length / ratio)
-              const pcm = new Int16Array(count)
-              for (let i = 0; i < count; i++) {
-                const sample = samples[Math.floor(i * ratio)]
-                pcm[i] = Math.max(-1, Math.min(1, sample)) * 0x7fff
-              }
-              ws.send(JSON.stringify({ realtimeInput: { mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: encode(new Uint8Array(pcm.buffer)) }] } }))
-            }
-            input.connect(node); node.connect(mute); mute.connect(audio.destination)
-            await audio.resume()
-            setState('recording')
-          }
-        } catch {
-          setError('Could not process the voice response. Try again or type your description instead.')
-          cleanup(false)
-        }
-      }
-      ws.onerror = () => {
-        setError('Voice connection failed. You can type your description instead.')
-        cleanup(false)
-      }
-      ws.onclose = () => {
-        if (socket.current === ws) cleanup()
-      }
-    } catch (failure) {
-      const status = (failure as { response?: { status?: number } })?.response?.status
-      setError(status === 503 || status === 500
-        ? 'Voice dictation could not connect to Gemini. Check the server log and confirm the API key can create Live API tokens for Gemini 3.5 Transcribe Live.'
-        : failure instanceof Error && failure.message === 'MIC_UNAVAILABLE'
-          ? 'This browser does not support microphone capture. Try a current version of Chrome or Edge.'
-          : failure instanceof DOMException && failure.name === 'NotAllowedError'
-            ? 'Microphone access was denied. Allow microphone access for localhost in your browser settings.'
-            : 'Could not start voice dictation. Check microphone permission and try again.')
-      cleanup(false)
-    }
-  }
+const errors: Record<string, string> = {
+  'not-allowed':
+    'Microphone access was denied. Allow it in your browser settings, or type instead.',
+  'service-not-allowed':
+    'This browser blocked speech recognition. You can type your description instead.',
+  'audio-capture': 'No microphone was found. You can type your description instead.',
+  network:
+    'Speech recognition needs an internet connection in this browser. You can type instead.',
+}
+
+export function VoiceDictation({
+  onTranscript,
+  disabled = false,
+}: {
+  onTranscript: (text: string) => void
+  disabled?: boolean
+}) {
   const enabled = useFeature('aiVoiceDictation')
-  return <div className="voice-dictation">
-    <AdminDisabled off={!enabled}>
-    <button type="button" className="button secondary" disabled={!enabled || disabled || state === 'starting' || state === 'finishing'} onClick={() => state === 'recording' ? stop() : void start()}>
-      {state === 'starting' ? 'Connecting…' : state === 'finishing' ? 'Finishing transcript…' : state === 'recording' ? 'Stop listening' : <><Mic size={16} aria-hidden="true" /> Describe by voice</>}
-    </button>
-    </AdminDisabled>
-    {state === 'recording' && <span role="status">Listening. Stop to insert the transcript.</span>}
-    {state === 'finishing' && <span role="status">Finishing transcript…</span>}
-    {error && <p role="alert" className="field-error">{error}</p>}
-  </div>
+  const [listening, setListening] = useState(false)
+  const [interim, setInterim] = useState('')
+  const [error, setError] = useState('')
+  const recognition = useRef<Recognition | null>(null)
+  const latest = useRef(onTranscript)
+  useEffect(() => {
+    latest.current = onTranscript
+  }, [onTranscript])
+  useEffect(() => () => recognition.current?.abort(), [])
+  useEffect(() => {
+    if (disabled) recognition.current?.stop()
+  }, [disabled])
+  const Speech = recognitionClass()
+  if (!Speech) return null
+
+  const start = () => {
+    setError('')
+    setInterim('')
+    const session = new Speech()
+    session.lang = navigator.language || 'en-US'
+    session.continuous = true
+    session.interimResults = true
+    session.onresult = (event) => {
+      let pending = ''
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i]
+        const text = result[0].transcript.trim()
+        if (!text) continue
+        if (result.isFinal) latest.current(text)
+        else pending += `${pending ? ' ' : ''}${text}`
+      }
+      setInterim(pending)
+    }
+    session.onerror = (event) => {
+      if (event.error === 'no-speech' || event.error === 'aborted') return
+      setError(errors[event.error] ?? 'Dictation stopped. You can try again or type instead.')
+    }
+    session.onend = () => {
+      setListening(false)
+      setInterim('')
+      recognition.current = null
+    }
+    recognition.current = session
+    try {
+      session.start()
+      setListening(true)
+    } catch {
+      setError('Could not start dictation. Try again or type instead.')
+    }
+  }
+
+  return (
+    <div className="voice-dictation">
+      <AdminDisabled off={!enabled}>
+        <button
+          type="button"
+          className={`button secondary${listening ? ' is-recording' : ''}`}
+          aria-pressed={listening}
+          disabled={!enabled || (disabled && !listening)}
+          onClick={() => (listening ? recognition.current?.stop() : start())}
+        >
+          {listening ? (
+            <>
+              <Square size={14} aria-hidden="true" /> Stop dictating
+            </>
+          ) : (
+            <>
+              <Mic size={16} aria-hidden="true" /> Dictate
+            </>
+          )}
+        </button>
+      </AdminDisabled>
+      <span role="status" className="small muted">
+        {listening ? (interim ? `Hearing: ${interim}` : 'Listening… speak now.') : ''}
+      </span>
+      {error && (
+        <p role="alert" className="field-error">
+          {error}
+        </p>
+      )}
+    </div>
+  )
 }

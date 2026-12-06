@@ -131,7 +131,7 @@ export async function administrationVisual(context) {
 export async function employeeVisual(context) {
   const { navigate, waitText, click, fill, checkLabel, tickets, selectAttachment, evaluate, browserErrors } = context
   await navigate('/tickets'); await waitText('No requests yet'); await captureMatrix(context, 'requests-empty')
-  await navigate('/tickets/new'); await waitText('What can we help with?')
+  await navigate('/tickets/new'); await waitText('Describe the problem')
   await captureMatrix(context, 'new-request')
   await fill('#ticket-title', 'VPN disconnects during calls')
   await fill('#ticket-description', 'The connection drops during calls. Please investigate.')

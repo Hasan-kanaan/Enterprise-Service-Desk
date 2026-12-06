@@ -160,14 +160,6 @@ describe('Administrator feature switches (PostgreSQL and HTTP)', () => {
             .send({}),
       ],
       [
-        'aiVoiceDictation',
-        () =>
-          server()
-            .post('/ai/transcription/token')
-            .set('Authorization', auth('employee'))
-            .send({}),
-      ],
-      [
         'aiKnowledgeSuggestions',
         () =>
           server()

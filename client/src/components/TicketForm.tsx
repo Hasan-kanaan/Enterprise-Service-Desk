@@ -1,11 +1,19 @@
 import { toast } from 'sonner'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AttachmentPicker } from './Attachments'
 import { TicketDraftAssistance } from './TicketDraftAssistance'
 import { VoiceDictation } from './VoiceDictation'
 import { HelpSuggestions } from './HelpSuggestions'
+import { CategoryQuestions } from './CategoryQuestions'
+import {
+  answerProblems,
+  cleanAnswers,
+  fittingAnswers,
+} from './category-answers'
 import { useForm, useWatch } from 'react-hook-form'
 import type {
+  FormAnswers,
+  FormSubmission,
   TicketInput,
   TicketOptions,
   TicketPriority,
@@ -22,6 +30,10 @@ type Props = {
     affectedDepartments?: NamedOption[]
   }
   initial?: TicketInput
+  /** The ticket's current answers, when editing. */
+  existingForm?: FormSubmission | null
+  /** Only the responsible manager or team lead may change priority. */
+  canSetPriority?: boolean
   onDraftChange?: (values: TicketInput) => void
   onSave: (values: TicketInput, files?: File[]) => Promise<void>
   allowAttachments?: boolean
@@ -36,17 +48,20 @@ const blank: TicketInput = {
   title: '',
   description: '',
   categoryId: 0,
-  priority: 'MEDIUM',
   tagIds: [],
   allRegions: false,
   allDepartments: false,
   affectedRegionIds: [],
   affectedDepartmentIds: [],
+  formVersionId: null,
+  formAnswers: {},
 }
 export function TicketForm({
   options: activeOptions,
   existingReferences,
   initial,
+  existingForm = null,
+  canSetPriority = false,
   onDraftChange,
   onSave,
   onCancel,
@@ -99,7 +114,25 @@ export function TicketForm({
         .map((item) => ({ ...item, name: `${item.name} (ARCHIVED)` })),
     ],
   }
+  const editing = !!existingReferences
+  /** The questions shown for a category: a ticket keeps its own version. */
+  const formFor = (categoryId: number | undefined) =>
+    existingForm && categoryId === initial?.categoryId
+      ? { versionId: existingForm.formVersionId, fields: existingForm.fields }
+      : (options.categories.find((item) => item.id === categoryId)?.form ??
+        null)
+  const startForm = formFor(initial?.categoryId)
+  const [defaults] = useState<TicketInput>(() => ({
+    ...blank,
+    ...initial,
+    formVersionId:
+      initial?.formVersionId !== undefined
+        ? initial.formVersionId
+        : (startForm?.versionId ?? null),
+    formAnswers: initial?.formAnswers ?? existingForm?.answers ?? {},
+  }))
   const [files, setFiles] = useState<File[]>([])
+  const [problems, setProblems] = useState<Record<string, string>>({})
   const {
     register,
     subscribe,
@@ -110,7 +143,7 @@ export function TicketForm({
     setError,
     clearErrors,
     formState: { errors, isSubmitting },
-  } = useForm<TicketInput>({ defaultValues: initial ?? blank })
+  } = useForm<TicketInput>({ defaultValues: defaults })
   useEffect(() => {
     if (!onDraftChange) return
     return subscribe({
@@ -119,6 +152,52 @@ export function TicketForm({
     })
   }, [subscribe, onDraftChange])
   const values = useWatch({ control })
+  const category = options.categories.find(
+    (item) => item.id === values.categoryId,
+  )
+  const shownForm = formFor(values.categoryId)
+  const shownVersion = shownForm?.versionId ?? null
+  const storedAnswers = (values.formAnswers ?? {}) as FormAnswers
+  const answers = shownForm
+    ? fittingAnswers(shownForm.fields, storedAnswers)
+    : {}
+  // The form was edited since these answers were given (e.g. a restored draft).
+  const formChanged =
+    !!shownForm &&
+    values.formVersionId != null &&
+    values.formVersionId !== shownVersion &&
+    Object.keys(storedAnswers).length > 0
+  // Answers are kept per category, so switching back restores them.
+  const stash = useRef(new Map<number, FormAnswers>())
+  const activeCategory = useRef(defaults.categoryId)
+  const switchCategory = (categoryId: number) => {
+    const before = activeCategory.current
+    if (before === categoryId) return
+    stash.current.set(before, (getValues('formAnswers') ?? {}) as FormAnswers)
+    const form = formFor(categoryId)
+    const restored =
+      stash.current.get(categoryId) ??
+      (categoryId === initial?.categoryId ? (defaults.formAnswers ?? {}) : {})
+    setValue('formAnswers', form ? fittingAnswers(form.fields, restored) : {}, {
+      shouldDirty: true,
+    })
+    setValue('formVersionId', form?.versionId ?? null)
+    setProblems({})
+    activeCategory.current = categoryId
+  }
+  const setAnswer = (key: string, value: FormAnswers[string] | undefined) => {
+    const next = { ...answers }
+    if (value === undefined) delete next[key]
+    else next[key] = value
+    setValue('formAnswers', next, { shouldDirty: true })
+    setValue('formVersionId', shownVersion)
+    if (problems[key])
+      setProblems((current) => {
+        const rest = { ...current }
+        delete rest[key]
+        return rest
+      })
+  }
   const selections = (
     field: 'tagIds' | 'affectedRegionIds' | 'affectedDepartmentIds',
     items: NamedOption[],
@@ -160,9 +239,35 @@ export function TicketForm({
       })
       return
     }
+    const fields = shownForm?.fields ?? []
+    const given = fittingAnswers(fields, (input.formAnswers ?? {}) as FormAnswers)
+    // A ticket from before its category had questions may leave them blank.
+    const optionalLegacy =
+      editing &&
+      !existingForm &&
+      input.categoryId === initial?.categoryId &&
+      Object.keys(cleanAnswers(fields, given)).length === 0
+    const found = optionalLegacy ? {} : answerProblems(fields, given)
+    setProblems(found)
+    if (Object.keys(found).length) {
+      toast.warning('Answer the required questions about this request.')
+      document
+        .getElementById(`question-${Object.keys(found)[0]}`)
+        ?.focus()
+      return
+    }
+    const payload: TicketInput = { ...input }
+    if (!canSetPriority) delete payload.priority
+    if (optionalLegacy) {
+      delete payload.formAnswers
+      delete payload.formVersionId
+    } else {
+      payload.formVersionId = shownVersion
+      payload.formAnswers = cleanAnswers(fields, given)
+    }
     await onSave(
       {
-        ...input,
+        ...payload,
         title: input.title.trim(),
         description: input.description.trim(),
         affectedRegionIds: input.allRegions ? [] : input.affectedRegionIds,
@@ -173,11 +278,18 @@ export function TicketForm({
       files,
     )
   })
+  const questions = shownForm?.fields ?? []
+  const categoryField = register('categoryId', {
+    valueAsNumber: true,
+    validate: (value) =>
+      options.categories.some((item) => item.id === value) ||
+      'Choose a category.',
+  })
   return (
     <form onSubmit={submit} className="ticket-form" noValidate>
       <fieldset disabled={isSubmitting || locked}>
         <div className="form-section">
-          <h2>What can we help with?</h2>
+          <h2>{editing ? 'Request' : 'Describe the problem'}</h2>
           <p>Required fields are marked with *.</p>
           <label className="field" htmlFor="ticket-title">
             Title *{' '}
@@ -212,7 +324,7 @@ export function TicketForm({
                 validate: (value) =>
                   value.trim().length > 0 || 'Describe the issue.',
               })}
-              rows={4}
+              rows={5}
               placeholder="What happened? When did it start? What have you already tried?"
               aria-invalid={!!errors.description}
               aria-describedby={
@@ -225,37 +337,45 @@ export function TicketForm({
               {errors.description.message}
             </p>
           )}
+          {allowAiAssistance && (
+            <div className="ticket-ai-tools" aria-label="Writing tools">
+              <VoiceDictation
+                disabled={isSubmitting || locked}
+                onTranscript={(text) => {
+                  const current = getValues('description')
+                  setValue(
+                    'description',
+                    current ? `${current.trimEnd()} ${text}` : text,
+                    { shouldDirty: true, shouldValidate: true },
+                  )
+                }}
+              />
+              <TicketDraftAssistance
+                draft={getValues()}
+                getDraft={getValues}
+                locked={isSubmitting || locked}
+                options={activeOptions}
+                onApply={(patch) => {
+                  for (const key of Object.keys(patch) as (keyof TicketInput)[]) {
+                    setValue(key, patch[key]!, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                  switchCategory(getValues('categoryId'))
+                }}
+              />
+            </div>
+          )}
           {suggestArticles && (
             <HelpSuggestions
               text={`${values.title ?? ''} ${values.description ?? ''}`}
             />
           )}
-          {allowAiAssistance && (
-            <div className="ticket-ai-tools">
-            <VoiceDictation
-              disabled={isSubmitting || locked}
-              onTranscript={(text) => {
-                const current = getValues('description')
-                setValue('description', current ? `${current.trim()}\n${text}` : text, { shouldDirty: true, shouldValidate: true })
-              }}
-            />
-            <TicketDraftAssistance
-              draft={getValues()}
-              getDraft={getValues}
-              locked={isSubmitting || locked}
-              options={activeOptions}
-              onApply={(patch) => {
-                for (const key of Object.keys(patch) as (keyof TicketInput)[]) {
-                  setValue(key, patch[key]!, {
-                    shouldDirty: true,
-                    shouldValidate: true,
-                  })
-                }
-              }}
-            />
-            </div>
-          )}
-          <div className="form-columns">
+        </div>
+        <div className="form-section">
+          <h2>What kind of request is it?</h2>
+          <div className={canSetPriority ? 'form-columns' : undefined}>
             <div>
               <label className="field" htmlFor="ticket-category">
                 Category *
@@ -263,14 +383,18 @@ export function TicketForm({
                   id="ticket-category"
                   aria-required="true"
                   aria-describedby={
-                    errors.categoryId ? 'category-error' : undefined
+                    [
+                      category?.hint ? 'category-hint' : '',
+                      errors.categoryId ? 'category-error' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
                   }
-                  {...register('categoryId', {
-                    valueAsNumber: true,
-                    validate: (value) =>
-                      options.categories.some((item) => item.id === value) ||
-                      'Choose a category.',
-                  })}
+                  {...categoryField}
+                  onChange={(event) => {
+                    void categoryField.onChange(event)
+                    switchCategory(Number(event.target.value))
+                  }}
                   aria-invalid={!!errors.categoryId}
                 >
                   <option value={0}>Select a category</option>
@@ -281,31 +405,58 @@ export function TicketForm({
                   ))}
                 </select>
               </label>
+              {category?.hint && (
+                <p id="category-hint" className="category-hint">
+                  {category.hint}
+                </p>
+              )}
               {errors.categoryId && (
                 <p id="category-error" className="field-error">
                   {errors.categoryId.message}
                 </p>
               )}
             </div>
-            <label className="field" htmlFor="ticket-priority">
-              Priority
-              <select
-                aria-describedby="priority-guidance"
-                id="ticket-priority"
-                {...register('priority')}
-              >
-                {ticketPriorities.map((priority: TicketPriority) => (
-                  <option key={priority} value={priority}>
-                    {priority[0] + priority.slice(1).toLowerCase()}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {canSetPriority && (
+              <label className="field" htmlFor="ticket-priority">
+                Priority
+                <select id="ticket-priority" {...register('priority')}>
+                  {ticketPriorities.map((priority: TicketPriority) => (
+                    <option key={priority} value={priority}>
+                      {priority[0] + priority.slice(1).toLowerCase()}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
-          <p id="priority-guidance" className="small muted">
-            Choose the urgency and impact of the issue from your perspective.
-            Most requests should remain Medium.
-          </p>
+          {!editing && (
+            <p className="small muted">
+              The support team sets the priority after reviewing your request.
+            </p>
+          )}
+          {questions.length > 0 && (
+            <fieldset className="category-form">
+              <legend>About this {category?.name ?? 'request'}</legend>
+              {formChanged && (
+                <p className="notice warning" role="status">
+                  The questions for this category were updated. Check your
+                  answers before submitting.
+                </p>
+              )}
+              {editing && !existingForm && values.categoryId === initial?.categoryId && (
+                <p className="small muted">
+                  This ticket was created before these questions existed.
+                  Answering them is optional.
+                </p>
+              )}
+              <CategoryQuestions
+                fields={questions}
+                answers={answers}
+                problems={problems}
+                onChange={setAnswer}
+              />
+            </fieldset>
+          )}
         </div>
         <div className="form-section">
           <h2>Where is this happening?</h2>

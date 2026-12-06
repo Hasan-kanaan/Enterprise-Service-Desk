@@ -308,7 +308,6 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         { title: 'Changed title' },
         { description: 'Changed description' },
         { categoryId },
-        { priority: 'HIGH' },
         { tagIds: [] },
         { allRegions: false, affectedRegionIds: [regionId] },
         { allDepartments: false, affectedDepartmentIds: [departmentId] },
@@ -329,6 +328,10 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
           allowed ? 200 : 409,
         );
       }
+      // Priority belongs to the responsible manager or team lead.
+      await patch(`/tickets/${owned.id}`, 'employee', {
+        priority: 'HIGH',
+      }).expect(allowed ? 403 : 409);
       if (!allowed)
         expect(
           await db.ticket.findUnique({
@@ -886,6 +889,8 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       expect(response.body.categories).toContainEqual({
         id: categoryId,
         name: expect.any(String) as unknown,
+        hint: null,
+        form: null,
       });
       expect(response.body.regions).toContainEqual({
         id: regionId,
@@ -902,7 +907,11 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         response.body.departments,
       ]) {
         for (const value of values)
-          expect(Object.keys(value).sort()).toEqual(['id', 'name']);
+          expect(Object.keys(value).sort()).toEqual(
+            values === response.body.categories
+              ? ['form', 'hint', 'id', 'name']
+              : ['id', 'name'],
+          );
       }
     }
     await get('/ticket-options', 'admin').expect(200);
@@ -937,6 +946,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       await get(`/ticket-workspace/tickets/${owned.id}`, 'manager').expect(200)
     ).body;
     expect(own.permissions).toEqual({
+      setPriority: true,
       edit: true,
       take: false,
       transfer: true,
@@ -988,6 +998,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     ).body;
     expect(queue).toEqual({
       permissions: {
+        setPriority: false,
         edit: false,
         take: true,
         transfer: false,
@@ -1120,6 +1131,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       await get(`/ticket-workspace/tickets/${owned.id}`, 'manager').expect(200)
     ).body;
     expect(terminal.permissions).toEqual({
+      setPriority: false,
       edit: false,
       take: false,
       transfer: false,

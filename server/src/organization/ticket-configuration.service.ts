@@ -8,17 +8,91 @@ import {
 import { Prisma, UserRole } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { requireActiveActor, serializable } from '../prisma/transactions';
+import {
+  FORM_LIMITS,
+  normalizeFields,
+  storedFields,
+} from '../tickets/category-forms';
 export type ConfigurationKind = 'categories' | 'tags';
 type Actor = { id: number; role: UserRole; sessionVersion?: number };
 const select = { id: true, name: true, archivedAt: true } as const;
 @Injectable()
 export class TicketConfigurationService {
   constructor(private readonly prisma: PrismaService) {}
-  list(kind: ConfigurationKind) {
+  async list(kind: ConfigurationKind) {
     const args = { select, orderBy: { name: 'asc' as const } };
-    return kind === 'categories'
-      ? this.prisma.ticketCategory.findMany(args)
-      : this.prisma.ticketTag.findMany(args);
+    if (kind === 'tags') return this.prisma.ticketTag.findMany(args);
+    const categories = await this.prisma.ticketCategory.findMany({
+      ...args,
+      select: {
+        ...select,
+        hint: true,
+        formVersions: {
+          orderBy: { version: 'desc' },
+          take: 1,
+          select: { id: true, version: true, fields: true, createdAt: true },
+        },
+      },
+    });
+    return categories.map(({ formVersions, ...category }) => ({
+      ...category,
+      form: formVersions[0]
+        ? { ...formVersions[0], fields: storedFields(formVersions[0].fields) }
+        : null,
+    }));
+  }
+
+  /**
+   * Saves a category's hint and form. Changed questions add a new form
+   * version; tickets keep the version they were submitted with.
+   */
+  async saveForm(
+    id: number,
+    change: { hint?: string | null; fields: unknown[] },
+    actor: Actor,
+  ) {
+    if (actor.role !== 'ADMIN' && actor.role !== 'SUPER_ADMIN')
+      throw new ForbiddenException('Configuration administration required');
+    const fields = normalizeFields(change.fields);
+    const hint =
+      change.hint === undefined ? undefined : change.hint?.trim() || null;
+    if (hint && hint.length > FORM_LIMITS.hint)
+      throw new BadRequestException('Hint is too long');
+    await serializable(this.prisma, async (db) => {
+      await requireActiveActor(db, actor);
+      await db.$queryRaw`SELECT id FROM "TicketCategory" WHERE id = ${id} FOR UPDATE`;
+      const category = await db.ticketCategory.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          formVersions: {
+            orderBy: { version: 'desc' },
+            take: 1,
+            select: { version: true, fields: true },
+          },
+        },
+      });
+      if (!category)
+        throw new NotFoundException('Configuration record not found');
+      if (hint !== undefined)
+        await db.ticketCategory.update({ where: { id }, data: { hint } });
+      const latest = category.formVersions[0];
+      const unchanged = latest
+        ? // Stored JSON comes back with its keys reordered: compare normalized.
+          JSON.stringify(normalizeFields(storedFields(latest.fields))) ===
+          JSON.stringify(fields)
+        : fields.length === 0;
+      if (!unchanged)
+        await db.categoryFormVersion.create({
+          data: {
+            categoryId: id,
+            version: (latest?.version ?? 0) + 1,
+            fields: fields,
+            createdById: actor.id,
+          },
+        });
+    });
+    return (await this.list('categories')).find((c) => c.id === id);
   }
   async write(
     kind: ConfigurationKind,

@@ -8,9 +8,9 @@ export async function requestFollowup(c) {
   options.departments.push({ id: 13, name: 'Other department' })
   await navigate('/tickets/new'); await waitText('Choose files')
   assert(await checked('Beirut')); assert(await checked('Operations'))
-  assert.equal(await value('priority'), 'MEDIUM')
-  assert.deepEqual(await evaluate(`[...document.querySelector('#ticket-priority').options].map(o => o.value)`), ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])
-  await waitText('Most requests should remain Medium.')
+  // Requesters do not set priority: the support team does.
+  assert(!await evaluate(`document.querySelector('#ticket-priority') !== null`))
+  await waitText('The support team sets the priority after reviewing your request.')
   await evaluate(`document.querySelector('.optional-fields').open = true`)
   await waitText('Tags are optional labels that help describe and organize the request.')
   await waitText('They do not determine who can access or work the ticket.')
@@ -43,13 +43,13 @@ export async function requestFollowup(c) {
   assert(await evaluate(`document.querySelector('input[type=file]').accept.includes('.mp4') && document.querySelector('input[type=file]').accept.includes('.webm')`))
 
   await fill('#ticket-title', 'Draft request'); await fill('#ticket-description', 'Private draft description')
-  await fill('#ticket-category', '4'); await fill('#ticket-priority', 'HIGH'); await checkLabel('VPN')
+  await fill('#ticket-category', '4'); await checkLabel('VPN')
   await checkLabel('Beirut'); assert(!await checked('Beirut'))
   await checkLabel('Other region'); await checkLabel('Beirut')
   await checkLabel('Other department'); await checkLabel('All departments')
   await click('Cancel'); await waitText('My Requests'); await click('New request'); await waitText('Choose files')
   assert.equal(await value('title'), 'Draft request'); assert.equal(await value('description'), 'Private draft description')
-  assert.equal(await value('category'), '4'); assert.equal(await value('priority'), 'HIGH')
+  assert.equal(await value('category'), '4')
   assert(await checked('VPN')); assert(await checked('Beirut')); assert(await checked('Other region')); assert(await checked('All departments'))
   await checkLabel('All departments'); assert(await checked('Operations')); assert(await checked('Other department'))
   await checkLabel('All regions'); await click('Cancel'); await click('New request'); await waitText('Choose files'); assert(await checked('All regions'))
@@ -65,7 +65,7 @@ export async function requestFollowup(c) {
   await click('Cancel'); await click('New request'); await waitText('A submission was previously attempted.')
   await click('Submit ticket'); await waitText('Request #142'); assert.equal(tickets.length, 1)
   await click('My Requests'); await click('New request'); await waitText('Choose files')
-  assert.equal(await value('title'), ''); assert.equal(await value('priority'), 'MEDIUM')
+  assert.equal(await value('title'), '')
   assert(await checked('Beirut')); assert(await checked('Operations'))
   for (const defaults of [{ regionId: null, departmentId: null }, { regionId: 999, departmentId: 999 }]) {
     options.requesterDefaults = defaults

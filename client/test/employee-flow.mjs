@@ -246,6 +246,7 @@ function response(request) {
     const id = 142
     cycles = [original(id)]
     const ticket = {
+      priority: 'MEDIUM',
       ...body,
       attachments: submission(request).files,
       id,
@@ -915,7 +916,7 @@ try {
   await until(() => evaluate("document.querySelectorAll('.ticket-row').length === 61"), 'final ticket page')
   await waitText('End of results')
   assert.equal(await evaluate("new Set([...document.querySelectorAll('.ticket-row')].map(e => e.href)).size"), 61)
-  await click('Active')
+  await click('Open')
   await until(() => evaluate("document.querySelectorAll('.ticket-row').length === 25 && !document.body.textContent.includes('scale fast')"), 'filter resets cursor')
   await click('Load more')
   await until(() => evaluate("document.querySelectorAll('.ticket-row').length === 30"), 'active final page')
@@ -952,9 +953,9 @@ try {
   features.aiDraftAssistance = false
   features.aiVoiceDictation = false
   await navigate('/tickets/new')
-  await until(() => evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.includes('Use AI assistance'))?.disabled === true`), 'AI assistance disabled')
-  assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.includes('Use AI assistance')).closest('.admin-disabled').title`), 'Disabled by administration')
-  assert(await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.includes('Describe by voice'))?.disabled === true`), 'voice disabled')
+  await until(() => evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.includes('Suggest category & details'))?.disabled === true`), 'AI assistance disabled')
+  assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.includes('Suggest category & details')).closest('.admin-disabled').title`), 'Disabled by administration')
+  assert(await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.includes('Dictate'))?.disabled === true`), 'voice disabled')
   features.aiDraftAssistance = true
   features.aiVoiceDictation = true
   console.log('PASS: AI assistance and voice dictation switched off by administration are disabled with a tooltip')

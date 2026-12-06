@@ -4,7 +4,7 @@ import {
   clearRequestDraft,
   beginRequestAttempt,
 } from '@/store/requestDraftSlice'
-import { getApiErrorMessage } from '@/services/api'
+import { getApiErrorMessage, getApiStatus } from '@/services/api'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -54,6 +54,8 @@ export function CreateTicketPage() {
       navigate(`/tickets/${ticket.id}`, { replace: true })
     } catch (failure) {
       setError(failure)
+      // The category's form changed meanwhile: load the current questions.
+      if (getApiStatus(failure) === 409) options.reload()
       toast.error(
         getApiErrorMessage(
           failure,
@@ -109,8 +111,9 @@ export function CreateTicketPage() {
                     title: '',
                     description: '',
                     categoryId: 0,
-                    priority: 'MEDIUM',
                     tagIds: [],
+                    formVersionId: null,
+                    formAnswers: {},
                     allRegions: false,
                     allDepartments: false,
                     affectedRegionIds: options.data.regions

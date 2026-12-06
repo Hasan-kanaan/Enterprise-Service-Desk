@@ -39,7 +39,12 @@ export function EmployeeTicketsPage({
   const resource = usePagedList<TicketSummary>('/tickets', {
     queue: 'requests',
     search: search || undefined,
-    statuses: statuses.length ? statuses.join(',') : undefined,
+    statuses:
+      filter === 'waiting'
+        ? 'WAITING_FOR_EMPLOYEE'
+        : statuses.length
+          ? statuses.join(',')
+          : undefined,
     active:
       filter === 'active'
         ? 'true'
@@ -97,8 +102,9 @@ export function EmployeeTicketsPage({
             <div className="ticket-tabs" aria-label="Ticket filters">
               {[
                 ['all', 'All requests'],
-                ['active', 'Active'],
-                ['finished', 'Finished'],
+                ['active', 'Open'],
+                ['waiting', 'Waiting on me'],
+                ['finished', 'Resolved & closed'],
               ].map(([value, label]) => (
                 <button
                   key={value}

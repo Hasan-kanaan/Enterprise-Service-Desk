@@ -25,6 +25,7 @@ import {
 } from '@/types/ticketPresentation'
 import { ErrorState, LoadingState, StatusBadge } from '@/components/TicketUI'
 import { TicketForm } from '@/components/TicketForm'
+import { TicketAnswers } from '@/components/TicketAnswers'
 import { TicketHistory } from '@/components/TicketHistory'
 import { TicketCommunication } from '@/components/TicketCommunication'
 import { Modal } from '@/components/Modal'
@@ -187,7 +188,6 @@ function TicketContent({ id }: { id: number }) {
     title: ticket.title,
     description: ticket.description,
     categoryId: ticket.categoryId,
-    priority: ticket.priority,
     tagIds: ticket.tagIds,
     allRegions: ticket.allRegions,
     allDepartments: ticket.allDepartments,
@@ -308,6 +308,7 @@ function TicketContent({ id }: { id: number }) {
             {editing && options.data ? (
               <TicketForm
                 existingReferences={ticket}
+                existingForm={ticket.form}
                 key={ticket.updatedAt}
                 initial={initial}
                 options={options.data}
@@ -322,7 +323,7 @@ function TicketContent({ id }: { id: number }) {
             ) : (
               <div className="detail-body">
                 <p className="description">{ticket.description}</p>
-
+                <TicketAnswers ticket={ticket} />
                 {!!options.error && (
                   <ErrorState
                     error={options.error}

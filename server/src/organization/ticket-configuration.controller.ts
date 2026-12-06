@@ -6,6 +6,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../users/user-role.enum';
 import { UserRole as PrismaRole } from '../../generated/prisma/client';
 import { CreateNameDto } from './dto/create-name.dto';
+import { SaveCategoryFormDto } from './dto/save-category-form.dto';
 import { TicketConfigurationService } from './ticket-configuration.service';
 type Request = {
   user: { sub: number; role: PrismaRole; sessionVersion: number };
@@ -44,6 +46,13 @@ export class TicketConfigurationController {
     @Body() dto: CreateNameDto,
   ) {
     return this.service.write('categories', id, dto, actor(req));
+  }
+  @Put('categories/:id/form') savecategoryform(
+    @Req() req: Request,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SaveCategoryFormDto,
+  ) {
+    return this.service.saveForm(id, dto, actor(req));
   }
   @Post('categories/:id/archive') archivecategories(
     @Req() req: Request,

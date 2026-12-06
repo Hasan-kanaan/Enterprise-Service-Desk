@@ -5,10 +5,14 @@ import { assistedDraftPatch } from '../src/components/ticket-draft-assistance.ts
 const source = { title: 'Original title', description: 'My company VPN cannot connect from the Beirut Operations office.', categoryId: 5, priority: 'LOW', tagIds: [8], allRegions: true, allDepartments: true, affectedRegionIds: [12], affectedDepartmentIds: [13] }
 const options = { categories: [{ id: 4 }, { id: 5 }], tags: [{ id: 7 }, { id: 8 }, { id: 9 }], regions: [{ id: 2 }], departments: [{ id: 3 }] }
 const choice = id => ({ id, confidence: .9, reason: 'Evidence' })
-const result = () => ({ scope: { status: 'IN_SCOPE', confidence: .9 }, suggestions: { title: 'VPN connection failure', description: 'The company VPN cannot connect in the Beirut Operations office.', category: choice(4), priority: { value: 'HIGH', confidence: .9 }, tags: [choice(7)], region: choice(2), department: choice(3) } })
+const result = () => ({ scope: { status: 'IN_SCOPE', confidence: .9 }, suggestions: { title: 'VPN connection failure', description: 'The company VPN cannot connect in the Beirut Operations office.', category: choice(4), tags: [choice(7)], region: choice(2), department: choice(3) } })
 const patch = data => assistedDraftPatch(data, source, structuredClone(source), options)
+test('never sets priority, even if a response carries one', () => {
+  const data = result(); data.suggestions.priority = { value: 'CRITICAL', confidence: 1 }
+  assert(!('priority' in patch(data)))
+})
 test('populates all accepted fields while merging tags and explicitly selecting scope', () => {
-  assert.deepEqual(patch(result()), { title: 'VPN connection failure', description: 'The company VPN cannot connect in the Beirut Operations office.', categoryId: 4, priority: 'HIGH', tagIds: [8, 7], allRegions: false, affectedRegionIds: [2], allDepartments: false, affectedDepartmentIds: [3] })
+  assert.deepEqual(patch(result()), { title: 'VPN connection failure', description: 'The company VPN cannot connect in the Beirut Operations office.', categoryId: 4, tagIds: [8, 7], allRegions: false, affectedRegionIds: [2], allDepartments: false, affectedDepartmentIds: [3] })
   assert.deepEqual(source.tagIds, [8])
 })
 for (const scope of ['OUT_OF_SCOPE', 'NEEDS_MORE_INFORMATION']) test(scope + ' never alters draft fields', () => {
@@ -17,7 +21,7 @@ for (const scope of ['OUT_OF_SCOPE', 'NEEDS_MORE_INFORMATION']) test(scope + ' n
 })
 test('nulls and empty tags preserve every existing value', () => {
   const data = result()
-  Object.assign(data.suggestions, { title: null, description: null, category: choice(null), priority: { value: null, confidence: .9 }, tags: [], region: choice(null), department: choice(null) })
+  Object.assign(data.suggestions, { title: null, description: null, category: choice(null), tags: [], region: choice(null), department: choice(null) })
   assert.deepEqual(patch(data), {})
 })
 for (const score of [.54, NaN, Infinity, 1.1]) test('invalid/weak scope confidence preserves all fields: ' + score, () => {
@@ -26,13 +30,12 @@ for (const score of [.54, NaN, Infinity, 1.1]) test('invalid/weak scope confiden
 })
 test('low-confidence choices stay unchanged while accepted rewrites populate', () => {
   const data = result()
-  for (const item of [data.suggestions.category, data.suggestions.priority, data.suggestions.region, data.suggestions.department, ...data.suggestions.tags]) item.confidence = .54
+  for (const item of [data.suggestions.category, data.suggestions.region, data.suggestions.department, ...data.suggestions.tags]) item.confidence = .54
   assert.deepEqual(Object.keys(patch(data)).sort(), ['description', 'title'])
 })
-test('invalid or removed candidates and priority do not clear selections', () => {
+test('invalid or removed candidates do not clear selections', () => {
   const data = result()
   for (const item of [data.suggestions.category, data.suggestions.region, data.suggestions.department, ...data.suggestions.tags]) item.id = 999
-  data.suggestions.priority.value = 'UNKNOWN'
   assert.deepEqual(Object.keys(patch(data)).sort(), ['description', 'title'])
 })
 test('invalid rewrites stay unchanged', () => {

@@ -25,7 +25,10 @@ describe('TicketVisibilityService', () => {
   const count = jest.fn();
   const service = new TicketVisibilityService({
     $transaction: (action: (db: any) => unknown) =>
-      action({ ticket: { findMany, findFirst, count } }),
+      action({
+        ticket: { findMany, findFirst, count },
+        ticketFormSubmission: { findMany: jest.fn().mockResolvedValue([]) },
+      }),
     ticket: { findMany, findFirst, count },
   } as unknown as PrismaService);
 

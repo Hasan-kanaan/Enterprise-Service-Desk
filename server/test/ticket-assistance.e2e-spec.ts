@@ -56,7 +56,6 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
         status === 'IN_SCOPE'
           ? { id: input.candidates.categories[0]?.id ?? null, ...evidence }
           : empty(),
-      priority: { value: status === 'IN_SCOPE' ? 'MEDIUM' : null, ...evidence },
       tags: [],
       region: empty(),
       department: empty(),
@@ -225,17 +224,13 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
     await post({ description, [field]: 'PRIVATE' }).expect(400);
     expect(provider.generateDraft).not.toHaveBeenCalled();
   });
-  it('projects only redacted draft text, public catalogs and priorities', async () => {
+  it('projects only redacted draft text and public catalogs', async () => {
     await post({
       title: 'VPN contact person@example.test',
       description: `${description} +961 71 123 456 API_KEY=syntheticsecret`,
     }).expect(200);
     const input = provider.generateDraft.mock.calls[0][0];
-    expect(Object.keys(input).sort()).toEqual([
-      'candidates',
-      'draft',
-      'priorities',
-    ]);
+    expect(Object.keys(input).sort()).toEqual(['candidates', 'draft']);
     expect(Object.keys(input.draft).sort()).toEqual(['description', 'title']);
     expect(Object.keys(input.candidates).sort()).toEqual([
       'categories',
@@ -243,10 +238,14 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
       'regions',
       'tags',
     ]);
-    for (const list of Object.values(input.candidates)) {
-      expect(list.length).toBeLessThanOrEqual(30);
+    for (const [name, list] of Object.entries(input.candidates)) {
+      expect(list.length).toBeLessThanOrEqual(500);
       for (const candidate of list)
-        expect(Object.keys(candidate).sort()).toEqual(['id', 'name']);
+        expect(Object.keys(candidate).sort()).toEqual(
+          name === 'categories' && 'hint' in candidate
+            ? ['hint', 'id', 'name']
+            : ['id', 'name'],
+        );
     }
     const serialized = JSON.stringify(input);
     for (const secret of [
@@ -268,7 +267,7 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
       expect(serialized).not.toContain(secret);
     for (const [catalog, ids] of Object.entries(input.candidates)) {
       const where = {
-        id: { in: ids.map((c) => c.id) },
+        id: { in: (ids as { id: number }[]).map((c) => c.id) },
         archivedAt: { not: null },
       };
       const archived =
@@ -312,7 +311,6 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
       expect(body.suggestions.tags).toEqual([]);
       for (const field of ['category', 'region', 'department'] as const)
         expect(body.suggestions[field].id).toBeNull();
-      expect(body.suggestions.priority.value).toBeNull();
       expect(provider.generateDraft).toHaveBeenCalledTimes(1);
       expect(provider.generate).not.toHaveBeenCalled();
       expect(

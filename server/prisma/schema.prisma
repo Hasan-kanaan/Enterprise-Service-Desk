@@ -274,6 +274,8 @@ model User {
   helpArticleVersions               HelpArticleVersion[]
   helpArticleFeedback               HelpArticleFeedback[]
   helpSolvedClicks                  HelpSolvedClick[]
+  categoryFormVersions              CategoryFormVersion[]                @relation("CategoryFormVersionCreator")
+  ticketFormSubmissions             TicketFormSubmission[]               @relation("TicketFormSubmissionCreator")
 
   @@index([role, status, id])
 }
@@ -422,6 +424,46 @@ model TicketCategory {
   suggestedTickets Ticket[]                  @relation("TicketSuggestedCategory")
   specialties      TicketCategorySpecialty[]
   helpArticles     HelpArticle[]
+  /// Guidance shown to requesters under the category picker.
+  hint             String?                   @db.VarChar(500)
+  formVersions     CategoryFormVersion[]
+}
+
+/// One immutable snapshot of a category's request form. Editing the form adds
+/// a version, so older tickets keep the questions they were actually asked.
+/// The highest version is the current form; an empty field list means none.
+model CategoryFormVersion {
+  id          Int                    @id @default(autoincrement())
+  categoryId  Int
+  version     Int
+  /// [{ key, label, type, required, helpText?, options? }]
+  fields      Json
+  createdAt   DateTime               @default(now())
+  createdById Int?
+  category    TicketCategory         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  createdBy   User?                  @relation("CategoryFormVersionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  submissions TicketFormSubmission[]
+
+  @@unique([categoryId, version])
+}
+
+/// A ticket's answers to one form version. Changing the answers or the
+/// category supersedes the row instead of rewriting it.
+model TicketFormSubmission {
+  id            Int                 @id @default(autoincrement())
+  ticketId      Int
+  formVersionId Int
+  /// { fieldKey: value }, validated against the form version's fields.
+  answers       Json
+  createdAt     DateTime            @default(now())
+  createdById   Int?
+  supersededAt  DateTime?
+  ticket        Ticket              @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  formVersion   CategoryFormVersion @relation(fields: [formVersionId], references: [id], onDelete: Restrict)
+  createdBy     User?               @relation("TicketFormSubmissionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+  @@index([formVersionId])
 }
 
 model TicketCategorySpecialty {
@@ -500,6 +542,7 @@ model Ticket {
   ratings               TicketRating[]
   knowledgeSuggestions  TicketKnowledgeSuggestion[]
   helpArticles          HelpArticle[]
+  formSubmissions       TicketFormSubmission[]
 
   @@unique([requesterId, clientRequestId])
   @@index([requesterId, createdAt, id])

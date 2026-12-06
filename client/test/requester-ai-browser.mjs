@@ -15,7 +15,7 @@ export function requesterAiFixture() {
       const choice = id => ({ id: nullable ? null : this.mode === 'invalid' ? 999 : id, confidence: this.mode === 'low' ? .2 : .9, reason: 'Matches supplied information.' })
       return [200, {
         scope: { status, confidence: this.mode === 'low' ? .2 : .9, reasonCode: good ? 'IT_REQUEST' : status === 'OUT_OF_SCOPE' ? 'UNRELATED_REQUEST' : 'INSUFFICIENT_CONTEXT', message: good ? 'Review the fields.' : status === 'OUT_OF_SCOPE' ? "This doesn't appear to be a workplace IT support request. Please describe the IT problem or service you need." : 'I need a little more information. Tell us what device, application, account, or service is affected and what happens when you try to use it.' },
-        suggestions: { title: nullable || this.mode === 'invalid' ? null : 'VPN connection failure', description: nullable || this.mode === 'invalid' ? null : 'The company VPN cannot connect in the Beirut Operations office.', category: choice(4), priority: { value: nullable || this.mode === 'invalid' ? null : 'HIGH', confidence: .9, reason: 'Review impact.' }, tags: nullable ? [] : [choice(7)], region: choice(2), department: choice(3) },
+        suggestions: { title: nullable || this.mode === 'invalid' ? null : 'VPN connection failure', description: nullable || this.mode === 'invalid' ? null : 'The company VPN cannot connect in the Beirut Operations office.', category: choice(4), tags: nullable ? [] : [choice(7)], region: choice(2), department: choice(3) },
       }, this.lag]
     },
   }
@@ -27,8 +27,8 @@ export async function requesterAiBrowser({ fixture, send, evaluate, navigate, wa
   options.departments.push({ id: 13, name: 'Finance' })
   options.tags.push({ id: 8, name: 'Existing tag' })
   const description = 'My company VPN cannot connect from the Beirut Operations office.'
-  const helper = 'Use AI assistance'
-  const success = 'AI helped complete this ticket. Review the fields before submitting.'
+  const helper = 'Suggest category & details'
+  const success = 'AI filled in its suggestions. Review them, then answer the category questions below.'
   const disabled = text => evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)})?.disabled`)
   const value = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).value`)
   const checked = label => evaluate(`[...document.querySelectorAll('label')].find(el => el.textContent.trim() === ${JSON.stringify(label)}).querySelector('input').checked`)
@@ -38,7 +38,6 @@ export async function requesterAiBrowser({ fixture, send, evaluate, navigate, wa
     await fill('#ticket-title', 'Original request')
     await fill('#ticket-description', description)
     await fill('#ticket-category', '5')
-    await fill('#ticket-priority', 'LOW')
     await checkLabel('Tripoli'); await checkLabel('Finance')
     await evaluate("document.querySelector('.optional-fields').open = true")
     await checkLabel('Existing tag')
@@ -47,7 +46,6 @@ export async function requesterAiBrowser({ fixture, send, evaluate, navigate, wa
     await fill('#ticket-title', 'My final edited title')
     await fill('#ticket-description', description + ' Please review access.')
     await fill('#ticket-category', '5')
-    await fill('#ticket-priority', 'LOW')
     await checkLabel('VPN'); await checkLabel('Beirut'); await checkLabel('Tripoli')
     await checkLabel('Operations'); await checkLabel('Finance')
   }
@@ -64,7 +62,7 @@ export async function requesterAiBrowser({ fixture, send, evaluate, navigate, wa
   assert.equal(await value('#ticket-title'), 'VPN connection failure')
   assert.equal(await value('#ticket-description'), 'The company VPN cannot connect in the Beirut Operations office.')
   assert.equal(await value('#ticket-category'), '4')
-  assert.equal(await value('#ticket-priority'), 'HIGH')
+  assert(!await evaluate("document.querySelector('#ticket-priority') !== null"))
   for (const label of ['Beirut', 'Operations', 'VPN', 'Existing tag']) assert(await checked(label))
   for (const label of ['Tripoli', 'Finance', 'All regions', 'All departments']) assert(!await checked(label))
   assert(await evaluate("document.activeElement === document.querySelector('.draft-assistance button')"))
@@ -73,7 +71,7 @@ export async function requesterAiBrowser({ fixture, send, evaluate, navigate, wa
   assert.equal(mutations.length, 0)
   assert.deepEqual(fixture.calls[0], { title: 'Original request', description })
   await waitText('private-network-log.txt')
-  console.log('PASS: all seven fields populate directly, tags merge, no duplicate controls/Apply actions, accessible status/focus and no automatic submission')
+  console.log('PASS: all six fields populate directly (never priority), tags merge, no duplicate controls/Apply actions, accessible status/focus and no automatic submission')
 
   await override()
   const final = await snapshot()
@@ -91,7 +89,7 @@ export async function requesterAiBrowser({ fixture, send, evaluate, navigate, wa
   assert.equal(mutations.length, 1)
   assert.equal(mutations[0].body.title, 'My final edited title')
   assert.equal(mutations[0].body.description, description + ' Please review access.')
-  assert.equal(mutations[0].body.priority, 'LOW')
+  assert(!('priority' in mutations[0].body))
   assert.deepEqual(mutations[0].body.tagIds, [8])
   assert.equal(typeof mutations[0].body.clientRequestId, 'string')
   assert.deepEqual(tickets[0].attachments.map(file => file.filename), ['private-network-log.txt'])
@@ -155,13 +153,13 @@ export async function requesterAiBrowser({ fixture, send, evaluate, navigate, wa
   assert.deepEqual(await snapshot(), changed)
   await reset(); await seed()
   await click(helper)
-  await fill('#ticket-priority', 'CRITICAL')
-  await evaluate("document.querySelector('#ticket-priority').focus({ preventScroll: true })")
+  await checkLabel('Beirut')
+  await evaluate("[...document.querySelectorAll('label')].find(el => el.textContent.trim() === 'Beirut').querySelector('input').focus({ preventScroll: true })")
   await waitText(success)
-  assert.equal(await value('#ticket-priority'), 'CRITICAL')
-  assert(await evaluate("document.activeElement.id === 'ticket-priority'"))
+  assert(await checked('Beirut')); assert(await checked('Tripoli'))
+  assert(await evaluate("document.activeElement.closest('label')?.textContent.trim() === 'Beirut'"))
   await click('Undo AI changes')
-  assert.equal(await value('#ticket-priority'), 'CRITICAL') // Snapshot is taken at application, not request start.
+  assert(await checked('Beirut')) // Snapshot is taken at application, not request start.
   assert.equal(await value('#ticket-title'), 'Original request')
   console.log('PASS: stale text blocks population; in-flight field edits/focus are preserved and Undo captures the latest pre-application draft')
 

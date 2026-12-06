@@ -17,9 +17,16 @@ import {
   draftTokenReservation,
 } from './gemini.provider';
 import { AiUnavailableException } from './ai-unavailable.exception';
-import { AiProviderError, AI_MODEL, priorities, redact } from './ai-contract';
 import {
+  AiProviderError,
+  AI_MODEL,
+  AI_PROMPT_BYTES,
+  redact,
+} from './ai-contract';
+import {
+  DRAFT_CANDIDATE_LIMIT,
   DRAFT_DESCRIPTION_MAX,
+  DRAFT_HINT_MAX,
   DRAFT_DESCRIPTION_MIN,
   DRAFT_PROMPT_VERSION,
   DraftAiInput,
@@ -27,6 +34,24 @@ import {
   validateDraftResult,
 } from './ticket-assistance.contract';
 import { TicketAssistanceDto } from './ticket-assistance.dto';
+
+/**
+ * Every category is sent. Hints are the optional extra: if a very large
+ * directory would push the request over the size limit, they are left out
+ * rather than dropping categories.
+ */
+function fitCandidates(
+  candidates: DraftAiInput['candidates'],
+): DraftAiInput['candidates'] {
+  const size = (value: DraftAiInput['candidates']) =>
+    Buffer.byteLength(JSON.stringify(value));
+  const room = AI_PROMPT_BYTES - 16_000 - DRAFT_DESCRIPTION_MAX * 2;
+  if (size(candidates) <= room) return candidates;
+  return {
+    ...candidates,
+    categories: candidates.categories.map(({ id, name }) => ({ id, name })),
+  };
+}
 
 @Injectable()
 export class TicketAssistanceService {
@@ -48,10 +73,13 @@ export class TicketAssistanceService {
           where: { archivedAt: null },
           select: { id: true, name: true },
           orderBy: { id: 'asc' },
-          take: 30,
+          take: DRAFT_CANDIDATE_LIMIT,
         } as const;
         const [categories, tags, regions, departments] = await Promise.all([
-          db.ticketCategory.findMany(query),
+          db.ticketCategory.findMany({
+            ...query,
+            select: { id: true, name: true, hint: true },
+          }),
           db.ticketTag.findMany(query),
           db.region.findMany(query),
           db.department.findMany(query),
@@ -59,7 +87,13 @@ export class TicketAssistanceService {
         const clean = (items: { id: number; name: string }[]) =>
           items.map((c) => ({ id: c.id, name: redact(c.name, 100) }));
         return {
-          categories: clean(categories),
+          categories: categories.map((c) => ({
+            id: c.id,
+            name: redact(c.name, 100),
+            ...(c.hint?.trim()
+              ? { hint: redact(c.hint.trim(), DRAFT_HINT_MAX) }
+              : {}),
+          })),
           tags: clean(tags),
           regions: clean(regions),
           departments: clean(departments),
@@ -86,8 +120,7 @@ export class TicketAssistanceService {
         title: redact(dto.title ?? '', 200),
         description: redact(dto.description, DRAFT_DESCRIPTION_MAX),
       },
-      candidates,
-      priorities,
+      candidates: fitCandidates(candidates),
     };
     this.limiter.consumeRequester(
       actor.id,

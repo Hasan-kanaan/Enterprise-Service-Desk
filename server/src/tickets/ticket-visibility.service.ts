@@ -12,6 +12,7 @@ import { ListSubtasksDto } from './dto/list-tickets.dto';
 import { ListTicketsDto } from './dto/list-tickets.dto';
 import { cycleInclude, mapCycle, mapTicket } from './ticket-response.mapper';
 import { ratingVisibleWhere } from './ticket-rating.service';
+import { presentSubmission, submissionInclude } from './category-forms';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type TicketVisibilityUser = {
@@ -386,8 +387,20 @@ export class TicketVisibilityService {
               select: { status: true },
             })
           : null;
+        const submissions = await db.ticketFormSubmission.findMany({
+          where: { ticketId },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 21,
+          include: submissionInclude,
+        });
+        const current = submissions.find((item) => !item.supersededAt);
         return {
           ...mapTicket(ticket),
+          form: current ? presentSubmission(current) : null,
+          formHistory: submissions
+            .filter((item) => item.supersededAt)
+            .slice(0, 20)
+            .map(presentSubmission),
           ...(requester ? { requesterStatus: requester.status } : {}),
         };
       },

@@ -12,6 +12,39 @@ export type TicketStatus = (typeof ticketStatuses)[number]
 export const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const
 export type TicketPriority = (typeof ticketPriorities)[number]
 export type NamedOption = { id: number; name: string }
+export const formFieldTypes = [
+  'TEXT',
+  'NUMBER',
+  'DROPDOWN',
+  'DATE',
+  'CHECKBOX',
+] as const
+export type FormFieldType = (typeof formFieldTypes)[number]
+export type FormField = {
+  key: string
+  label: string
+  type: FormFieldType
+  required: boolean
+  helpText?: string
+  options?: string[]
+}
+export type FormAnswerValue = string | number | boolean
+export type FormAnswers = Record<string, FormAnswerValue>
+/** A ticket's answers to one form version. */
+export type FormSubmission = {
+  id: number
+  formVersionId: number
+  version: number
+  category: NamedOption
+  submittedAt: string
+  supersededAt: string | null
+  fields: FormField[]
+  answers: FormAnswers
+}
+export type CategoryOption = NamedOption & {
+  hint?: string | null
+  form?: { versionId: number; fields: FormField[] } | null
+}
 export type Person = {
   id: number
   displayName: string
@@ -81,6 +114,10 @@ export type TicketDetail = TicketSummary & {
   affectedDepartmentIds: number[]
   ownership: Ownership
   currentCycle: WorkCycle | null
+  /** Current answers to the category's form. */
+  form?: FormSubmission | null
+  /** Earlier answers, newest first: kept when answers or the category change. */
+  formHistory?: FormSubmission[]
 }
 export type TicketHistory = {
   ticketId: number
@@ -92,7 +129,7 @@ export type TicketHistory = {
 }
 export type TicketOptions = {
   requesterDefaults?: { regionId: number | null; departmentId: number | null }
-  categories: NamedOption[]
+  categories: CategoryOption[]
   tags: NamedOption[]
   regions: NamedOption[]
   departments: NamedOption[]
@@ -101,10 +138,14 @@ export type TicketInput = {
   title: string
   description: string
   categoryId: number
-  priority: TicketPriority
+  /** Set only by the responsible manager or team lead, never on new tickets. */
+  priority?: TicketPriority
   tagIds: number[]
   allRegions: boolean
   affectedRegionIds: number[]
   allDepartments: boolean
   affectedDepartmentIds: number[]
+  /** The form version shown for the category; null when it has no form. */
+  formVersionId?: number | null
+  formAnswers?: FormAnswers
 }

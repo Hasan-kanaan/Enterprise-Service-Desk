@@ -111,6 +111,26 @@ export class TicketAuthorizationService {
     );
   }
 
+  /**
+   * Priority drives the response targets, so only the people who own the
+   * work decide it: the responsible manager or the assigned team's lead.
+   */
+  assertCanSetPriority(
+    user: TicketAuthorizationUser,
+    ticket: TicketAuthorizationSubject,
+  ) {
+    this.assertServiceDeskUser(user);
+    this.assertActive(ticket);
+    if (
+      this.isResponsibleManager(user, ticket) ||
+      this.isTeamLead(user, ticket.assignedTeam)
+    )
+      return;
+    throw new ForbiddenException(
+      'Only the responsible manager or the team lead can change priority',
+    );
+  }
+
   assertCanAssignTicket(
     user: TicketAuthorizationUser,
     ticket: TicketAuthorizationSubject,

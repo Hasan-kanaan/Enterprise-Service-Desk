@@ -10,6 +10,8 @@ export type TicketOperations = {
     assignAgent: boolean
     createSubtask: boolean
     reopen: boolean
+    /** Responsible manager or team lead. */
+    setPriority: boolean
     statuses: TicketStatus[]
   }
   teams: AssignmentTeam[]

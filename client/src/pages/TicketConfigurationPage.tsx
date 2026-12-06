@@ -7,7 +7,11 @@ import { AdminDialog } from '@/components/AdminDialog'
 import { ActionMenu } from '@/components/ActionMenu'
 import { ErrorState, LoadingState, EmptyState } from '@/components/TicketUI'
 import type { Reference } from '@/types/administration'
-import { Archive, ArchiveRestore, Pencil } from 'lucide-react'
+import { Archive, ArchiveRestore, ListChecks, Pencil } from 'lucide-react'
+import {
+  CategoryFormEditor,
+  type CategoryWithForm,
+} from '@/components/CategoryFormEditor'
 type Catalog = 'categories' | 'tags'
 type Action = {
   catalog: Catalog
@@ -15,18 +19,19 @@ type Action = {
   record?: Reference
 }
 const load = async (signal: AbortSignal) => {
-  const [categories, tags] = await Promise.all(
-    ['categories', 'tags'].map((kind) =>
-      api.get<Reference[]>(`/ticket-configuration/${kind}`, { signal }),
-    ),
-  )
+  const [categories, tags] = await Promise.all([
+    api.get<CategoryWithForm[]>('/ticket-configuration/categories', { signal }),
+    api.get<Reference[]>('/ticket-configuration/tags', { signal }),
+  ])
   return { categories: categories.data, tags: tags.data }
 }
 export function TicketConfigurationPage() {
   const resource = useResource(load)
   const [action, setAction] = useState<Action | null>(null)
+  const [formFor, setFormFor] = useState<CategoryWithForm | null>(null)
   const reload = () => {
     setAction(null)
+    setFormFor(null)
     resource.reload()
   }
   if (resource.loading && !resource.data)
@@ -39,8 +44,8 @@ export function TicketConfigurationPage() {
         <div>
           <h1>Ticket configuration</h1>
           <p className="muted">
-            Categories and tags describe support issues. Archived names remain
-            reserved.
+            Categories and tags describe support issues. Each category can have
+            a hint and a request form. Archived names remain reserved.
           </p>
         </div>
       </header>
@@ -58,9 +63,27 @@ export function TicketConfigurationPage() {
           {resource.data![catalog].length ? (
             resource.data![catalog].map((record) => (
               <article className="admin-row catalog-row" key={record.id}>
-                <span>{record.name}</span>
+                <span>
+                  {record.name}
+                  {catalog === 'categories' && (
+                    <span className="small muted catalog-form-summary">
+                      {formSummary(record as CategoryWithForm)}
+                    </span>
+                  )}
+                </span>
                 <span>{record.archivedAt ? 'Archived' : 'Active'}</span>
                 <div className="admin-row-actions">
+                  {catalog === 'categories' && (
+                    <button
+                      type="button"
+                      className="button secondary admin-row-icon-action"
+                      aria-label={`Edit request form for ${record.name}`}
+                      title={`Request form for ${record.name}`}
+                      onClick={() => setFormFor(record as CategoryWithForm)}
+                    >
+                      <ListChecks size={16} aria-hidden="true" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="button secondary admin-row-icon-action"
@@ -112,6 +135,14 @@ export function TicketConfigurationPage() {
           )}
         </section>
       ))}
+      {formFor && (
+        <CategoryFormEditor
+          key={formFor.id}
+          category={formFor}
+          onClose={() => setFormFor(null)}
+          onReload={reload}
+        />
+      )}
       {action && (
         <ConfigurationDialog
           key={`${action.catalog}-${action.kind}-${action.record?.id}`}
@@ -122,6 +153,13 @@ export function TicketConfigurationPage() {
       )}
     </div></RefreshSurface>
   )
+}
+function formSummary(category: CategoryWithForm) {
+  const count = category.form?.fields.length ?? 0
+  const questions = count
+    ? `${count} question${count === 1 ? '' : 's'} (version ${category.form!.version})`
+    : 'No request form'
+  return category.hint ? `${questions} · has hint` : questions
 }
 function ConfigurationDialog({
   action,

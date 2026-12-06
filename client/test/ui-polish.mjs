@@ -37,7 +37,7 @@ async function drawer({ send, evaluate }) {
 export async function requesterPolish(context) {
   const { send, evaluate, navigate, waitText, click, fill, checkLabel, tickets, requests, browserErrors } = context
   await navigate('/tickets'); await waitText('No requests yet')
-  await click('New request'); await waitText('What can we help with?')
+  await click('New request'); await waitText('Describe the problem')
   await click('Submit ticket'); await waitText('Enter a title.')
   await fill('#ticket-title', 'VPN disconnects during calls')
   await fill('#ticket-description', 'The connection drops every few minutes when joining a call.')

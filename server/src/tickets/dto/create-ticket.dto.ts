@@ -2,7 +2,7 @@ import {
   IsArray,
   ArrayUnique,
   IsBoolean,
-  IsEnum,
+  IsObject,
   IsInt,
   ValidateIf,
   IsString,
@@ -10,7 +10,6 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { TicketPriority } from '../../../generated/prisma/client';
 
 export class CreateTicketDto {
   @IsString()
@@ -29,10 +28,6 @@ export class CreateTicketDto {
   @IsInt()
   @Min(1)
   categoryId!: number;
-
-  @ValidateIf((_object, value) => value !== undefined)
-  @IsEnum(TicketPriority)
-  priority?: TicketPriority;
 
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
@@ -58,4 +53,15 @@ export class CreateTicketDto {
   @Min(1, { each: true })
   @ArrayUnique()
   tagIds?: number[];
+
+  /** The form version the requester was shown; null when the category has no form. */
+  @ValidateIf((_object, value) => value !== undefined && value !== null)
+  @IsInt()
+  @Min(1)
+  formVersionId?: number | null;
+
+  /** Answers keyed by question; validated against the form on the server. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsObject()
+  formAnswers?: Record<string, unknown>;
 }

@@ -24,6 +24,7 @@ import {
 import { getApiStatus } from '@/services/api'
 import { cycleLabel, formatDate, isTerminal } from '@/types/ticketPresentation'
 import { TicketForm } from '@/components/TicketForm'
+import { TicketAnswers } from '@/components/TicketAnswers'
 import { TicketHistory } from '@/components/TicketHistory'
 import { TicketCommunication } from '@/components/TicketCommunication'
 import { CycleSubtasks } from '@/components/CycleSubtasks'
@@ -164,6 +165,8 @@ function OperationalTicket({ id }: { id: number }) {
             {editing ? (
               <TicketForm
                 existingReferences={ticket}
+                existingForm={ticket.form}
+                canSetPriority={p.setPriority}
                 initial={{
                   title: ticket.title,
                   description: ticket.description,
@@ -197,6 +200,7 @@ function OperationalTicket({ id }: { id: number }) {
             ) : (
               <div className="detail-body">
                 <p className="description">{ticket.description}</p>
+                <TicketAnswers ticket={ticket} />
               </div>
             )}
           </section>

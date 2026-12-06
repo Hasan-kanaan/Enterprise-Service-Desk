@@ -2,6 +2,7 @@ import {
   IsArray,
   ArrayUnique,
   IsBoolean,
+  IsObject,
   IsEnum,
   IsInt,
   ValidateIf,
@@ -63,4 +64,15 @@ export class UpdateTicketDto {
   @Min(1, { each: true })
   @ArrayUnique()
   tagIds?: number[];
+
+  /** The form version the requester was shown; null when the category has no form. */
+  @ValidateIf((_object, value) => value !== undefined && value !== null)
+  @IsInt()
+  @Min(1)
+  formVersionId?: number | null;
+
+  /** Answers keyed by question; validated against the form on the server. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsObject()
+  formAnswers?: Record<string, unknown>;
 }
