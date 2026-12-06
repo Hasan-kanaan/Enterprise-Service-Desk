@@ -1,12 +1,26 @@
-import { MailProvider } from '../src/auth/mail.provider';
+import { MailProvider, type MailContent } from '../src/auth/mail.provider';
 export class FakeMailProvider extends MailProvider {
-  messages: { type: string; email: string; link?: string }[] = [];
+  messages: {
+    type: string;
+    email: string;
+    link?: string;
+    subject?: string;
+    content?: MailContent;
+  }[] = [];
   fail = false;
-  private send(type: string, email: string, link?: string) {
+  private send(
+    type: string,
+    email: string,
+    link?: string,
+    extra: { subject?: string; content?: MailContent } = {},
+  ) {
     if (this.fail)
       return Promise.reject(new Error('Simulated delivery failure'));
-    this.messages.push({ type, email, link });
+    this.messages.push({ type, email, link, ...extra });
     return Promise.resolve();
+  }
+  sendNotification(email: string, subject: string, content: MailContent) {
+    return this.send('notification', email, undefined, { subject, content });
   }
   sendAccountActivation(email: string, link: string) {
     return this.send('activation', email, link);

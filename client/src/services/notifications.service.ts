@@ -121,3 +121,35 @@ export function notificationText(record: Notification) {
       return 'Service desk update.'
   }
 }
+
+export type NotificationPreference = { type: NotificationType; email: boolean }
+
+export const notificationEmailDescriptions: Record<NotificationType, string> = {
+  PRIMARY_AGENT_ASSIGNED: 'A ticket is assigned to you.',
+  SUBTASK_ASSIGNED: 'A subtask is assigned to you.',
+  REQUESTER_MESSAGE: 'A requester replies on a ticket you work on.',
+  SUPPORT_MESSAGE: 'Support replies on your request.',
+  WAITING_FOR_EMPLOYEE: 'Support needs your response to continue.',
+  RESOLVED: 'Your request is resolved.',
+  REOPENED: 'A ticket you are involved in is reopened.',
+  MANAGER_TRANSFERRED: 'Responsibility for a ticket is transferred to you.',
+}
+
+export async function getNotificationPreferences(signal: AbortSignal) {
+  return (
+    await api.get<{ items: NotificationPreference[] }>(
+      '/notifications/preferences',
+      { signal },
+    )
+  ).data.items
+}
+export async function updateNotificationPreferences(
+  items: NotificationPreference[],
+) {
+  return (
+    await api.put<{ items: NotificationPreference[] }>(
+      '/notifications/preferences',
+      { items },
+    )
+  ).data.items
+}

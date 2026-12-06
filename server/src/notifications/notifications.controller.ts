@@ -1,10 +1,13 @@
 import {
+  BadRequestException,
+  Body,
   Controller,
   Get,
   NotFoundException,
   Param,
   ParseIntPipe,
   Patch,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -16,6 +19,11 @@ import { Prisma, UserRole } from '../../generated/prisma/client';
 import { after, listPage, listWindow } from '../common/list-query';
 import { NotificationListQuery } from './dto/notification-list.query';
 import { signalNotificationsChanged } from './notification-signal';
+import { UpdateNotificationPreferencesDto } from './dto/notification-preferences.dto';
+import {
+  EMAIL_ENABLED_BY_DEFAULT,
+  notificationTypesForRole,
+} from './notification-preferences';
 
 type Request = {
   user: { sub: number; role: UserRole; sessionVersion: number };
@@ -54,6 +62,40 @@ export class NotificationsController {
       select: projection,
     });
     return listPage(rows, window.limit);
+  }
+
+  @Get('preferences')
+  async preferences(@Req() request: Request) {
+    const saved = await this.prisma.notificationPreference.findMany({
+      where: { userId: request.user.sub },
+      select: { type: true, email: true },
+    });
+    const byType = new Map(saved.map((p) => [p.type, p.email]));
+    return {
+      items: notificationTypesForRole(request.user.role).map((type) => ({
+        type,
+        email: byType.get(type) ?? EMAIL_ENABLED_BY_DEFAULT,
+      })),
+    };
+  }
+
+  @Put('preferences')
+  async updatePreferences(
+    @Req() request: Request,
+    @Body() body: UpdateNotificationPreferencesDto,
+  ) {
+    if (new Set(body.items.map((item) => item.type)).size !== body.items.length)
+      throw new BadRequestException('Each notification type may appear once');
+    await serializable(this.prisma, async (db) => {
+      await requireActiveActor(db, { id: request.user.sub, ...request.user });
+      for (const { type, email } of body.items)
+        await db.notificationPreference.upsert({
+          where: { userId_type: { userId: request.user.sub, type } },
+          create: { userId: request.user.sub, type, email },
+          update: { email },
+        });
+    });
+    return this.preferences(request);
   }
 
   @Get('unread-count')

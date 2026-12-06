@@ -6,7 +6,7 @@
   action?: { label: string; link: string; expiry: string };
 };
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => {
     switch (character) {
       case '&':

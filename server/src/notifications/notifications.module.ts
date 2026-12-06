@@ -5,10 +5,19 @@ import { jwtConstants } from '../auth/auth.constants';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsGateway } from './notifications.gateway';
 import { NotificationsListener } from './notifications.listener';
+import { MailModule } from '../auth/mail.module';
+import { NotificationEmailService } from './notification-email.service';
+import { NotificationEmailScheduler } from './notification-email.scheduler';
 
 @Module({
-  imports: [JwtModule.register({ secret: jwtConstants.secret })],
+  imports: [MailModule, JwtModule.register({ secret: jwtConstants.secret })],
   controllers: [NotificationsController],
-  providers: [AuthGuard, NotificationsGateway, NotificationsListener],
+  providers: [
+    AuthGuard,
+    NotificationsGateway,
+    NotificationsListener,
+    NotificationEmailService,
+    NotificationEmailScheduler,
+  ],
 })
 export class NotificationsModule {}

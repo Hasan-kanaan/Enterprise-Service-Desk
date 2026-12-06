@@ -92,6 +92,13 @@ enum NotificationType {
   MANAGER_TRANSFERRED
 }
 
+enum NotificationEmailStatus {
+  PENDING
+  SENT
+  SKIPPED
+  FAILED
+}
+
 enum CompanyKnowledgeVersionStatus {
   UPLOADED
   PROCESSING
@@ -159,24 +166,49 @@ enum CompanyKnowledgeReprocessPhase {
 }
 
 model Notification {
-  id              Int              @id @default(autoincrement())
+  id              Int                @id @default(autoincrement())
   recipientUserId Int
   type            NotificationType
   actorUserId     Int?
   ticketId        Int?
   subtaskId       Int?
-  createdAt       DateTime         @default(now())
+  createdAt       DateTime           @default(now())
   readAt          DateTime?
-  recipient       User             @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
-  actor           User?            @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: Restrict)
-  ticket          Ticket?          @relation(fields: [ticketId], references: [id], onDelete: Restrict)
-  subtask         Subtask?         @relation(fields: [subtaskId], references: [id], onDelete: Restrict)
+  recipient       User               @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
+  actor           User?              @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  ticket          Ticket?            @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  subtask         Subtask?           @relation(fields: [subtaskId], references: [id], onDelete: Restrict)
+  email           NotificationEmail?
 
   @@index([recipientUserId, createdAt, id])
   @@index([recipientUserId, readAt])
   @@index([actorUserId])
   @@index([ticketId])
   @@index([subtaskId])
+}
+
+model NotificationPreference {
+  userId    Int
+  type      NotificationType
+  email     Boolean
+  updatedAt DateTime         @updatedAt
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, type])
+}
+
+model NotificationEmail {
+  id             Int                     @id @default(autoincrement())
+  notificationId Int                     @unique
+  status         NotificationEmailStatus @default(PENDING)
+  attempts       Int                     @default(0)
+  nextAttemptAt  DateTime
+  sentAt         DateTime?
+  lastError      String?                 @db.VarChar(200)
+  createdAt      DateTime                @default(now())
+  notification   Notification            @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
 }
 
 model User {
@@ -187,6 +219,7 @@ model User {
   companyKnowledgePublicationEvents CompanyKnowledgePublicationEvent[]   @relation("CompanyKnowledgePublicationActor")
   notifications                     Notification[]                       @relation("NotificationRecipient")
   causedNotifications               Notification[]                       @relation("NotificationActor")
+  notificationPreferences           NotificationPreference[]
   id                                Int                                  @id @default(autoincrement())
   displayName                       String                               @db.VarChar(100)
   jobTitle                          String?                              @db.VarChar(100)

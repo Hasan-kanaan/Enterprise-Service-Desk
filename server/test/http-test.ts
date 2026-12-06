@@ -82,38 +82,40 @@ type GetBody<P extends string> = P extends
                   ? HistoryPage
                   : P extends '/notifications/unread-count'
                     ? { count: number }
-                    : P extends `/notifications${string}`
-                      ? Result<NotificationsController['list']>
-                      : P extends `/ticket-workspace/tickets/${string}`
-                        ? Result<TicketWorkspaceController['ticket']>
-                        : P extends `/ticket-workspace/subtasks/${string}`
-                          ? Result<TicketWorkspaceController['subtask']>
-                          : P extends '/ticket-workspace'
-                            ? Result<TicketWorkspaceController['context']>
-                            : P extends `/tickets/${string}/history`
-                              ? Result<TicketVisibilityService['history']>
-                              : P extends `/tickets/${string}/attachments`
-                                ? Result<AttachmentsController['list']>
-                                : P extends
-                                      | `/tickets/${string}/messages`
-                                      | `/tickets/${string}/internal-notes`
-                                  ? Communication
-                                  : P extends `/tickets/subtasks/${string}`
-                                    ? Json<Subtask>
-                                    : P extends `/tickets/subtasks${string}`
-                                      ? Result<
-                                          TicketVisibilityService['listVisibleSubtasks']
-                                        >
-                                      : P extends
-                                            '/tickets' | `/tickets?${string}`
+                    : P extends '/notifications/preferences'
+                      ? Result<NotificationsController['preferences']>
+                      : P extends `/notifications${string}`
+                        ? Result<NotificationsController['list']>
+                        : P extends `/ticket-workspace/tickets/${string}`
+                          ? Result<TicketWorkspaceController['ticket']>
+                          : P extends `/ticket-workspace/subtasks/${string}`
+                            ? Result<TicketWorkspaceController['subtask']>
+                            : P extends '/ticket-workspace'
+                              ? Result<TicketWorkspaceController['context']>
+                              : P extends `/tickets/${string}/history`
+                                ? Result<TicketVisibilityService['history']>
+                                : P extends `/tickets/${string}/attachments`
+                                  ? Result<AttachmentsController['list']>
+                                  : P extends
+                                        | `/tickets/${string}/messages`
+                                        | `/tickets/${string}/internal-notes`
+                                    ? Communication
+                                    : P extends `/tickets/subtasks/${string}`
+                                      ? Json<Subtask>
+                                      : P extends `/tickets/subtasks${string}`
                                         ? Result<
-                                            TicketVisibilityService['listVisible']
+                                            TicketVisibilityService['listVisibleSubtasks']
                                           >
-                                        : P extends `/tickets/${string}`
+                                        : P extends
+                                              '/tickets' | `/tickets?${string}`
                                           ? Result<
-                                              TicketVisibilityService['findVisibleById']
+                                              TicketVisibilityService['listVisible']
                                             >
-                                          : unknown;
+                                          : P extends `/tickets/${string}`
+                                            ? Result<
+                                                TicketVisibilityService['findVisibleById']
+                                              >
+                                            : unknown;
 type WriteBody<P extends string> = P extends
   | '/company-knowledge/documents'
   | `/company-knowledge/documents/${number}/versions`

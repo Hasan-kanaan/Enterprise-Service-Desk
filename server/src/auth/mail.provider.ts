@@ -7,10 +7,17 @@ import {
   passwordChangedEmail,
 } from './security-email.templates';
 
+export type MailContent = { text: string; html: string };
+
 export abstract class MailProvider {
   abstract sendAccountActivation(email: string, link: string): Promise<void>;
   abstract sendPasswordReset(email: string, link: string): Promise<void>;
   abstract sendPasswordChanged(email: string): Promise<void>;
+  abstract sendNotification(
+    email: string,
+    subject: string,
+    content: MailContent,
+  ): Promise<void>;
 }
 
 export function mailConfig(env: NodeJS.ProcessEnv = process.env) {
@@ -78,11 +85,7 @@ export class SmtpMailProvider extends MailProvider {
     disableFileAccess: true,
     disableUrlAccess: true,
   });
-  private async send(
-    to: string,
-    subject: string,
-    content: { text: string; html: string },
-  ) {
+  private async send(to: string, subject: string, content: MailContent) {
     await this.transport.sendMail({
       from: this.config.from,
       to,
@@ -103,6 +106,9 @@ export class SmtpMailProvider extends MailProvider {
       'Reset your Kino Service Desk password',
       passwordResetEmail(link),
     );
+  }
+  sendNotification(email: string, subject: string, content: MailContent) {
+    return this.send(email, subject, content);
   }
   sendPasswordChanged(email: string) {
     return this.send(

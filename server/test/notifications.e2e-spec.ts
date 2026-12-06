@@ -9,6 +9,8 @@ import request from './http-test';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { NotificationsGateway } from '../src/notifications/notifications.gateway';
+import { NotificationEmailService } from '../src/notifications/notification-email.service';
+import { NOTIFICATION_EMAIL_DELAY_MS } from '../src/notifications/notification-email.config';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { jwtConstants } from '../src/auth/auth.constants';
 import { User, UserRole } from '../generated/prisma/client';
@@ -660,6 +662,182 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     } finally {
       publish.mockRestore();
     }
+  });
+
+  it('stores per-type email preferences scoped to the role and the caller', async () => {
+    const employee = (
+      await get('/notifications/preferences', 'employee').expect(200)
+    ).body.items;
+    expect(employee).toEqual(
+      ['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED', 'REOPENED'].map(
+        (type) => ({ type, email: true }),
+      ),
+    );
+    const agent = (await get('/notifications/preferences', 'agent').expect(200))
+      .body.items;
+    expect(agent).toHaveLength(8);
+
+    const put = (who: string, body: object) =>
+      request(app.getHttpServer())
+        .put('/notifications/preferences')
+        .set('Authorization', `Bearer ${token(who)}`)
+        .send(body);
+    const updated = (
+      await put('employee', {
+        items: [{ type: 'SUPPORT_MESSAGE', email: false }],
+      }).expect(200)
+    ).body as { items: { type: string; email: boolean }[] };
+    expect(updated.items).toContainEqual({
+      type: 'SUPPORT_MESSAGE',
+      email: false,
+    });
+    expect(
+      (await get('/notifications/preferences', 'agent').expect(200)).body.items,
+    ).toEqual(agent);
+    await put('employee', {
+      items: [{ type: 'SUPPORT_MESSAGE', email: true }],
+    }).expect(200);
+    expect(
+      await db.notificationPreference.findMany({
+        where: { userId: users.employee.id },
+        select: { type: true, email: true },
+      }),
+    ).toEqual([{ type: 'SUPPORT_MESSAGE', email: true }]);
+
+    for (const body of [
+      { items: [] },
+      { items: [{ type: 'UNKNOWN', email: false }] },
+      { items: [{ type: 'RESOLVED', email: 'no' }] },
+      {
+        items: [
+          { type: 'RESOLVED', email: false },
+          { type: 'RESOLVED', email: true },
+        ],
+      },
+      { items: [{ type: 'RESOLVED', email: false, userId: users.agent.id }] },
+    ])
+      await put('employee', body).expect(400);
+    await request(app.getHttpServer())
+      .put('/notifications/preferences')
+      .send({ items: [{ type: 'RESOLVED', email: false }] })
+      .expect(401);
+    await put('inactive', {
+      items: [{ type: 'RESOLVED', email: false }],
+    }).expect(401);
+  });
+
+  it('queues delayed emails in the notification transaction and honours opt-outs', async () => {
+    await db.notificationPreference.create({
+      data: { userId: users.lead.id, type: 'REQUESTER_MESSAGE', email: false },
+    });
+    const before = Date.now();
+    await message().expect(201);
+    const queued = await db.notificationEmail.findMany({
+      where: { notification: { ticketId } },
+      select: {
+        status: true,
+        nextAttemptAt: true,
+        notification: { select: { recipientUserId: true } },
+      },
+    });
+    expect(queued.map((e) => e.notification.recipientUserId).sort()).toEqual(
+      ['manager', 'agent', 'collaborator'].map((n) => users[n].id).sort(),
+    );
+    for (const email of queued) {
+      expect(email.status).toBe('PENDING');
+      expect(email.nextAttemptAt.getTime()).toBeGreaterThanOrEqual(
+        before + NOTIFICATION_EMAIL_DELAY_MS - 1000,
+      );
+    }
+  });
+
+  it('emails unread notifications after the delay and skips ones already read', async () => {
+    const mail = app.get<FakeMailProvider>(MailProvider);
+    mail.messages = [];
+    await message().expect(201);
+    await patch('/notifications/read-all', 'manager').expect(200);
+    const emails = app.get(NotificationEmailService);
+    const ticketEmails = () =>
+      db.notificationEmail.findMany({
+        where: { notification: { ticketId } },
+        select: { status: true, attempts: true },
+      });
+    await emails.runBatch(new Date());
+    expect(
+      (await ticketEmails()).every(
+        (e) => e.status === 'PENDING' && e.attempts === 0,
+      ),
+    ).toBe(true);
+    const later = new Date(Date.now() + NOTIFICATION_EMAIL_DELAY_MS + 1000);
+    await emails.runBatch(later);
+    const statuses = await db.notificationEmail.findMany({
+      where: { notification: { ticketId } },
+      select: {
+        status: true,
+        attempts: true,
+        notification: { select: { recipientUserId: true } },
+      },
+    });
+    const byUser = new Map(
+      statuses.map((s) => [s.notification.recipientUserId, s]),
+    );
+    expect(byUser.get(users.manager.id)).toMatchObject({ status: 'SKIPPED' });
+    expect(byUser.get(users.agent.id)).toMatchObject({
+      status: 'SENT',
+      attempts: 1,
+    });
+    const sent = mail.messages.filter(
+      (m) => m.type === 'notification' && m.email === users.agent.email,
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toBe(
+      `${users.employee.displayName} replied on ticket #${ticketId}`,
+    );
+    expect(sent[0].content?.text).toContain(`/tickets/${ticketId}`);
+    expect(JSON.stringify(sent[0])).not.toContain('Sensitive content');
+    expect(mail.messages.some((m) => m.email === users.manager.email)).toBe(
+      false,
+    );
+
+    mail.messages = [];
+    await emails.runBatch(later);
+    expect(
+      mail.messages.some((m) =>
+        Object.values(users).some((u) => u.email === m.email),
+      ),
+    ).toBe(false);
+  });
+
+  it('retries failed deliveries with backoff', async () => {
+    const mail = app.get<FakeMailProvider>(MailProvider);
+    const emails = app.get(NotificationEmailService);
+    await assign('second').expect(200);
+    const later = new Date(Date.now() + NOTIFICATION_EMAIL_DELAY_MS + 1000);
+    const find = () =>
+      db.notificationEmail.findFirstOrThrow({
+        where: {
+          notification: { ticketId, recipientUserId: users.second.id },
+        },
+      });
+    mail.fail = true;
+    try {
+      await emails.runBatch(later);
+    } finally {
+      mail.fail = false;
+    }
+    const email = await find();
+    expect(email).toMatchObject({
+      status: 'PENDING',
+      attempts: 1,
+      lastError: 'Error',
+    });
+    expect(email.nextAttemptAt.getTime()).toBeGreaterThan(later.getTime());
+    await emails.runBatch(later);
+    expect(await find()).toMatchObject({ status: 'PENDING', attempts: 1 });
+    await emails.runBatch(email.nextAttemptAt);
+    expect(
+      await db.notificationEmail.findUniqueOrThrow({ where: { id: email.id } }),
+    ).toMatchObject({ status: 'SENT', attempts: 2 });
   });
 
   it('retains notification history without restoring lost collaborator or administrative ticket access', async () => {

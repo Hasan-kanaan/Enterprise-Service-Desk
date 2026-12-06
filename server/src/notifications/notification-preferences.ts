@@ -1,0 +1,18 @@
+import { NotificationType, UserRole } from '../../generated/prisma/client';
+
+const requesterTypes: NotificationType[] = [
+  NotificationType.SUPPORT_MESSAGE,
+  NotificationType.WAITING_FOR_EMPLOYEE,
+  NotificationType.RESOLVED,
+  NotificationType.REOPENED,
+];
+
+/** Notification types a person in this role can receive. */
+export function notificationTypesForRole(role: UserRole): NotificationType[] {
+  return role === UserRole.EMPLOYEE
+    ? requesterTypes
+    : Object.values(NotificationType);
+}
+
+/** Email is on unless the user turned it off for that type. */
+export const EMAIL_ENABLED_BY_DEFAULT = true;

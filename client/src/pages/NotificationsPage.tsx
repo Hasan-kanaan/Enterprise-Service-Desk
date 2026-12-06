@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { BellRing } from 'lucide-react'
 import { toast } from 'sonner'
 import '@/notifications.css'
@@ -126,15 +126,20 @@ export function NotificationsPage() {
                   : 'You are all caught up.'}
             </p>
           </div>
-          {!!unreadCount && (
-            <button
-              className="button secondary"
-              disabled={busy}
-              onClick={() => void markAll()}
-            >
-              Mark all read
-            </button>
-          )}
+          <div className="button-row">
+            <Link className="button secondary" to="/profile#notification-settings">
+              Email settings
+            </Link>
+            {!!unreadCount && (
+              <button
+                className="button secondary"
+                disabled={busy}
+                onClick={() => void markAll()}
+              >
+                Mark all read
+              </button>
+            )}
+          </div>
         </header>
         <section className="panel">
           {stale && (

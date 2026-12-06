@@ -297,6 +297,7 @@ function response(request) {
   if (path === '/notifications') return [200, { items: [], hasMore: false, nextCursor: null }]
   if (path === '/auth/sessions') return [200, []]
   if (path === '/notifications/unread-count') return [200, { count: 0 }]
+  if (path === '/notifications/preferences') return [200, { items: [{ type: 'RESOLVED', email: true }] }]
   if (expired) {
     expired = false
     return [401, { message: 'Expired access' }]

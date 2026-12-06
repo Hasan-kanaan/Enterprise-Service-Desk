@@ -62,3 +62,26 @@
   border-radius: 0.6rem;
   background: var(--muted);
 }
+.notification-settings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.notification-settings li {
+  border-bottom: 1px solid var(--border);
+  padding: 0.75rem 0;
+}
+.notification-settings label {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.notification-settings input {
+  margin-top: 0.3rem;
+}
+.notification-settings label > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}

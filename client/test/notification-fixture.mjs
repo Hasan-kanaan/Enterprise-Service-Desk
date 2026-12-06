@@ -1,8 +1,13 @@
+const employeeTypes = ['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED', 'REOPENED']
+
 export function notificationFixture() {
   const records = []
+  const preferences = new Map()
   let nextId = 1
   return {
     records,
+    preferences,
+    preferenceUpdates: [],
     add(recipientUserId, type, ticketId, subtaskId = null, actor = null) {
       const record = {
         id: nextId++,
@@ -22,6 +27,22 @@ export function notificationFixture() {
       const path = url.pathname
       if (!path.startsWith('/notifications')) return null
       const own = records.filter((n) => n.recipientUserId === userId)
+      if (path === '/notifications/preferences') {
+        if (request.method === 'PUT') {
+          const { items } = JSON.parse(request.postData ?? '{}')
+          this.preferenceUpdates.push(items)
+          for (const { type, email } of items) preferences.set(`${userId}:${type}`, email)
+        }
+        return [
+          200,
+          {
+            items: employeeTypes.map((type) => ({
+              type,
+              email: preferences.get(`${userId}:${type}`) ?? true,
+            })),
+          },
+        ]
+      }
       if (request.method === 'GET') {
         if (path === '/notifications/unread-count')
           return [200, { count: own.filter((n) => !n.readAt).length }]

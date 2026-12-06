@@ -1,4 +1,5 @@
 import { signalNotificationsChanged } from './notification-signal';
+import { NOTIFICATION_EMAIL_DELAY_MS } from './notification-email.config';
 import {
   NotificationType,
   Prisma,
@@ -37,9 +38,29 @@ export async function notify(
     select: { id: true },
   });
   if (!active.length) return;
-  await db.notification.createMany({
+  const created = await db.notification.createManyAndReturn({
     data: active.map(({ id }) => ({ ...event, recipientUserId: id })),
+    select: { id: true, recipientUserId: true },
   });
+  const optedOut = new Set(
+    (
+      await db.notificationPreference.findMany({
+        where: {
+          userId: { in: active.map(({ id }) => id) },
+          type: event.type,
+          email: false,
+        },
+        select: { userId: true },
+      })
+    ).map(({ userId }) => userId),
+  );
+  const emailed = created.filter((n) => !optedOut.has(n.recipientUserId));
+  if (emailed.length) {
+    const nextAttemptAt = new Date(Date.now() + NOTIFICATION_EMAIL_DELAY_MS);
+    await db.notificationEmail.createMany({
+      data: emailed.map((n) => ({ notificationId: n.id, nextAttemptAt })),
+    });
+  }
   await signalNotificationsChanged(
     db,
     active.map(({ id }) => id),

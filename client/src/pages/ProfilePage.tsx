@@ -2,6 +2,7 @@ import { Avatar } from '@/components/Avatar'
 import { ArrowLeft } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { SessionsPanel } from '@/components/SessionsPanel'
+import { NotificationSettingsPanel } from '@/components/NotificationSettingsPanel'
 import { PasswordForm } from '@/components/PasswordForm'
 import { useState } from 'react'
 import { useAppDispatch, useAppSelector } from '@/hooks/storeHooks'
@@ -120,6 +121,7 @@ export function ProfilePage() {
           Your administrator reset your password. Change it before continuing.
         </p>
       )}
+      {!user?.passwordChangeRequired && <NotificationSettingsPanel />}
       <PasswordForm />
       {!user?.passwordChangeRequired && <SessionsPanel />}
     </div>

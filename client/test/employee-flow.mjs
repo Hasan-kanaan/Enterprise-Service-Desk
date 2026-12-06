@@ -376,7 +376,7 @@ try {
             },
             {
               name: 'Access-Control-Allow-Methods',
-              value: 'GET,POST,PATCH,DELETE,OPTIONS',
+              value: 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
             },
           ],
           body: (Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body))).toString('base64'),
@@ -546,6 +546,21 @@ try {
   await waitText('You are all caught up.')
   await until(() => evaluate(`!document.querySelector('.notification-badge')`), 'bell cleared from live signal')
   console.log('PASS: live notification signals refresh the page and bell without reload')
+  await click('Email settings')
+  await waitText('Email notifications')
+  assert.equal(await evaluate('location.hash'), '#notification-settings')
+  assert(await evaluate(`document.querySelector('button.button.primary[disabled]')?.textContent === 'Save email settings'`))
+  await evaluate(`[...document.querySelectorAll('.notification-settings label')].find(label => label.textContent.includes('Support replies')).querySelector('input').click()`)
+  await click('Save email settings')
+  await waitText('Email settings saved')
+  assert.deepEqual(notifications.preferenceUpdates.at(-1), [{ type: 'SUPPORT_MESSAGE', email: false }])
+  await click('Turn all on')
+  await click('Turn all off')
+  await click('Save email settings')
+  await until(() => notifications.preferenceUpdates.length === 2, 'turn all off saved')
+  assert.deepEqual(notifications.preferenceUpdates.at(-1).map((item) => item.type).sort(), ['REOPENED', 'RESOLVED', 'WAITING_FOR_EMPLOYEE'])
+  await waitText('Turn all on')
+  console.log('PASS: email notification settings save only changed types and support turn all off')
   await navigate('/tickets/142')
   await waitText('Request #142')
   console.log('PASS: notifications page actor text, paging, read and type filters, open and mark all read')

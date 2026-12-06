@@ -1,0 +1,155 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { MailProvider, mailConfig } from '../auth/mail.provider';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  NOTIFICATION_EMAIL_BATCH_SIZE,
+  NOTIFICATION_EMAIL_LEASE_MS,
+  NOTIFICATION_EMAIL_MAX_ATTEMPTS,
+  NOTIFICATION_EMAIL_RETRY_DELAYS_MS,
+} from './notification-email.config';
+import { notificationEmail } from './notification-email.templates';
+
+type Outcome = 'sent' | 'skipped' | 'retry' | 'failed';
+
+/**
+ * Drains the NotificationEmail outbox. Rows are claimed with a lease so
+ * several server instances can run this concurrently; delivery is
+ * at-least-once if a worker dies between sending and recording the result.
+ */
+@Injectable()
+export class NotificationEmailService {
+  private readonly logger = new Logger(NotificationEmailService.name);
+  private readonly appUrl = mailConfig().url;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailProvider,
+  ) {}
+
+  async runBatch(now = new Date()) {
+    const claimed = await this.claim(now);
+    const totals: Record<Outcome, number> = {
+      sent: 0,
+      skipped: 0,
+      retry: 0,
+      failed: 0,
+    };
+    for (const id of claimed) totals[await this.deliver(id, now)]++;
+    return totals;
+  }
+
+  private claim(now: Date) {
+    return this.prisma.$transaction(async (db) => {
+      const rows = await db.$queryRaw<{ id: number }[]>`
+        SELECT id FROM "NotificationEmail"
+        WHERE status = 'PENDING' AND "nextAttemptAt" <= ${now}
+        ORDER BY "nextAttemptAt" ASC, id ASC
+        LIMIT ${NOTIFICATION_EMAIL_BATCH_SIZE}
+        FOR UPDATE SKIP LOCKED`;
+      const ids = rows.map((row) => row.id);
+      if (ids.length)
+        await db.notificationEmail.updateMany({
+          where: { id: { in: ids } },
+          data: {
+            attempts: { increment: 1 },
+            nextAttemptAt: new Date(
+              now.getTime() + NOTIFICATION_EMAIL_LEASE_MS,
+            ),
+          },
+        });
+      return ids;
+    });
+  }
+
+  private async deliver(id: number, now: Date): Promise<Outcome> {
+    const row = await this.prisma.notificationEmail.findUnique({
+      where: { id },
+      select: {
+        attempts: true,
+        status: true,
+        notification: {
+          select: {
+            type: true,
+            ticketId: true,
+            subtaskId: true,
+            readAt: true,
+            actor: { select: { displayName: true } },
+            recipient: {
+              select: {
+                id: true,
+                email: true,
+                role: true,
+                status: true,
+                activatedAt: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!row || row.status !== 'PENDING') return 'skipped';
+    const { notification } = row;
+    const { recipient } = notification;
+    const preference = await this.prisma.notificationPreference.findUnique({
+      where: {
+        userId_type: { userId: recipient.id, type: notification.type },
+      },
+      select: { email: true },
+    });
+    if (
+      notification.readAt ||
+      recipient.status !== 'ACTIVE' ||
+      !recipient.activatedAt ||
+      preference?.email === false
+    ) {
+      await this.finish(id, { status: 'SKIPPED' });
+      return 'skipped';
+    }
+
+    const { subject, content } = notificationEmail(
+      {
+        type: notification.type,
+        ticketId: notification.ticketId,
+        subtaskId: notification.subtaskId,
+        actorName: notification.actor?.displayName ?? null,
+      },
+      recipient.role,
+      this.appUrl,
+    );
+    try {
+      await this.mail.sendNotification(recipient.email, subject, content);
+    } catch (error) {
+      const reason =
+        error instanceof Error ? error.name : 'Unknown delivery error';
+      if (row.attempts >= NOTIFICATION_EMAIL_MAX_ATTEMPTS) {
+        await this.finish(id, { status: 'FAILED', lastError: reason });
+        this.logger.error(`Notification email ${id} failed permanently`);
+        return 'failed';
+      }
+      const wait = NOTIFICATION_EMAIL_RETRY_DELAYS_MS[row.attempts - 1];
+      await this.finish(id, {
+        lastError: reason,
+        nextAttemptAt: new Date(now.getTime() + wait),
+      });
+      this.logger.warn(`Notification email ${id} failed; will retry`);
+      return 'retry';
+    }
+    await this.finish(id, { status: 'SENT', sentAt: new Date() });
+    return 'sent';
+  }
+
+  private finish(
+    id: number,
+    data: {
+      status?: 'SENT' | 'SKIPPED' | 'FAILED';
+      sentAt?: Date;
+      lastError?: string;
+      nextAttemptAt?: Date;
+    },
+  ) {
+    return this.prisma.notificationEmail.updateMany({
+      where: { id, status: 'PENDING' },
+      data: { ...data, lastError: data.lastError?.slice(0, 200) },
+    });
+  }
+}
