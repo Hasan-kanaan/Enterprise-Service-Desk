@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   NOTIFICATION_EMAIL_BATCH_SIZE,
+  NOTIFICATION_EMAIL_PURGE_INTERVAL_MS,
   NOTIFICATION_EMAIL_SWEEP_INTERVAL_MS,
 } from './notification-email.config';
 
@@ -19,6 +20,7 @@ export class NotificationEmailScheduler
   private readonly logger = new Logger(NotificationEmailScheduler.name);
   private timer?: ReturnType<typeof setInterval>;
   private running?: Promise<void>;
+  private lastPurge = 0;
 
   constructor(private readonly emails: NotificationEmailService) {}
 
@@ -45,6 +47,19 @@ export class NotificationEmailScheduler
   }
 
   private async sweep() {
+    if (Date.now() - this.lastPurge >= NOTIFICATION_EMAIL_PURGE_INTERVAL_MS) {
+      this.lastPurge = Date.now();
+      // Cleanup must never hold up delivery.
+      await this.emails
+        .purgeFinished()
+        .then((purged) => {
+          if (purged)
+            this.logger.log(`Purged ${purged} old notification emails`);
+        })
+        .catch((error: unknown) => {
+          this.logger.error('Notification email purge failed', error);
+        });
+    }
     let sent = 0;
     for (let batch = 0; batch < MAX_BATCHES_PER_SWEEP; batch++) {
       const totals = await this.emails.runBatch(new Date());

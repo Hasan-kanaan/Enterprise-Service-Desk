@@ -101,7 +101,7 @@ export function NotificationsPage() {
     if (busy) return
     setBusy(true)
     try {
-      await markAllNotificationsRead()
+      await markAllNotificationsRead(type || undefined)
       toast.success('Notifications marked as read')
       reload()
     } catch (failure) {
@@ -136,7 +136,7 @@ export function NotificationsPage() {
                 disabled={busy}
                 onClick={() => void markAll()}
               >
-                Mark all read
+                {type ? 'Mark these read' : 'Mark all read'}
               </button>
             )}
           </div>

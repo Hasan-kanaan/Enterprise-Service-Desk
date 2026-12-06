@@ -70,8 +70,10 @@ export async function getNotifications(signal: AbortSignal) {
 export async function markNotificationRead(id: number) {
   await api.patch(`/notifications/${id}/read`)
 }
-export async function markAllNotificationsRead() {
-  await api.patch('/notifications/read-all')
+export async function markAllNotificationsRead(type?: NotificationType) {
+  await api.patch('/notifications/read-all', undefined, {
+    params: type ? { type } : undefined,
+  })
 }
 
 const requesterTicketTypes: NotificationType[] = [

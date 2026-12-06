@@ -5,17 +5,22 @@ import { AUTO_CLOSE_AFTER_MS } from './auto-close.config';
 import {
   AUTO_CLOSE_WARNING_LEAD_MS,
   TICKET_REMINDER_BATCH_SIZE,
+  TICKET_REMINDER_MAX_BATCHES,
+  TICKET_REMINDER_TRANSACTION_TIMEOUT_MS,
   WAITING_REMINDER_INTERVAL_MS,
   WAITING_REMINDER_MAX,
 } from './ticket-reminders.config';
 
 type Candidate = { id: number; requesterId: number };
+const transactionOptions = { timeout: TICKET_REMINDER_TRANSACTION_TIMEOUT_MS };
 
 /**
- * Creates time-based requester notifications. Each candidate ticket row is
- * locked (SKIP LOCKED) while its notification is created, and the "already
- * sent" checks read the Notification table, so concurrent sweeps on several
- * instances never send the same reminder twice.
+ * Creates time-based requester notifications. Only active requesters are
+ * selected, so every candidate produces a notification and batches always
+ * make progress. Each candidate ticket row is locked (SKIP LOCKED) while its
+ * notification is created, and the "already sent" checks read the
+ * Notification table, so concurrent sweeps on several instances never send
+ * the same reminder twice.
  */
 @Injectable()
 export class TicketRemindersService {
@@ -24,9 +29,20 @@ export class TicketRemindersService {
   async runSweep(now: Date) {
     if (!Number.isFinite(now.getTime())) throw new Error('Invalid sweep time');
     return {
-      warnings: await this.autoCloseWarnings(now),
-      reminders: await this.waitingReminders(now),
+      warnings: await this.drain(() => this.autoCloseWarnings(now)),
+      reminders: await this.drain(() => this.waitingReminders(now)),
     };
+  }
+
+  /** Runs small batches until one comes back short, so a backlog drains. */
+  private async drain(batch: () => Promise<number>) {
+    let total = 0;
+    for (let n = 0; n < TICKET_REMINDER_MAX_BATCHES; n++) {
+      const handled = await batch();
+      total += handled;
+      if (handled < TICKET_REMINDER_BATCH_SIZE) break;
+    }
+    return total;
   }
 
   private autoCloseWarnings(now: Date) {
@@ -38,6 +54,7 @@ export class TicketRemindersService {
     return this.prisma.$transaction(async (db) => {
       const tickets = await db.$queryRaw<Candidate[]>`
         SELECT t.id, t."requesterId" FROM "Ticket" t
+        JOIN "User" u ON u.id = t."requesterId" AND u.status = 'ACTIVE'
         WHERE t.status = 'RESOLVED'
           AND t."resolvedAt" <= ${warnFrom}
           AND t."resolvedAt" > ${closeAt}
@@ -56,7 +73,7 @@ export class TicketRemindersService {
           ticketId: ticket.id,
         });
       return tickets.length;
-    });
+    }, transactionOptions);
   }
 
   private waitingReminders(now: Date) {
@@ -66,6 +83,7 @@ export class TicketRemindersService {
       // Reminder n (1-based) is due n intervals after the ticket started waiting.
       const tickets = await db.$queryRaw<Candidate[]>`
         SELECT t.id, t."requesterId" FROM "Ticket" t
+        JOIN "User" u ON u.id = t."requesterId" AND u.status = 'ACTIVE'
         CROSS JOIN LATERAL (
           SELECT count(*)::int AS sent FROM "Notification" n
           WHERE n."ticketId" = t.id
@@ -87,6 +105,6 @@ export class TicketRemindersService {
           ticketId: ticket.id,
         });
       return tickets.length;
-    });
+    }, transactionOptions);
   }
 }

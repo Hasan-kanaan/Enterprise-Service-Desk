@@ -78,8 +78,9 @@ export function notificationFixture() {
       const id = Number(path.split('/')[2])
       if (path !== '/notifications/read-all' && !own.some((n) => n.id === id))
         return [404, { message: 'Notification not found' }]
+      const readAllType = url.searchParams.get('type')
       own
-        .filter((n) => path === '/notifications/read-all' || n.id === id)
+        .filter((n) => (path === '/notifications/read-all' && (!readAllType || n.type === readAllType)) || n.id === id)
         .forEach((n) => {
           n.readAt ??= new Date().toISOString()
         })

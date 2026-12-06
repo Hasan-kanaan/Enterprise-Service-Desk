@@ -5,6 +5,8 @@ import {
   NOTIFICATION_EMAIL_BATCH_SIZE,
   NOTIFICATION_EMAIL_LEASE_MS,
   NOTIFICATION_EMAIL_MAX_ATTEMPTS,
+  NOTIFICATION_EMAIL_PURGE_BATCH_SIZE,
+  NOTIFICATION_EMAIL_RETENTION_MS,
   NOTIFICATION_EMAIL_RETRY_DELAYS_MS,
 } from './notification-email.config';
 import { notificationEmail } from './notification-email.templates';
@@ -61,6 +63,21 @@ export class NotificationEmailService {
     };
     for (const id of claimed) totals[await this.deliver(id, now)]++;
     return totals;
+  }
+
+  /** Deletes finished rows past retention, in bounded batches. */
+  async purgeFinished(now = new Date()) {
+    const cutoff = new Date(now.getTime() - NOTIFICATION_EMAIL_RETENTION_MS);
+    let deleted = 0;
+    for (;;) {
+      const count = await this.prisma.$executeRaw`
+        DELETE FROM "NotificationEmail" WHERE id IN (
+          SELECT id FROM "NotificationEmail"
+          WHERE status <> 'PENDING' AND "createdAt" < ${cutoff}
+          LIMIT ${NOTIFICATION_EMAIL_PURGE_BATCH_SIZE})`;
+      deleted += count;
+      if (count < NOTIFICATION_EMAIL_PURGE_BATCH_SIZE) return deleted;
+    }
   }
 
   private claim(now: Date) {

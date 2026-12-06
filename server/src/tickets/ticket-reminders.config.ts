@@ -34,4 +34,7 @@ if (!Number.isInteger(max) || max < 0 || max > 10)
 export const WAITING_REMINDER_MAX = max;
 
 export const TICKET_REMINDER_SWEEP_INTERVAL_MS = 10 * 60 * 1000;
-export const TICKET_REMINDER_BATCH_SIZE = 100;
+/** Tickets per transaction; each creates a notification and an email row. */
+export const TICKET_REMINDER_BATCH_SIZE = 25;
+export const TICKET_REMINDER_MAX_BATCHES = 20;
+export const TICKET_REMINDER_TRANSACTION_TIMEOUT_MS = 30_000;

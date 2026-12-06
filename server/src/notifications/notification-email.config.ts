@@ -20,6 +20,10 @@ export const NOTIFICATION_EMAIL_RETRY_DELAYS_MS = [
   15 * 60 * 1000,
   60 * 60 * 1000,
 ];
+/** Finished (sent, skipped, failed) rows are kept this long for support. */
+export const NOTIFICATION_EMAIL_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+export const NOTIFICATION_EMAIL_PURGE_INTERVAL_MS = 60 * 60 * 1000;
+export const NOTIFICATION_EMAIL_PURGE_BATCH_SIZE = 1000;
 export const NOTIFICATION_EMAIL_MAX_ATTEMPTS =
   NOTIFICATION_EMAIL_RETRY_DELAYS_MS.length + 1;
 

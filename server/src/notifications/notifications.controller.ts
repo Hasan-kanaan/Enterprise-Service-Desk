@@ -15,9 +15,16 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { requireActiveActor, serializable } from '../prisma/transactions';
-import { Prisma, UserRole } from '../../generated/prisma/client';
+import {
+  NotificationType,
+  Prisma,
+  UserRole,
+} from '../../generated/prisma/client';
 import { after, listPage, listWindow } from '../common/list-query';
-import { NotificationListQuery } from './dto/notification-list.query';
+import {
+  NotificationListQuery,
+  ReadAllQuery,
+} from './dto/notification-list.query';
 import { signalNotificationsChanged } from './notification-signal';
 import { UpdateNotificationPreferencesDto } from './dto/notification-preferences.dto';
 import {
@@ -108,8 +115,8 @@ export class NotificationsController {
   }
 
   @Patch('read-all')
-  readAll(@Req() request: Request) {
-    return this.mark(request);
+  readAll(@Req() request: Request, @Query() query: ReadAllQuery = {}) {
+    return this.mark(request, undefined, query.type);
   }
 
   @Patch(':notificationId/read')
@@ -120,12 +127,13 @@ export class NotificationsController {
     return this.mark(request, id);
   }
 
-  private mark(request: Request, id?: number) {
+  private mark(request: Request, id?: number, type?: NotificationType) {
     return serializable(this.prisma, async (db) => {
       await requireActiveActor(db, { id: request.user.sub, ...request.user });
       const where = {
         recipientUserId: request.user.sub,
         ...(id === undefined ? {} : { id }),
+        ...(type ? { type } : {}),
       };
       if (
         id !== undefined &&

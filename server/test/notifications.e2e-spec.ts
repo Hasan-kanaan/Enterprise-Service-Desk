@@ -601,6 +601,12 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     expect(await ids('status=read')).toEqual([read.id]);
     expect(await ids('type=REOPENED')).toEqual([unread.id]);
     expect(await ids('type=RESOLVED&status=unread')).toEqual([]);
+    const extra = await db.notification.create({
+      data: { ticketId, recipientUserId: users.agent.id, type: 'RESOLVED' },
+    });
+    await patch('/notifications/read-all?type=REOPENED', 'agent').expect(200);
+    expect(await ids('status=unread')).toEqual([extra.id]);
+    await patch('/notifications/read-all?type=BOGUS', 'agent').expect(400);
     for (const query of [
       'status=archived',
       'type=UNKNOWN',
@@ -1006,6 +1012,60 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     expect(mail.messages.some((m) => m.email === users.employee.email)).toBe(
       false,
     );
+  });
+
+  it('purges finished emails past retention but keeps pending and recent ones', async () => {
+    const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+    const make = async (
+      status: 'PENDING' | 'SENT' | 'SKIPPED',
+      createdAt: Date,
+    ) => {
+      const notification = await db.notification.create({
+        data: { ticketId, recipientUserId: users.agent.id, type: 'RESOLVED' },
+      });
+      return db.notificationEmail.create({
+        data: {
+          notificationId: notification.id,
+          status,
+          createdAt,
+          nextAttemptAt: createdAt,
+        },
+      });
+    };
+    const oldSent = await make('SENT', old);
+    const oldSkipped = await make('SKIPPED', old);
+    const oldPending = await make('PENDING', old);
+    const recentSent = await make('SENT', new Date());
+    await app.get(NotificationEmailService).purgeFinished();
+    const left = (
+      await db.notificationEmail.findMany({
+        where: {
+          id: {
+            in: [oldSent.id, oldSkipped.id, oldPending.id, recentSent.id],
+          },
+        },
+        select: { id: true },
+      })
+    ).map((e) => e.id);
+    expect(left.sort()).toEqual([oldPending.id, recentSent.id].sort());
+  });
+
+  it('skips reminders for inactive requesters without blocking others', async () => {
+    await status('WAITING_FOR_EMPLOYEE').expect(200);
+    await db.user.update({
+      where: { id: users.employee.id },
+      data: { status: 'INACTIVE' },
+    });
+    await app
+      .get(TicketRemindersService)
+      .runSweep(
+        new Date(Date.now() + WAITING_REMINDER_INTERVAL_MS * 10 + 1000),
+      );
+    expect(
+      await db.notification.count({
+        where: { ticketId, type: 'WAITING_REMINDER' },
+      }),
+    ).toBe(0);
   });
 
   it('retries failed deliveries with backoff', async () => {

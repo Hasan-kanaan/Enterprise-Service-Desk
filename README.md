@@ -8,7 +8,7 @@ Enterprise Service Desk is a full-stack IT service management application for or
 - Route work through managers, teams, and agents, with optional rule-based automatic Manager assignment for new tickets, collaborative subtasks, and separate requester conversations and private internal notes.
 - Preserve ticket work cycles, resolution and closure facts, reopen reasons, and paginated communication and work history.
 - Manage identities, activation and recovery workflows, teams, coverage, specialties, and service catalogs.
-- Provide in-app notifications and manager-only operational analytics.
+- Notify people in the app, live and with optional email, and provide manager-only operational analytics.
 - Offer optional AI drafting assistance to requesters and recommendation assistance to managers.
 
 ## Roles
@@ -32,6 +32,14 @@ Team Leads have a specific team relationship but remain Agents; that relationshi
 Tickets use the persisted statuses `NEW`, `ASSIGNED`, `IN_PROGRESS`, `WAITING_FOR_EMPLOYEE`, `BLOCKED`, `RESOLVED`, `CLOSED`, and `CANCELLED`. These are not one simple linear sequence: assignment and status changes are separate operations, and assignment alone does not imply work has started. First primary-team assignment moves a new ticket to `ASSIGNED`; an individual Agent can remain unassigned. Active work, employee responses, resolution, closure, and cancellation each follow distinct authorization and transition rules.
 
 Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is permanent. Resolution and closure are distinct actions. A resolved ticket can be closed explicitly, and eligible resolved or closed tickets can be reopened with a requester-visible reason. Reopening starts a new work cycle, preserves prior cycle history, and applies the approved ownership-validity rules; it is not a status value. Subtasks belong to a work cycle and do not change the parent ticket's status. See the lifecycle sections of [docs/decision.md](docs/decision.md).
+
+## Notifications
+
+- **In-app:** a notifications page (`/notifications`) with read/unread and type filters, paging, mark one or all read, and the person who acted. The header bell shows the latest few.
+- **Live:** the bell and page update without a refresh. Notification writes queue a Postgres `NOTIFY` inside their transaction, so it fires only on commit. Each API instance listens and signals the recipient's open tabs over the `/notifications` socket.io namespace. The signal carries no content; tabs refetch.
+- **Email:** per-user, per-type email settings on the profile page, on by default. Emails go through an outbox table and are sent by a background worker after a short delay (`NOTIFICATION_EMAIL_DELAY_SECONDS`, default 120). They're skipped if the notification was already read, the account is inactive, the setting was turned off, or the ticket has moved on. Failures retry with backoff, and finished rows are purged after 30 days. Emails contain only a one-line summary and a link, never message content. Account security emails are separate and can't be turned off.
+- **Unsubscribe:** every email has one-click unsubscribe without signing in. Mail apps get RFC 8058 `List-Unsubscribe` headers (a direct POST when `API_PUBLIC_URL` is set), and the footer links to a `/unsubscribe` page with one button and a "stop all" option.
+- **Scheduled:** requesters are warned once before a resolved ticket closes automatically (`AUTO_CLOSE_WARNING_HOURS`, default 24). They're reminded while a ticket waits on them (`WAITING_REMINDER_AFTER_HOURS`, default 48, up to `WAITING_REMINDER_MAX`, default 2; 0 turns reminders off).
 
 ## AI assistance
 
@@ -139,7 +147,7 @@ This invokes the root script to install the server and client independently usin
 
 Copy `server/.env.example` to `server/.env` and `client/.env.example` to `client/.env`. Configure local values in those ignored files. The backend uses `DATABASE_URL` for PostgreSQL and requires `INITIAL_SETUP_SECRET`; configure `JWT_SECRET`, `ALLOWED_ORIGINS`, and other values as appropriate for your environment. `start:dev` loads `server/.env`. The client-side `VITE_API_URL` is public configuration and must not contain secrets.
 
-Optional integration variables are listed by name in the examples: `GEMINI_API_KEY`, `AI_MODEL`, `MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_PUBLIC_URL`, `STORAGE_PROVIDER`, `ATTACHMENT_STORAGE_DIR`, `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `COMPANY_KNOWLEDGE_DOCLING_ENABLED`, `COMPANY_KNOWLEDGE_DOCLING_BASE_URL`, `COMPANY_KNOWLEDGE_DOCLING_API_KEY`, `COMPANY_KNOWLEDGE_DOCLING_SUBMISSION_TIMEOUT_MS`, `COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS`, and `COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS`. GCS uses standard Google Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS` is optional); do not commit credential files. Review all options and security constraints in the [server environment example](server/.env.example) and [client environment example](client/.env.example).
+Optional integration variables are listed by name in the examples: `GEMINI_API_KEY`, `AI_MODEL`, `MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_PUBLIC_URL`, `API_PUBLIC_URL`, `NOTIFICATION_EMAIL_DELAY_SECONDS`, `AUTO_CLOSE_WARNING_HOURS`, `WAITING_REMINDER_AFTER_HOURS`, `WAITING_REMINDER_MAX`, `STORAGE_PROVIDER`, `ATTACHMENT_STORAGE_DIR`, `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `COMPANY_KNOWLEDGE_DOCLING_ENABLED`, `COMPANY_KNOWLEDGE_DOCLING_BASE_URL`, `COMPANY_KNOWLEDGE_DOCLING_API_KEY`, `COMPANY_KNOWLEDGE_DOCLING_SUBMISSION_TIMEOUT_MS`, `COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS`, and `COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS`. GCS uses standard Google Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS` is optional); do not commit credential files. Review all options and security constraints in the [server environment example](server/.env.example) and [client environment example](client/.env.example).
 
 ### Prepare the database
 

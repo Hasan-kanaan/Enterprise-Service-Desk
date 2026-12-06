@@ -34,3 +34,9 @@ export class NotificationListQuery {
   @IsEnum(NotificationType)
   type?: NotificationType;
 }
+
+export class ReadAllQuery {
+  @IsOptional()
+  @IsEnum(NotificationType)
+  type?: NotificationType;
+}
