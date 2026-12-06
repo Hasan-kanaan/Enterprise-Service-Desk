@@ -9,7 +9,15 @@ import {
 } from './auto-close.scheduler';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
-import { autoCloseAt } from './auto-close.config';
+import {
+  autoCloseAfterMs,
+  autoCloseAt,
+  waitingAutoCloseAt,
+} from './auto-close.config';
+import {
+  SETTINGS_DEFAULTS,
+  setRuntimeSettings,
+} from '../settings/runtime-settings';
 
 describe('Auto-close bounds and stale candidates', () => {
   const now = new Date('2030-01-10T12:00:00Z');
@@ -136,35 +144,24 @@ describe('Auto-close scheduler', () => {
 });
 
 describe('Auto-close configuration', () => {
-  const original = process.env.AUTO_CLOSE_AFTER_HOURS;
-  afterEach(() => {
-    if (original === undefined) delete process.env.AUTO_CLOSE_AFTER_HOURS;
-    else process.env.AUTO_CLOSE_AFTER_HOURS = original;
+  afterEach(() => setRuntimeSettings({ ...SETTINGS_DEFAULTS }));
+  it('uses the super admin setting for the API deadline, without a restart', () => {
+    setRuntimeSettings({ ...SETTINGS_DEFAULTS, autoCloseAfterHours: 48 });
+    expect(autoCloseAfterMs()).toBe(48 * 3600000);
+    expect(
+      autoCloseAt({
+        status: 'RESOLVED',
+        resolvedAt: new Date('2030-01-01T12:00:00Z'),
+      }),
+    ).toEqual(new Date('2030-01-03T12:00:00Z'));
   });
-  it('uses the same configured elapsed duration for the API deadline', () => {
-    process.env.AUTO_CLOSE_AFTER_HOURS = '48';
-    jest.isolateModules(() => {
-      const config = jest.requireActual<typeof import('./auto-close.config')>(
-        './auto-close.config',
-      );
-      expect(config.AUTO_CLOSE_AFTER_MS).toBe(48 * 3600000);
-      expect(
-        config.autoCloseAt({
-          status: 'RESOLVED',
-          resolvedAt: new Date('2030-01-01T12:00:00Z'),
-        }),
-      ).toEqual(new Date('2030-01-03T12:00:00Z'));
-    });
+  it('turns waiting auto-close off at 0 hours', () => {
+    setRuntimeSettings({ ...SETTINGS_DEFAULTS, waitingAutoCloseAfterHours: 0 });
+    expect(
+      waitingAutoCloseAt({
+        status: 'WAITING_FOR_EMPLOYEE',
+        waitingSince: new Date(),
+      }),
+    ).toBeNull();
   });
-  it.each(['0', '-1', 'invalid', 'Infinity', '87601'])(
-    'rejects invalid hours %s',
-    (hours) => {
-      process.env.AUTO_CLOSE_AFTER_HOURS = hours;
-      expect(() =>
-        jest.isolateModules(() => {
-          jest.requireActual('./auto-close.config');
-        }),
-      ).toThrow('AUTO_CLOSE_AFTER_HOURS');
-    },
-  );
 });

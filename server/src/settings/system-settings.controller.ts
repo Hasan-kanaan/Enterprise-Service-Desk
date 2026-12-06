@@ -25,6 +25,13 @@ export class SystemSettingsController {
     UserRole.SUPER_ADMIN,
   )
   features() {
+    return this.settings.features();
+  }
+
+  /** Everything, including ticket timings and search limits. */
+  @Get()
+  @Roles(UserRole.SUPER_ADMIN)
+  all() {
     return this.settings.get();
   }
 

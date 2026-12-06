@@ -228,24 +228,30 @@ describe('Help article suggestions (PostgreSQL and HTTP)', () => {
 
   it('falls back to keywords at the hourly, daily or provider limit', async () => {
     await mode('HYBRID');
-    const saved = { ...process.env };
+    const limits = (
+      helpSearchHourlyLimit: number,
+      helpSearchDailyLimit: number,
+    ) =>
+      db.systemSettings.update({
+        where: { id: 1 },
+        data: { helpSearchHourlyLimit, helpSearchDailyLimit },
+      });
     try {
-      process.env.HELP_SEARCH_USER_EMBEDDINGS_PER_HOUR = '0';
+      await limits(0, 1000);
       expect((await suggest(`my password is locked, attempt one`)).mode).toBe(
         'KEYWORD',
       );
-      delete process.env.HELP_SEARCH_USER_EMBEDDINGS_PER_HOUR;
-      process.env.HELP_SEARCH_DAILY_EMBEDDINGS = '0';
+      await limits(20, 0);
       expect((await suggest(`my password is locked, attempt two`)).mode).toBe(
         'KEYWORD',
       );
-      delete process.env.HELP_SEARCH_DAILY_EMBEDDINGS;
+      await limits(20, 1000);
       fake.embedQuery.mockRejectedValueOnce(new Error('quota'));
       const failed = await suggest(`my password is locked, attempt three`);
       expect(failed.mode).toBe('KEYWORD');
       expect(failed.articles[0].id).toBe(ids.password);
     } finally {
-      process.env = saved;
+      await limits(20, 1000);
     }
     expect(app.get(HelpSearchLimiter)).toBeDefined();
   });

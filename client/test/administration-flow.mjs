@@ -82,7 +82,7 @@ let setupDelay = 0, setupFailure = null, setupDeliveryFailed = false
 let requesterDenial = false
 const requests = []
 const mutations = []
-const settings = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID' }
+const settings = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID', autoCloseAfterHours: 72, autoCloseWarningHours: 24, waitingReminderAfterHours: 48, waitingReminderMax: 2, waitingAutoCloseAfterHours: 168, notificationEmailDelaySeconds: 120, helpSearchHourlyLimit: 20, helpSearchDailyLimit: 1000 }
 let user = {
   id: 1,
   displayName: 'Admin user',
@@ -329,6 +329,7 @@ function response(request) {
     'Administrative UI requested ticket data',
   )
   if (path === '/settings/features') return [200, settings]
+  if (path === '/settings' && request.method === 'GET') return user.role === 'SUPER_ADMIN' ? [200, settings] : [403, { message: 'Forbidden' }]
   if (path === '/settings' && request.method === 'PUT') {
     if (user.role !== 'SUPER_ADMIN') return [403, { message: 'Forbidden' }]
     Object.assign(settings, body)
@@ -1528,15 +1529,24 @@ try {
     assert(!await evaluate(`!!document.querySelector('nav a[href="/admin/settings"]')`), 'only super admins get AI settings')
     user = { ...user, role: 'SUPER_ADMIN' }
     await navigate('/admin/settings')
-    await waitText('AI and search settings')
+    await waitText('System settings')
     assert(await evaluate(`document.querySelector('[aria-label="AI routing suggestions"]').checked === false`))
     await evaluate(`document.querySelector('[aria-label="AI assistance on new tickets"]').click()`)
     await waitText('The change applies right away.')
     assert.equal(settings.aiDraftAssistance, false)
     await evaluate(`document.querySelector('[aria-label="Keyword only"]').click()`)
     await until(() => settings.helpSearchMode === 'KEYWORD', 'search mode saved')
+    await fill('[aria-label="New AI searches per person"]', '0.5')
+    assert(await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Save search limits').disabled`), 'fractions rejected')
+    await fill('[aria-label="New AI searches per person"]', '30')
+    await click('Save search limits')
+    await until(() => settings.helpSearchHourlyLimit === 30, 'limit saved')
+    await fill('[aria-label="Close resolved tickets after"]', '48')
+    await click('Save ticket timing')
+    await until(() => settings.autoCloseAfterHours === 48, 'timing saved')
+    assert.equal(settings.waitingReminderMax, 2, 'only changed fields are sent')
     user = saved
-    console.log('PASS: super admin AI and search switches save immediately; admins do not see them')
+    console.log('PASS: super admin AI switches, search mode, search limits and ticket timings save immediately; admins do not see them')
   }
   await navigate('/admin/accounts')
   await waitText('Accounts')

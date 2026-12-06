@@ -1,5 +1,5 @@
 import { signalNotificationsChanged } from './notification-signal';
-import { NOTIFICATION_EMAIL_DELAY_MS } from './notification-email.config';
+import { notificationEmailDelayMs } from './notification-email.config';
 import {
   NotificationType,
   Prisma,
@@ -57,7 +57,7 @@ export async function notify(
   );
   const emailed = created.filter((n) => !optedOut.has(n.recipientUserId));
   if (emailed.length) {
-    const nextAttemptAt = new Date(Date.now() + NOTIFICATION_EMAIL_DELAY_MS);
+    const nextAttemptAt = new Date(Date.now() + notificationEmailDelayMs());
     await db.notificationEmail.createMany({
       data: emailed.map((n) => ({ notificationId: n.id, nextAttemptAt })),
     });

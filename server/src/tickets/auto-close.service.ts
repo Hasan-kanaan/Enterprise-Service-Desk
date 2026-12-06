@@ -2,10 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isSerializationConflict } from '../prisma/transactions';
-import {
-  AUTO_CLOSE_AFTER_MS,
-  WAITING_AUTO_CLOSE_AFTER_MS,
-} from './auto-close.config';
+import { autoCloseAfterMs, waitingAutoCloseAfterMs } from './auto-close.config';
 import { notify } from '../notifications/notification-events';
 
 export const AUTO_CLOSE_BATCH_SIZE = 100;
@@ -18,7 +15,7 @@ export class AutoCloseService {
 
   async runSweep(now: Date) {
     if (!Number.isFinite(now.getTime())) throw new Error('Invalid sweep time');
-    const cutoff = new Date(now.getTime() - AUTO_CLOSE_AFTER_MS);
+    const cutoff = new Date(now.getTime() - autoCloseAfterMs());
     let closed = 0;
     for (let batch = 0; batch < AUTO_CLOSE_MAX_BATCHES; batch++) {
       try {
@@ -104,8 +101,8 @@ export class AutoCloseService {
    */
   async runWaitingSweep(now: Date) {
     if (!Number.isFinite(now.getTime())) throw new Error('Invalid sweep time');
-    if (WAITING_AUTO_CLOSE_AFTER_MS <= 0) return { closed: 0 };
-    const cutoff = new Date(now.getTime() - WAITING_AUTO_CLOSE_AFTER_MS);
+    if (waitingAutoCloseAfterMs() <= 0) return { closed: 0 };
+    const cutoff = new Date(now.getTime() - waitingAutoCloseAfterMs());
     let closed = 0;
     for (let batch = 0; batch < AUTO_CLOSE_MAX_BATCHES; batch++) {
       try {

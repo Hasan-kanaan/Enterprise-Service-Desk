@@ -9,6 +9,8 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { jwtConstants } from '../src/auth/auth.constants';
 import { SystemSettings, User, UserRole } from '../generated/prisma/client';
+import { runtimeSettings } from '../src/settings/runtime-settings';
+import { autoCloseAfterMs } from '../src/tickets/auto-close.config';
 
 describe('Administrator feature switches (PostgreSQL and HTTP)', () => {
   let app: INestApplication<import('node:http').Server>, db: PrismaService;
@@ -102,6 +104,49 @@ describe('Administrator feature switches (PostgreSQL and HTTP)', () => {
       (await db.systemSettings.findUniqueOrThrow({ where: { id: 1 } }))
         .updatedById,
     ).toBe(users.superAdmin.id);
+  });
+
+  it('lets the super admin change ticket timings and search limits, applied immediately', async () => {
+    await server()
+      .get('/settings')
+      .set('Authorization', auth('admin'))
+      .expect(403);
+    const { body } = await server()
+      .get('/settings')
+      .set('Authorization', auth('superAdmin'))
+      .expect(200);
+    expect(body).toMatchObject({
+      autoCloseAfterHours: 72,
+      waitingAutoCloseAfterHours: 168,
+      helpSearchHourlyLimit: 20,
+    });
+    for (const bad of [
+      { autoCloseAfterHours: 0 },
+      { autoCloseAfterHours: 1.5 },
+      { waitingReminderMax: 11 },
+      { notificationEmailDelaySeconds: -1 },
+      { helpSearchHourlyLimit: '30' },
+    ])
+      await save('superAdmin', bad).expect(400);
+    await save('superAdmin', {
+      autoCloseAfterHours: 48,
+      helpSearchHourlyLimit: 30,
+    }).expect(200);
+    expect(runtimeSettings()).toMatchObject({
+      autoCloseAfterHours: 48,
+      helpSearchHourlyLimit: 30,
+    });
+    expect(autoCloseAfterMs()).toBe(48 * 3600000);
+    // Employees never see timings or limits.
+    const { body: features } = await server()
+      .get('/settings/features')
+      .set('Authorization', auth('employee'))
+      .expect(200);
+    expect(features).not.toHaveProperty('autoCloseAfterHours');
+    await save('superAdmin', {
+      autoCloseAfterHours: 72,
+      helpSearchHourlyLimit: 20,
+    }).expect(200);
   });
 
   it('blocks each AI feature immediately when switched off, without a restart', async () => {

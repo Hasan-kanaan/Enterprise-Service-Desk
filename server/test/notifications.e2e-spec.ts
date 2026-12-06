@@ -10,14 +10,14 @@ import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { NotificationsGateway } from '../src/notifications/notifications.gateway';
 import { NotificationEmailService } from '../src/notifications/notification-email.service';
-import { NOTIFICATION_EMAIL_DELAY_MS } from '../src/notifications/notification-email.config';
+import { notificationEmailDelayMs } from '../src/notifications/notification-email.config';
 import { createUnsubscribeToken } from '../src/notifications/notification-unsubscribe';
 import { TicketRemindersService } from '../src/tickets/ticket-reminders.service';
-import { AUTO_CLOSE_AFTER_MS } from '../src/tickets/auto-close.config';
+import { autoCloseAfterMs } from '../src/tickets/auto-close.config';
 import {
-  AUTO_CLOSE_WARNING_LEAD_MS,
-  WAITING_REMINDER_INTERVAL_MS,
-  WAITING_REMINDER_MAX,
+  autoCloseWarningLeadMs,
+  waitingReminderIntervalMs,
+  waitingReminderMax,
 } from '../src/tickets/ticket-reminders.config';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { jwtConstants } from '../src/auth/auth.constants';
@@ -766,7 +766,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     for (const email of queued) {
       expect(email.status).toBe('PENDING');
       expect(email.nextAttemptAt.getTime()).toBeGreaterThanOrEqual(
-        before + NOTIFICATION_EMAIL_DELAY_MS - 1000,
+        before + notificationEmailDelayMs() - 1000,
       );
     }
   });
@@ -788,7 +788,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
         (e) => e.status === 'PENDING' && e.attempts === 0,
       ),
     ).toBe(true);
-    const later = new Date(Date.now() + NOTIFICATION_EMAIL_DELAY_MS + 1000);
+    const later = new Date(Date.now() + notificationEmailDelayMs() + 1000);
     await emails.runBatch(later);
     const statuses = await db.notificationEmail.findMany({
       where: { notification: { ticketId } },
@@ -834,7 +834,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     await message().expect(201);
     await app
       .get(NotificationEmailService)
-      .runBatch(new Date(Date.now() + NOTIFICATION_EMAIL_DELAY_MS + 1000));
+      .runBatch(new Date(Date.now() + notificationEmailDelayMs() + 1000));
     const sent = mail.messages.find((m) => m.email === users.agent.email)!;
     expect(sent.headers?.['List-Unsubscribe']).toMatch(/\/unsubscribe#token=/);
     const token = decodeURIComponent(
@@ -914,7 +914,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     expect(await warnings()).toEqual([]);
 
     const resolvedAt = new Date(
-      Date.now() - (AUTO_CLOSE_AFTER_MS - AUTO_CLOSE_WARNING_LEAD_MS) - 60_000,
+      Date.now() - (autoCloseAfterMs() - autoCloseWarningLeadMs()) - 60_000,
     );
     await db.ticket.update({ where: { id: ticketId }, data: { resolvedAt } });
     await db.notification.create({
@@ -943,7 +943,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
 
     await db.ticket.update({
       where: { id: ticketId },
-      data: { resolvedAt: new Date(Date.now() - AUTO_CLOSE_AFTER_MS - 1000) },
+      data: { resolvedAt: new Date(Date.now() - autoCloseAfterMs() - 1000) },
     });
     await db.notification.deleteMany({
       where: { ticketId, type: 'AUTO_CLOSE_WARNING' },
@@ -964,7 +964,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     const at = (intervals: number) =>
       new Date(
         waitingSince!.getTime() +
-          intervals * WAITING_REMINDER_INTERVAL_MS +
+          intervals * waitingReminderIntervalMs() +
           1000,
       );
 
@@ -974,17 +974,17 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     expect(await sent()).toBe(1);
     await reminders.runSweep(at(1));
     expect(await sent()).toBe(1);
-    await reminders.runSweep(at(WAITING_REMINDER_MAX + 5));
+    await reminders.runSweep(at(waitingReminderMax() + 5));
     expect(await sent()).toBe(2);
-    await reminders.runSweep(at(WAITING_REMINDER_MAX + 5));
-    expect(await sent()).toBe(WAITING_REMINDER_MAX);
+    await reminders.runSweep(at(waitingReminderMax() + 5));
+    expect(await sent()).toBe(waitingReminderMax());
     expect(
       await db.notification.findMany({
         where: { ticketId, type: 'WAITING_REMINDER' },
         select: { recipientUserId: true, actorUserId: true },
       }),
     ).toEqual(
-      Array(WAITING_REMINDER_MAX).fill({
+      Array(waitingReminderMax()).fill({
         recipientUserId: users.employee.id,
         actorUserId: null,
       }),
@@ -998,7 +998,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     mail.messages = [];
     await app
       .get(NotificationEmailService)
-      .runBatch(new Date(Date.now() + NOTIFICATION_EMAIL_DELAY_MS + 1000));
+      .runBatch(new Date(Date.now() + notificationEmailDelayMs() + 1000));
     expect(
       await db.notificationEmail.findMany({
         where: {
@@ -1009,7 +1009,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
         },
         select: { status: true },
       }),
-    ).toEqual(Array(WAITING_REMINDER_MAX + 1).fill({ status: 'SKIPPED' }));
+    ).toEqual(Array(waitingReminderMax() + 1).fill({ status: 'SKIPPED' }));
     expect(mail.messages.some((m) => m.email === users.employee.email)).toBe(
       false,
     );
@@ -1059,9 +1059,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     });
     await app
       .get(TicketRemindersService)
-      .runSweep(
-        new Date(Date.now() + WAITING_REMINDER_INTERVAL_MS * 10 + 1000),
-      );
+      .runSweep(new Date(Date.now() + waitingReminderIntervalMs() * 10 + 1000));
     expect(
       await db.notification.count({
         where: { ticketId, type: 'WAITING_REMINDER' },
@@ -1073,7 +1071,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     const mail = app.get<FakeMailProvider>(MailProvider);
     const emails = app.get(NotificationEmailService);
     await assign('second').expect(200);
-    const later = new Date(Date.now() + NOTIFICATION_EMAIL_DELAY_MS + 1000);
+    const later = new Date(Date.now() + notificationEmailDelayMs() + 1000);
     const find = () =>
       db.notificationEmail.findFirstOrThrow({
         where: {

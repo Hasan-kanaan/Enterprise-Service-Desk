@@ -9,6 +9,19 @@ export type FeatureSettings = {
   helpSearchMode: HelpSearchMode
 }
 export type FeatureKey = Exclude<keyof FeatureSettings, 'helpSearchMode'>
+/** Everything the super admin can change. */
+export type SystemSettings = FeatureSettings & {
+  autoCloseAfterHours: number
+  autoCloseWarningHours: number
+  waitingReminderAfterHours: number
+  waitingReminderMax: number
+  waitingAutoCloseAfterHours: number
+  notificationEmailDelaySeconds: number
+  helpSearchHourlyLimit: number
+  helpSearchDailyLimit: number
+}
+export const getSystemSettings = async (signal?: AbortSignal) =>
+  (await api.get<SystemSettings>('/settings', { signal })).data
 
 export const DISABLED_BY_ADMINISTRATION = 'Disabled by administration'
 
@@ -28,8 +41,8 @@ export function getFeatures(signal?: AbortSignal) {
       })
     : value
 }
-export async function saveSettings(changes: Partial<FeatureSettings>) {
-  const saved = (await api.put<FeatureSettings>('/settings', changes)).data
+export async function saveSettings(changes: Partial<SystemSettings>) {
+  const saved = (await api.put<SystemSettings>('/settings', changes)).data
   cached = { at: Date.now(), value: Promise.resolve(saved) }
   return saved
 }

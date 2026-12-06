@@ -5,10 +5,10 @@ import { useResource } from '@/hooks/useResource'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
 import { getApiErrorMessage } from '@/services/api'
 import {
-  getFeatures,
+  getSystemSettings,
   saveSettings,
   type FeatureKey,
-  type FeatureSettings,
+  type SystemSettings,
 } from '@/services/settings.service'
 
 const aiSwitches: { key: FeatureKey; label: string; help: string }[] = [
@@ -18,19 +18,37 @@ const aiSwitches: { key: FeatureKey; label: string; help: string }[] = [
   { key: 'aiKnowledgeSuggestions', label: 'AI solution suggestions', help: 'Agents and managers can ask AI for a suggested fix based on company knowledge.' },
 ]
 
-/** SUPER_ADMIN switches for AI features and help article search. Changes apply immediately. */
+type NumberKey = Exclude<keyof SystemSettings, FeatureKey | 'helpSearchMode'>
+type NumberField = { key: NumberKey; label: string; unit: string; min: number; max: number; help: string }
+
+const ticketTimings: NumberField[] = [
+  { key: 'autoCloseAfterHours', label: 'Close resolved tickets after', unit: 'hours', min: 1, max: 8760, help: 'If the requester does not reopen a resolved ticket, it closes automatically.' },
+  { key: 'autoCloseWarningHours', label: 'Warn before closing', unit: 'hours', min: 1, max: 8760, help: 'The requester is reminded this long before automatic closing (at most half the closing time).' },
+  { key: 'waitingAutoCloseAfterHours', label: 'Close tickets with no requester reply after', unit: 'hours', min: 0, max: 8760, help: 'For tickets waiting on the requester. 0 turns this off.' },
+  { key: 'waitingReminderAfterHours', label: '"Waiting on you" reminder every', unit: 'hours', min: 1, max: 8760, help: 'Reminds the requester that a ticket needs their reply.' },
+  { key: 'waitingReminderMax', label: 'Reminders per wait', unit: 'reminders', min: 0, max: 10, help: '0 turns reminders off.' },
+  { key: 'notificationEmailDelaySeconds', label: 'Email notifications after', unit: 'seconds', min: 0, max: 86400, help: 'Grace period: notifications already read in the app are not emailed.' },
+]
+const searchLimits: NumberField[] = [
+  { key: 'helpSearchHourlyLimit', label: 'New AI searches per person', unit: 'per hour', min: 0, max: 1000, help: 'Text already searched (by anyone) is cached and does not count. Past the limit, suggestions use keywords.' },
+  { key: 'helpSearchDailyLimit', label: 'New AI searches for everyone', unit: 'per day', min: 0, max: 100000, help: 'Caps Gemini use per day. Past the cap, suggestions use keywords.' },
+]
+
+/** SUPER_ADMIN settings. Changes apply immediately, with no restart. */
 export function SystemSettingsPage() {
-  const resource = useResource(getFeatures)
+  const resource = useResource(getSystemSettings)
   const [saving, setSaving] = useState(false)
-  const [settings, setSettings] = useState<FeatureSettings | null>(null)
+  const [settings, setSettings] = useState<SystemSettings | null>(null)
   const current = settings ?? resource.data
-  const save = async (changes: Partial<FeatureSettings>) => {
+  const save = async (changes: Partial<SystemSettings>) => {
     setSaving(true)
     try {
       setSettings(await saveSettings(changes))
       toast.success('Saved. The change applies right away.')
+      return true
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'Could not save the setting'))
+      return false
     } finally {
       setSaving(false)
     }
@@ -39,8 +57,8 @@ export function SystemSettingsPage() {
     <div className="settings-page">
       <header className="page-heading">
         <div>
-          <h1>AI and search settings</h1>
-          <p className="muted">Changes apply immediately, with no restart. Disabled features show "Disabled by administration".</p>
+          <h1>System settings</h1>
+          <p className="muted">Changes apply immediately, with no restart. Disabled AI features show "Disabled by administration".</p>
         </div>
       </header>
       {!current && resource.loading ? (
@@ -92,9 +110,87 @@ export function SystemSettingsPage() {
                 </span>
               </label>
             ))}
+            <NumberSettings
+              title="Search limits"
+              fields={searchLimits}
+              values={current}
+              saving={saving}
+              onSave={save}
+            />
+          </section>
+          <section className="panel" aria-labelledby="ticket-timing-settings">
+            <h2 id="ticket-timing-settings">Ticket timing</h2>
+            <NumberSettings
+              title="Ticket timing"
+              fields={ticketTimings}
+              values={current}
+              saving={saving}
+              onSave={save}
+            />
           </section>
         </>
       )}
     </div>
+  )
+}
+
+function NumberSettings({
+  title,
+  fields,
+  values,
+  saving,
+  onSave,
+}: {
+  title: string
+  fields: NumberField[]
+  values: SystemSettings
+  saving: boolean
+  onSave: (changes: Partial<SystemSettings>) => Promise<boolean>
+}) {
+  const [draft, setDraft] = useState<Record<string, string>>(() =>
+    Object.fromEntries(fields.map((f) => [f.key, String(values[f.key])])),
+  )
+  const invalid = fields.filter((f) => {
+    const value = Number(draft[f.key])
+    return draft[f.key] === '' || !Number.isInteger(value) || value < f.min || value > f.max
+  })
+  const changed = fields.filter((f) => Number(draft[f.key]) !== values[f.key])
+  return (
+    <form
+      className="settings-numbers"
+      aria-label={title}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (invalid.length || !changed.length) return
+        void onSave(Object.fromEntries(changed.map((f) => [f.key, Number(draft[f.key])])))
+      }}
+    >
+      {fields.map((f) => (
+        <label key={f.key} className="field">
+          {f.label}
+          <span className="settings-number">
+            <input
+              type="number"
+              inputMode="numeric"
+              aria-label={f.label}
+              min={f.min}
+              max={f.max}
+              step={1}
+              value={draft[f.key]}
+              aria-invalid={invalid.includes(f)}
+              disabled={saving}
+              onChange={(event) => setDraft({ ...draft, [f.key]: event.target.value })}
+            />
+            <span className="muted">{f.unit}</span>
+          </span>
+          <span className="small muted">
+            {f.help} Allowed: {f.min}–{f.max}.
+          </span>
+        </label>
+      ))}
+      <button className="button primary" disabled={saving || !!invalid.length || !changed.length}>
+        Save {title.toLowerCase()}
+      </button>
+    </form>
   )
 }

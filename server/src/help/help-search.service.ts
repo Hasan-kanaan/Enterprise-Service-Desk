@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CompanyKnowledgeEmbeddingProvider } from '../company-knowledge/company-knowledge-embedding.provider';
 import { SystemSettingsService } from '../settings/system-settings.service';
+import { runtimeSettings } from '../settings/runtime-settings';
 
 /** Shorter text is too vague to suggest anything (and to spend an AI call on). */
 export const HELP_SUGGESTION_MIN_CHARS = 20;
@@ -13,16 +14,12 @@ const MAX_TEXT = 2000;
 /** How close a typed word must be to an article word to count as a typo of it. */
 const TYPO_SIMILARITY = 0.45;
 
-const positiveInt = (value: string | undefined, fallback: number) => {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
-};
 /** New (uncached) search texts one person may embed per hour. */
 export const helpSearchUserHourlyLimit = () =>
-  positiveInt(process.env.HELP_SEARCH_USER_EMBEDDINGS_PER_HOUR, 20);
+  runtimeSettings().helpSearchHourlyLimit;
 /** New search texts embedded per day across everyone; then keyword only. */
 export const helpSearchDailyLimit = () =>
-  positiveInt(process.env.HELP_SEARCH_DAILY_EMBEDDINGS, 1000);
+  runtimeSettings().helpSearchDailyLimit;
 /** Meaning-based matches below this similarity are ignored. */
 export const helpSearchMinSimilarity = () => {
   const value = Number(process.env.HELP_SEARCH_MIN_SIMILARITY);

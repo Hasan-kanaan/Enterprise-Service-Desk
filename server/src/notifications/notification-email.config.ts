@@ -1,15 +1,9 @@
 import { deployedMode } from '../security/security.config';
-
-const delaySeconds = Number(
-  process.env.NOTIFICATION_EMAIL_DELAY_SECONDS ?? 120,
-);
-if (!Number.isInteger(delaySeconds) || delaySeconds < 0 || delaySeconds > 86400)
-  throw new Error(
-    'NOTIFICATION_EMAIL_DELAY_SECONDS must be an integer from 0 to 86400',
-  );
+import { runtimeSettings } from '../settings/runtime-settings';
 
 /** Grace period so people already reading in the app are not emailed too. */
-export const NOTIFICATION_EMAIL_DELAY_MS = delaySeconds * 1000;
+export const notificationEmailDelayMs = () =>
+  runtimeSettings().notificationEmailDelaySeconds * 1000;
 export const NOTIFICATION_EMAIL_SWEEP_INTERVAL_MS = 15 * 1000;
 export const NOTIFICATION_EMAIL_BATCH_SIZE = 25;
 /** How long a claimed email stays reserved for the worker that claimed it. */

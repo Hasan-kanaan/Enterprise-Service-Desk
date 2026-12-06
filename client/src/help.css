@@ -141,3 +141,17 @@
 .help-suggestions li p {
   margin: 2px 0 0;
 }
+.settings-numbers {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  max-width: 560px;
+}
+.settings-number {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-number input {
+  max-width: 140px;
+}

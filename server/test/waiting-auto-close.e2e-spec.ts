@@ -9,7 +9,7 @@ import request from './http-test';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { AutoCloseService } from '../src/tickets/auto-close.service';
-import { WAITING_AUTO_CLOSE_AFTER_MS } from '../src/tickets/auto-close.config';
+import { waitingAutoCloseAfterMs } from '../src/tickets/auto-close.config';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { jwtConstants } from '../src/auth/auth.constants';
 import { User, UserRole } from '../generated/prisma/client';
@@ -170,11 +170,11 @@ describe('Closing tickets with no requester reply (PostgreSQL and HTTP)', () => 
     });
 
   it('defaults to seven days', () => {
-    expect(WAITING_AUTO_CLOSE_AFTER_MS).toBe(7 * DAY);
+    expect(waitingAutoCloseAfterMs()).toBe(7 * DAY);
   });
 
   it('leaves tickets that have waited less than the limit', async () => {
-    await wait(WAITING_AUTO_CLOSE_AFTER_MS - DAY);
+    await wait(waitingAutoCloseAfterMs() - DAY);
     await sweep();
     const ticket = await db.ticket.findUniqueOrThrow({
       where: { id: ticketId },
@@ -191,12 +191,12 @@ describe('Closing tickets with no requester reply (PostgreSQL and HTTP)', () => 
       (body as unknown as { waitingCloseAt: string }).waitingCloseAt,
     ).getTime();
     expect(
-      Math.abs(closeAt - (since + WAITING_AUTO_CLOSE_AFTER_MS)),
+      Math.abs(closeAt - (since + waitingAutoCloseAfterMs())),
     ).toBeLessThan(5000);
   });
 
   it('closes after the limit, records why, and tells the requester once', async () => {
-    await wait(WAITING_AUTO_CLOSE_AFTER_MS + 60_000);
+    await wait(waitingAutoCloseAfterMs() + 60_000);
     expect((await sweep()).closed).toBeGreaterThanOrEqual(1);
     const ticket = await db.ticket.findUniqueOrThrow({
       where: { id: ticketId },
@@ -223,7 +223,7 @@ describe('Closing tickets with no requester reply (PostgreSQL and HTTP)', () => 
   });
 
   it('is not a resolution: no rating request and not listed as unrated', async () => {
-    await wait(WAITING_AUTO_CLOSE_AFTER_MS + 60_000);
+    await wait(waitingAutoCloseAfterMs() + 60_000);
     await sweep();
     await get(`/tickets/${ticketId}/rating`, 'employee').expect(200, {
       canRate: false,
@@ -237,7 +237,7 @@ describe('Closing tickets with no requester reply (PostgreSQL and HTTP)', () => 
   });
 
   it('lets the requester reopen by replying', async () => {
-    await wait(WAITING_AUTO_CLOSE_AFTER_MS + 60_000);
+    await wait(waitingAutoCloseAfterMs() + 60_000);
     await sweep();
     await reopen();
     const ticket = await db.ticket.findUniqueOrThrow({

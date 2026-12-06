@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { notify } from '../notifications/notification-events';
-import { AUTO_CLOSE_AFTER_MS } from './auto-close.config';
+import { autoCloseAfterMs } from './auto-close.config';
 import {
-  AUTO_CLOSE_WARNING_LEAD_MS,
+  autoCloseWarningLeadMs,
   TICKET_REMINDER_BATCH_SIZE,
   TICKET_REMINDER_MAX_BATCHES,
   TICKET_REMINDER_TRANSACTION_TIMEOUT_MS,
-  WAITING_REMINDER_INTERVAL_MS,
-  WAITING_REMINDER_MAX,
+  waitingReminderIntervalMs,
+  waitingReminderMax,
 } from './ticket-reminders.config';
 
 type Candidate = { id: number; requesterId: number };
@@ -48,9 +48,9 @@ export class TicketRemindersService {
   private autoCloseWarnings(now: Date) {
     // Resolved long enough to be inside the warning window, not yet closed.
     const warnFrom = new Date(
-      now.getTime() - (AUTO_CLOSE_AFTER_MS - AUTO_CLOSE_WARNING_LEAD_MS),
+      now.getTime() - (autoCloseAfterMs() - autoCloseWarningLeadMs()),
     );
-    const closeAt = new Date(now.getTime() - AUTO_CLOSE_AFTER_MS);
+    const closeAt = new Date(now.getTime() - autoCloseAfterMs());
     return this.prisma.$transaction(async (db) => {
       const tickets = await db.$queryRaw<Candidate[]>`
         SELECT t.id, t."requesterId" FROM "Ticket" t
@@ -77,8 +77,8 @@ export class TicketRemindersService {
   }
 
   private waitingReminders(now: Date) {
-    if (WAITING_REMINDER_MAX === 0) return Promise.resolve(0);
-    const intervalSeconds = WAITING_REMINDER_INTERVAL_MS / 1000;
+    if (waitingReminderMax() === 0) return Promise.resolve(0);
+    const intervalSeconds = waitingReminderIntervalMs() / 1000;
     return this.prisma.$transaction(async (db) => {
       // Reminder n (1-based) is due n intervals after the ticket started waiting.
       const tickets = await db.$queryRaw<Candidate[]>`
@@ -91,7 +91,7 @@ export class TicketRemindersService {
             AND n."createdAt" >= t."waitingSince") r
         WHERE t.status = 'WAITING_FOR_EMPLOYEE'
           AND t."waitingSince" IS NOT NULL
-          AND r.sent < ${WAITING_REMINDER_MAX}::int
+          AND r.sent < ${waitingReminderMax()}::int
           AND t."waitingSince"
             + make_interval(secs => ${intervalSeconds}::double precision * (r.sent + 1))
             <= ${now}

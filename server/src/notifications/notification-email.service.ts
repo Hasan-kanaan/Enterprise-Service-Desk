@@ -11,7 +11,7 @@ import {
 } from './notification-email.config';
 import { notificationEmail } from './notification-email.templates';
 import { apiPublicUrl } from './notification-email.config';
-import { AUTO_CLOSE_AFTER_MS } from '../tickets/auto-close.config';
+import { autoCloseAfterMs } from '../tickets/auto-close.config';
 import type {
   NotificationType,
   TicketStatus,
@@ -31,7 +31,7 @@ function stillRelevant(n: { type: NotificationType; ticket: TicketState }) {
 function closesInHours(ticket: TicketState, now: Date) {
   if (ticket?.status !== 'RESOLVED' || !ticket.resolvedAt) return null;
   const remaining =
-    ticket.resolvedAt.getTime() + AUTO_CLOSE_AFTER_MS - now.getTime();
+    ticket.resolvedAt.getTime() + autoCloseAfterMs() - now.getTime();
   return remaining > 0 ? Math.max(1, Math.round(remaining / 3_600_000)) : null;
 }
 import { createUnsubscribeToken } from './notification-unsubscribe';

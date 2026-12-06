@@ -1,9 +1,19 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
-import { HelpSearchMode } from '../../generated/prisma/client';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { requireActiveActor } from '../prisma/transactions';
 import { UpdateSystemSettingsDto } from './system-settings.dto';
 import type { UserRole } from '../../generated/prisma/client';
+import {
+  RuntimeSettings,
+  SETTINGS_DEFAULTS,
+  setRuntimeSettings,
+} from './runtime-settings';
 
 export const FEATURE_KEYS = [
   'aiDraftAssistance',
@@ -12,38 +22,59 @@ export const FEATURE_KEYS = [
   'aiKnowledgeSuggestions',
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
+const SETTING_KEYS = Object.keys(
+  SETTINGS_DEFAULTS,
+) as (keyof RuntimeSettings)[];
 
-export type SystemSettingsView = Record<FeatureKey, boolean> & {
-  helpSearchMode: HelpSearchMode;
-};
-
-const DEFAULTS: SystemSettingsView = {
-  aiDraftAssistance: true,
-  aiVoiceDictation: true,
-  // Off until turned on: these suggestions were paused before this switch existed.
-  aiRoutingSuggestions: false,
-  aiKnowledgeSuggestions: true,
-  helpSearchMode: HelpSearchMode.HYBRID,
-};
-
+/** Refresh interval, so several server processes pick up a save quickly. */
+export const SETTINGS_REFRESH_MS = 30 * 1000;
 export const DISABLED_BY_ADMINISTRATION = 'Disabled by administration';
 
 @Injectable()
-export class SystemSettingsService {
+export class SystemSettingsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(SystemSettingsService.name);
+  private timer?: ReturnType<typeof setInterval>;
+
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Current switches; defaults apply until a SUPER_ADMIN saves settings. */
-  async get(): Promise<SystemSettingsView> {
+  async onModuleInit() {
+    await this.get();
+    this.timer = setInterval(() => {
+      this.get().catch((error: unknown) =>
+        this.logger.warn(
+          `Could not refresh settings: ${error instanceof Error ? error.message : 'unknown error'}`,
+        ),
+      );
+    }, SETTINGS_REFRESH_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /** Current settings; defaults apply until a SUPER_ADMIN saves. */
+  async get(): Promise<RuntimeSettings> {
     const row = await this.prisma.systemSettings.findUnique({
       where: { id: 1 },
     });
-    if (!row) return { ...DEFAULTS };
+    const settings = { ...SETTINGS_DEFAULTS };
+    if (row)
+      for (const key of SETTING_KEYS)
+        (settings as Record<string, unknown>)[key] = row[key];
+    setRuntimeSettings(settings);
+    return settings;
+  }
+
+  /** The switches every signed-in user may see, so the UI can disable buttons. */
+  async features() {
+    const settings = await this.get();
     return {
-      aiDraftAssistance: row.aiDraftAssistance,
-      aiVoiceDictation: row.aiVoiceDictation,
-      aiRoutingSuggestions: row.aiRoutingSuggestions,
-      aiKnowledgeSuggestions: row.aiKnowledgeSuggestions,
-      helpSearchMode: row.helpSearchMode,
+      aiDraftAssistance: settings.aiDraftAssistance,
+      aiVoiceDictation: settings.aiVoiceDictation,
+      aiRoutingSuggestions: settings.aiRoutingSuggestions,
+      aiKnowledgeSuggestions: settings.aiKnowledgeSuggestions,
+      helpSearchMode: settings.helpSearchMode,
     };
   }
 

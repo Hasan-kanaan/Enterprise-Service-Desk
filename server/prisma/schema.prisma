@@ -1094,6 +1094,22 @@ model SystemSettings {
   aiRoutingSuggestions   Boolean        @default(false)
   aiKnowledgeSuggestions Boolean        @default(true)
   helpSearchMode         HelpSearchMode @default(HYBRID)
+  /// Resolved tickets close automatically after this many hours.
+  autoCloseAfterHours           Int @default(72)
+  /// Warn the requester this many hours before automatic closing.
+  autoCloseWarningHours         Int @default(24)
+  /// Hours between "waiting on you" reminders.
+  waitingReminderAfterHours     Int @default(48)
+  /// Reminders per waiting period; 0 turns them off.
+  waitingReminderMax            Int @default(2)
+  /// Close tickets waiting on the requester after this many hours; 0 turns it off.
+  waitingAutoCloseAfterHours    Int @default(168)
+  /// Grace period before a notification is also emailed.
+  notificationEmailDelaySeconds Int @default(120)
+  /// New (uncached) help-search embeddings per person per hour.
+  helpSearchHourlyLimit         Int @default(20)
+  /// New help-search embeddings per day across everyone.
+  helpSearchDailyLimit          Int @default(1000)
   updatedById            Int?
   updatedAt              DateTime       @default(now()) @updatedAt
 }
