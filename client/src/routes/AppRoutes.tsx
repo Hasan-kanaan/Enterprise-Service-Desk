@@ -10,7 +10,7 @@ import { PublicLayout } from '@/layouts/PublicLayout'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { PlaceholderPage } from '@/pages/PlaceholderPage'
+import { NotificationsPage } from '@/pages/NotificationsPage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { EmployeeTicketsPage } from '@/pages/EmployeeTicketsPage'
 
@@ -157,7 +157,7 @@ export function AppRoutes() {
                 element={<OperationalWorkspacePage view="intake" />}
               />
             </Route>
-            <Route path="/notifications" element={<PlaceholderPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<Navigate to="/profile" replace />} />
           </Route>
         </Route>

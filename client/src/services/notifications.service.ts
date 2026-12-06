@@ -1,28 +1,65 @@
 import api from './api'
+import type { Page } from '@/hooks/usePagedList'
+import type { UserRole } from '@/types/auth'
+
+export const notificationTypes = [
+  'PRIMARY_AGENT_ASSIGNED',
+  'SUBTASK_ASSIGNED',
+  'REQUESTER_MESSAGE',
+  'SUPPORT_MESSAGE',
+  'WAITING_FOR_EMPLOYEE',
+  'RESOLVED',
+  'REOPENED',
+  'MANAGER_TRANSFERRED',
+] as const
+export type NotificationType = (typeof notificationTypes)[number]
 
 export type Notification = {
   id: number
-  type:
-    | 'PRIMARY_AGENT_ASSIGNED'
-    | 'SUBTASK_ASSIGNED'
-    | 'REQUESTER_MESSAGE'
-    | 'SUPPORT_MESSAGE'
-    | 'WAITING_FOR_EMPLOYEE'
-    | 'RESOLVED'
-    | 'REOPENED'
-    | 'MANAGER_TRANSFERRED'
+  type: NotificationType
   ticketId: number | null
   subtaskId: number | null
   createdAt: string
   readAt: string | null
+  actor: { id: number; displayName: string } | null
 }
+
+export const notificationTypeLabels: Record<NotificationType, string> = {
+  PRIMARY_AGENT_ASSIGNED: 'Ticket assigned',
+  SUBTASK_ASSIGNED: 'Subtask assigned',
+  REQUESTER_MESSAGE: 'Requester replies',
+  SUPPORT_MESSAGE: 'Support replies',
+  WAITING_FOR_EMPLOYEE: 'Waiting on you',
+  RESOLVED: 'Resolved',
+  REOPENED: 'Reopened',
+  MANAGER_TRANSFERRED: 'Responsibility transferred',
+}
+
+const employeeTypes: NotificationType[] = [
+  'SUPPORT_MESSAGE',
+  'WAITING_FOR_EMPLOYEE',
+  'RESOLVED',
+  'REOPENED',
+]
+export function notificationTypesFor(role: UserRole): NotificationType[] {
+  return role === 'EMPLOYEE' ? employeeTypes : [...notificationTypes]
+}
+
+export const BELL_NOTIFICATION_LIMIT = 8
 
 export async function getNotifications(signal: AbortSignal) {
   const [list, count] = await Promise.all([
-    api.get<Notification[]>('/notifications', { signal }),
+    api.get<Page<Notification>>('/notifications', {
+      params: { limit: BELL_NOTIFICATION_LIMIT },
+      signal,
+    }),
     api.get<{ count: number }>('/notifications/unread-count', { signal }),
   ])
-  return { records: list.data, unread: count.data.count }
+  return {
+    records: list.data.items,
+    hasMore: list.data.hasMore,
+    unread: count.data.count,
+  }
 }
 export async function markNotificationRead(id: number) {
   await api.patch(`/notifications/${id}/read`)
@@ -31,25 +68,55 @@ export async function markAllNotificationsRead() {
   await api.patch('/notifications/read-all')
 }
 
+export function notificationDestination(record: Notification, role: UserRole) {
+  if (
+    record.ticketId &&
+    (['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED'].includes(
+      record.type,
+    ) ||
+      role === 'ADMIN' ||
+      role === 'SUPER_ADMIN')
+  )
+    return `/tickets/${record.ticketId}`
+  if (record.subtaskId && role !== 'EMPLOYEE')
+    return `/work/subtasks/${record.subtaskId}`
+  return record.ticketId ? `/tickets/${record.ticketId}` : null
+}
+
 export function notificationText(record: Notification) {
   const ticket = `ticket #${record.ticketId}`
+  const actor = record.actor?.displayName
   switch (record.type) {
     case 'PRIMARY_AGENT_ASSIGNED':
-      return `You were assigned ${ticket}.`
+      return actor
+        ? `${actor} assigned you ${ticket}.`
+        : `You were assigned ${ticket}.`
     case 'SUBTASK_ASSIGNED':
-      return `You were assigned a subtask on ${ticket}.`
+      return actor
+        ? `${actor} assigned you a subtask on ${ticket}.`
+        : `You were assigned a subtask on ${ticket}.`
     case 'REQUESTER_MESSAGE':
-      return `The requester replied on ${ticket}.`
+      return actor
+        ? `${actor} replied on ${ticket}.`
+        : `The requester replied on ${ticket}.`
     case 'SUPPORT_MESSAGE':
-      return `Support replied on ${ticket}.`
+      return actor
+        ? `${actor} from support replied on ${ticket}.`
+        : `Support replied on ${ticket}.`
     case 'WAITING_FOR_EMPLOYEE':
       return `Ticket #${record.ticketId} is waiting for your response.`
     case 'RESOLVED':
-      return `Ticket #${record.ticketId} was resolved.`
+      return actor
+        ? `${actor} resolved ticket #${record.ticketId}.`
+        : `Ticket #${record.ticketId} was resolved.`
     case 'REOPENED':
-      return `Ticket #${record.ticketId} was reopened.`
+      return actor
+        ? `${actor} reopened ticket #${record.ticketId}.`
+        : `Ticket #${record.ticketId} was reopened.`
     case 'MANAGER_TRANSFERRED':
-      return `Responsibility for ${ticket} was transferred to you.`
+      return actor
+        ? `${actor} transferred responsibility for ${ticket} to you.`
+        : `Responsibility for ${ticket} was transferred to you.`
     default:
       return 'Service desk update.'
   }

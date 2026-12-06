@@ -296,11 +296,11 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     expect((await rows()).every((n) => n.type === 'REQUESTER_MESSAGE')).toBe(
       true,
     );
-    expect((await get('/notifications', 'second').expect(200)).body).toEqual(
-      [],
-    );
     expect(
-      (await get('/notifications', 'historical').expect(200)).body,
+      (await get('/notifications', 'second').expect(200)).body.items,
+    ).toEqual([]);
+    expect(
+      (await get('/notifications', 'historical').expect(200)).body.items,
     ).toEqual([]);
   });
 
@@ -485,41 +485,61 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     });
   });
 
-  it('keeps bounded minimal history and an all-history unread count with idempotent recipient-only reads', async () => {
+  it('pages minimal history with an all-history unread count and idempotent recipient-only reads', async () => {
     await db.notification.createMany({
       data: Array.from({ length: 55 }, () => ({
         ticketId,
         recipientUserId: users.agent.id,
+        actorUserId: users.manager.id,
         type: 'PRIMARY_AGENT_ASSIGNED' as const,
       })),
     });
-    const list = (
+    await get(
+      `/notifications?recipientUserId=${users.agent.id}`,
+      'agent',
+    ).expect(400);
+    const page = (await get('/notifications?limit=50', 'agent').expect(200))
+      .body;
+    const list = page.items;
+    expect(list).toHaveLength(50);
+    expect(page.hasMore).toBe(true);
+    expect(list.map((n) => n.id)).toEqual(
+      list.map((n) => n.id).sort((a, b) => b - a),
+    );
+    expect(Object.keys(list[0]).sort()).toEqual(
+      [
+        'id',
+        'type',
+        'ticketId',
+        'subtaskId',
+        'createdAt',
+        'readAt',
+        'actor',
+      ].sort(),
+    );
+    expect(list[0].actor).toEqual({
+      id: users.manager.id,
+      displayName: users.manager.displayName,
+    });
+    const rest = (
       await get(
-        `/notifications?recipientUserId=${users.agent.id}`,
+        `/notifications?limit=50&cursor=${page.nextCursor}`,
         'agent',
       ).expect(200)
     ).body;
-    expect(list).toHaveLength(50);
-    expect(list.map((n: { id: number }) => n.id)).toEqual(
-      list
-        .map((n: { id: number }) => n.id)
-        .sort((a: number, b: number) => b - a),
-    );
-    expect(Object.keys(list[0]).sort()).toEqual(
-      ['id', 'type', 'ticketId', 'subtaskId', 'createdAt', 'readAt'].sort(),
-    );
+    expect(rest.items).toHaveLength(5);
+    expect(rest).toMatchObject({ hasMore: false, nextCursor: null });
+    expect(new Set([...list, ...rest.items].map((n) => n.id)).size).toBe(55);
+    expect(
+      (await get('/notifications', 'agent').expect(200)).body.items,
+    ).toHaveLength(25);
     expect(
       (await get('/notifications/unread-count', 'agent').expect(200)).body,
     ).toEqual({ count: 55 });
     for (const who of ['employee', 'manager', 'admin', 'superAdmin']) {
-      expect(
-        (
-          await get(
-            `/notifications?recipientUserId=${users.agent.id}`,
-            who,
-          ).expect(200)
-        ).body,
-      ).toEqual([]);
+      expect((await get('/notifications', who).expect(200)).body.items).toEqual(
+        [],
+      );
       await patch(`/notifications/${list[0].id}/read`, who).expect(404);
       await patch('/notifications/read-all', who).expect(200);
     }
@@ -547,21 +567,57 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
       .expect(404);
   });
 
+  it('filters notification history by read state and type for the recipient only', async () => {
+    const [read, unread] = await Promise.all(
+      (['RESOLVED', 'REOPENED'] as const).map((type) =>
+        db.notification.create({
+          data: { ticketId, recipientUserId: users.agent.id, type },
+        }),
+      ),
+    );
+    await db.notification.update({
+      where: { id: read.id },
+      data: { readAt: new Date() },
+    });
+    await db.notification.create({
+      data: { ticketId, recipientUserId: users.manager.id, type: 'REOPENED' },
+    });
+    const ids = async (query: string) =>
+      (
+        await get(`/notifications?${query}`, 'agent').expect(200)
+      ).body.items.map((n) => n.id);
+    expect(await ids('status=unread')).toEqual([unread.id]);
+    expect(await ids('status=read')).toEqual([read.id]);
+    expect(await ids('type=REOPENED')).toEqual([unread.id]);
+    expect(await ids('type=RESOLVED&status=unread')).toEqual([]);
+    for (const query of [
+      'status=archived',
+      'type=UNKNOWN',
+      'limit=0',
+      'limit=101',
+      'cursor=not*base64',
+    ])
+      await get(`/notifications?${query}`, 'agent').expect(400);
+  });
+
   it('retains notification history without restoring lost collaborator or administrative ticket access', async () => {
     await message().expect(201);
-    const sent = (await get('/notifications', 'collaborator').expect(200)).body;
+    const sent = (await get('/notifications', 'collaborator').expect(200)).body
+      .items;
     await patch(`/tickets/subtasks/${subtaskId}`, 'manager', {
       assignedAgentId: null,
     }).expect(200);
     expect(
-      (await get('/notifications', 'collaborator').expect(200)).body,
+      (await get('/notifications', 'collaborator').expect(200)).body.items,
     ).toEqual(sent);
     await patch(`/notifications/${sent[0].id}/read`, 'collaborator').expect(
       200,
     );
     await get(`/tickets/${ticketId}`, 'collaborator').expect(404);
     for (const who of ['admin', 'superAdmin']) {
-      expect((await get('/notifications', who).expect(200)).body).toEqual([]);
+      expect((await get('/notifications', who).expect(200)).body.items).toEqual(
+        [],
+      );
       await get(`/tickets/${ticketId}`, who).expect(404);
     }
   });

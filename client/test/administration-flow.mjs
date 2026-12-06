@@ -292,7 +292,7 @@ function response(request) {
     refreshCount++
     return [201, { accessToken: `token-${refreshCount}`, user }]
   }
-  if (path === '/notifications') return [200, []]
+  if (path === '/notifications') return [200, { items: [], hasMore: false, nextCursor: null }]
   if (path === '/auth/sessions') return [200, []]
   if (path === '/notifications/unread-count') return [200, { count: 0 }]
   if (expired) {

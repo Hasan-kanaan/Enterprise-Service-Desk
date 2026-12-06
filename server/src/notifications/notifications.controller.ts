@@ -5,13 +5,16 @@ import {
   Param,
   ParseIntPipe,
   Patch,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { requireActiveActor, serializable } from '../prisma/transactions';
-import { UserRole } from '../../generated/prisma/client';
+import { Prisma, UserRole } from '../../generated/prisma/client';
+import { after, listPage, listWindow } from '../common/list-query';
+import { NotificationListQuery } from './dto/notification-list.query';
 
 type Request = {
   user: { sub: number; role: UserRole; sessionVersion: number };
@@ -23,7 +26,8 @@ const projection = {
   subtaskId: true,
   createdAt: true,
   readAt: true,
-} as const;
+  actor: { select: { id: true, displayName: true } },
+} as const satisfies Prisma.NotificationSelect;
 
 @Controller('notifications')
 @UseGuards(AuthGuard)
@@ -31,13 +35,24 @@ export class NotificationsController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  list(@Req() request: Request) {
-    return this.prisma.notification.findMany({
-      where: { recipientUserId: request.user.sub },
+  async list(
+    @Req() request: Request,
+    @Query() query: NotificationListQuery = {},
+  ) {
+    const window = listWindow({ limit: query.limit, cursor: query.cursor });
+    const rows = await this.prisma.notification.findMany({
+      where: {
+        recipientUserId: request.user.sub,
+        ...(query.status === 'unread' ? { readAt: null } : {}),
+        ...(query.status === 'read' ? { readAt: { not: null } } : {}),
+        ...(query.type ? { type: query.type } : {}),
+        ...after(window.position),
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 50,
+      take: window.limit + 1,
       select: projection,
     });
+    return listPage(rows, window.limit);
   }
 
   @Get('unread-count')

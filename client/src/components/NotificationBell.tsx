@@ -4,13 +4,14 @@ import { RefreshSurface } from './RefreshSurface'
 import { Bell, BellRing } from 'lucide-react'
 import '@/notifications.css'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useResource } from '@/hooks/useResource'
 import type { UserRole } from '@/types/auth'
 import {
   getNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  notificationDestination,
   notificationText,
   type Notification,
 } from '@/services/notifications.service'
@@ -33,14 +34,8 @@ export function NotificationBell({ role }: { role: UserRole }) {
     setError(undefined)
     reload()
   }
-  const destination = (record: Notification) => {
-    if (record.ticketId && (['SUPPORT_MESSAGE', 'WAITING_FOR_EMPLOYEE', 'RESOLVED'].includes(record.type) || role === 'ADMIN' || role === 'SUPER_ADMIN')) return `/tickets/${record.ticketId}`
-    if (record.subtaskId && role !== 'EMPLOYEE')
-      return `/work/subtasks/${record.subtaskId}`
-    return record.ticketId
-      ? `/tickets/${record.ticketId}`
-      : null
-  }
+  const destination = (record: Notification) =>
+    notificationDestination(record, role)
   const mark = async (record?: Notification, open = false) => {
     if (busy) return
     setBusy(true)
@@ -104,7 +99,7 @@ export function NotificationBell({ role }: { role: UserRole }) {
             <ErrorState error={resource.error} onRetry={refresh} />
           ) : (
             <>
-              {!!resource.data?.records.length && <p className="quiet-note">Recent 50 notifications. Links use your current access.</p>}
+              {!!resource.data?.records.length && <p className="quiet-note">Latest notifications. Links use your current access.</p>}
               {!resource.data?.records.length && (
                 <div className="notification-empty" role="status">
                   <span className="notification-empty-icon"><BellRing size={28} aria-hidden="true" /></span>
@@ -148,6 +143,15 @@ export function NotificationBell({ role }: { role: UserRole }) {
                   </li>
                 ))}
               </ul>
+              {!!resource.data?.records.length && (
+                <Link
+                  className="list-footer"
+                  to="/notifications"
+                  onClick={() => setOpen(false)}
+                >
+                  View all notifications
+                </Link>
+              )}
             </>
           )}
         </RefreshSurface></Modal>

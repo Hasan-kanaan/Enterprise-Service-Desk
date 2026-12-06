@@ -1,0 +1,36 @@
+import { Type } from 'class-transformer';
+import {
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { NotificationType } from '../../../generated/prisma/client';
+
+export const NOTIFICATION_READ_FILTERS = ['unread', 'read'] as const;
+
+export class NotificationListQuery {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  cursor?: string;
+
+  @IsOptional()
+  @IsIn(NOTIFICATION_READ_FILTERS)
+  status?: (typeof NOTIFICATION_READ_FILTERS)[number];
+
+  @IsOptional()
+  @IsEnum(NotificationType)
+  type?: NotificationType;
+}
