@@ -1,4 +1,6 @@
-﻿import { useEffect, useRef, useState } from 'react'
+﻿import { useFeature } from '@/hooks/useFeature'
+import { AdminDisabled } from '@/components/AdminDisabled'
+import { useEffect, useRef, useState } from 'react'
 import api, { getApiStatus } from '@/services/api'
 import type { TicketInput, TicketOptions } from '@/types/tickets'
 import {
@@ -152,20 +154,23 @@ export function TicketDraftAssistance({
     setMessage('AI changes undone. Your pre-AI form values have been restored.')
     helperButton.current?.focus({ preventScroll: true })
   }
+  const enabled = useFeature('aiDraftAssistance')
   return (
     <div className="draft-assistance">
       <div className="button-row">
-        <button
-          ref={helperButton}
-          type="button"
-          className="button secondary"
-          disabled={!!inputIssue || locked}
-          aria-disabled={busy || !!inputIssue || locked}
-          aria-describedby="draft-ai-limit"
-          onClick={() => void analyze()}
-        >
-          <><Sparkles size={16} aria-hidden="true" /> Use AI assistance</>
-        </button>
+        <AdminDisabled off={!enabled}>
+          <button
+            ref={helperButton}
+            type="button"
+            className="button secondary"
+            disabled={!enabled || !!inputIssue || locked}
+            aria-disabled={!enabled || busy || !!inputIssue || locked}
+            aria-describedby="draft-ai-limit"
+            onClick={() => void analyze()}
+          >
+            <><Sparkles size={16} aria-hidden="true" /> Use AI assistance</>
+          </button>
+        </AdminDisabled>
         {undo && (
           <button
             type="button"

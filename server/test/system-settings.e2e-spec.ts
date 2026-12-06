@@ -1,0 +1,149 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { configureTestSecurity } from './security-test-app';
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { JwtService } from '@nestjs/jwt';
+import request, { type HttpTest } from './http-test';
+import { randomUUID } from 'node:crypto';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { jwtConstants } from '../src/auth/auth.constants';
+import { SystemSettings, User, UserRole } from '../generated/prisma/client';
+
+describe('Administrator feature switches (PostgreSQL and HTTP)', () => {
+  let app: INestApplication<import('node:http').Server>, db: PrismaService;
+  let users: Record<string, User>;
+  let original: SystemSettings | null;
+  const sessionIds: Record<string, string> = {};
+  const jwt = new JwtService({ secret: jwtConstants.secret });
+  const auth = (who: string) =>
+    `Bearer ${jwt.sign({
+      sub: users[who].id,
+      sid: sessionIds[who],
+      sessionVersion: users[who].sessionVersion,
+    })}`;
+  const server = () => request(app.getHttpServer());
+  const save = (who: string, body: object) =>
+    server().put('/settings').set('Authorization', auth(who)).send(body);
+  const disabled = {
+    statusCode: 403,
+    message: 'Disabled by administration',
+    error: 'Forbidden',
+  };
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication<NestExpressApplication>({
+      bodyParser: false,
+    });
+    configureTestSecurity(app as NestExpressApplication);
+    await app.init();
+    db = app.get(PrismaService);
+    original = await db.systemSettings.findUnique({ where: { id: 1 } });
+    await db.systemSettings.deleteMany({ where: { id: 1 } });
+    users = {};
+    for (const [name, role] of Object.entries({
+      employee: 'EMPLOYEE',
+      agent: 'AGENT',
+      manager: 'MANAGER',
+      admin: 'ADMIN',
+      superAdmin: 'SUPER_ADMIN',
+    })) {
+      sessionIds[name] = randomUUID();
+      users[name] = await db.user.create({
+        data: {
+          sessions: { create: { id: sessionIds[name] } },
+          displayName: `${name}-${randomUUID().slice(0, 8)}`,
+          email: `${name}-${randomUUID()}@test.invalid`,
+          password: 'unused',
+          activatedAt: new Date(),
+          role: role as UserRole,
+          status: 'ACTIVE',
+        },
+      });
+    }
+  });
+  afterAll(async () => {
+    await db.systemSettings.deleteMany({ where: { id: 1 } });
+    if (original) await db.systemSettings.create({ data: original });
+    await db.user.deleteMany({
+      where: { id: { in: Object.values(users).map((u) => u.id) } },
+    });
+    await app?.close();
+  });
+
+  it('starts with AI routing suggestions off and everything else on', async () => {
+    for (const who of ['employee', 'agent', 'admin'])
+      await server()
+        .get('/settings/features')
+        .set('Authorization', auth(who))
+        .expect(200, {
+          aiDraftAssistance: true,
+          aiVoiceDictation: true,
+          aiRoutingSuggestions: false,
+          aiKnowledgeSuggestions: true,
+          helpSearchMode: 'HYBRID',
+        });
+  });
+
+  it('lets only the super admin change switches, and validates them', async () => {
+    for (const who of ['employee', 'manager', 'admin'])
+      await save(who, { aiDraftAssistance: false }).expect(403);
+    await save('superAdmin', { aiDraftAssistance: 'no' }).expect(400);
+    await save('superAdmin', { helpSearchMode: 'MAGIC' }).expect(400);
+    await save('superAdmin', { somethingElse: true }).expect(400);
+    const { body } = await save('superAdmin', {
+      helpSearchMode: 'KEYWORD',
+    }).expect(200);
+    expect(body).toMatchObject({ helpSearchMode: 'KEYWORD' });
+    expect(
+      (await db.systemSettings.findUniqueOrThrow({ where: { id: 1 } }))
+        .updatedById,
+    ).toBe(users.superAdmin.id);
+  });
+
+  it('blocks each AI feature immediately when switched off, without a restart', async () => {
+    const calls: [string, () => HttpTest<unknown>][] = [
+      [
+        'aiDraftAssistance',
+        () =>
+          server()
+            .post('/ticket-assistance')
+            .set('Authorization', auth('employee'))
+            .send({}),
+      ],
+      [
+        'aiVoiceDictation',
+        () =>
+          server()
+            .post('/ai/transcription/token')
+            .set('Authorization', auth('employee'))
+            .send({}),
+      ],
+      [
+        'aiKnowledgeSuggestions',
+        () =>
+          server()
+            .get('/tickets/2147483647/knowledge-suggestions/latest')
+            .set('Authorization', auth('agent')),
+      ],
+      [
+        'aiRoutingSuggestions',
+        () =>
+          server()
+            .post('/tickets/2147483647/ai-suggestions')
+            .set('Authorization', auth('manager'))
+            .send({}),
+      ],
+    ];
+    for (const [key, call] of calls) {
+      await save('superAdmin', { [key]: false }).expect(200);
+      await call().expect(403, disabled);
+      await save('superAdmin', { [key]: true }).expect(200);
+      const response = await call();
+      expect(response.body).not.toEqual(disabled);
+    }
+  });
+});

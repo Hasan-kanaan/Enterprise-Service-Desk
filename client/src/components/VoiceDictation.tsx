@@ -1,3 +1,5 @@
+import { useFeature } from '@/hooks/useFeature'
+import { AdminDisabled } from '@/components/AdminDisabled'
 import { useRef, useState } from 'react'
 import api from '@/services/api'
 import { Mic } from 'lucide-react'
@@ -142,10 +144,13 @@ export function VoiceDictation({ onTranscript, disabled = false }: { onTranscrip
       cleanup(false)
     }
   }
+  const enabled = useFeature('aiVoiceDictation')
   return <div className="voice-dictation">
-    <button type="button" className="button secondary" disabled={disabled || state === 'starting' || state === 'finishing'} onClick={() => state === 'recording' ? stop() : void start()}>
+    <AdminDisabled off={!enabled}>
+    <button type="button" className="button secondary" disabled={!enabled || disabled || state === 'starting' || state === 'finishing'} onClick={() => state === 'recording' ? stop() : void start()}>
       {state === 'starting' ? 'Connecting…' : state === 'finishing' ? 'Finishing transcript…' : state === 'recording' ? 'Stop listening' : <><Mic size={16} aria-hidden="true" /> Describe by voice</>}
     </button>
+    </AdminDisabled>
     {state === 'recording' && <span role="status">Listening. Stop to insert the transcript.</span>}
     {state === 'finishing' && <span role="status">Finishing transcript…</span>}
     {error && <p role="alert" className="field-error">{error}</p>}

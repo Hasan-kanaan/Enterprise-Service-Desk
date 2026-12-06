@@ -1,3 +1,4 @@
+import { FeatureGuard, RequireFeature } from '../settings/feature.guard';
 import {
   Body,
   Controller,
@@ -16,7 +17,8 @@ import { TicketAssistanceService } from './ticket-assistance.service';
 import { TicketAssistanceDto } from './ticket-assistance.dto';
 
 @Controller('ticket-assistance')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, FeatureGuard)
+@RequireFeature('aiDraftAssistance')
 @Roles(
   UserRole.EMPLOYEE,
   UserRole.AGENT,

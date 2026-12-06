@@ -82,6 +82,7 @@ let setupDelay = 0, setupFailure = null, setupDeliveryFailed = false
 let requesterDenial = false
 const requests = []
 const mutations = []
+const settings = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID' }
 let user = {
   id: 1,
   displayName: 'Admin user',
@@ -327,6 +328,12 @@ function response(request) {
       !path.startsWith('/ticket-options'),
     'Administrative UI requested ticket data',
   )
+  if (path === '/settings/features') return [200, settings]
+  if (path === '/settings' && request.method === 'PUT') {
+    if (user.role !== 'SUPER_ADMIN') return [403, { message: 'Forbidden' }]
+    Object.assign(settings, body)
+    return [200, settings]
+  }
   if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role))
     return [403, { message: 'Forbidden' }]
   if (request.method !== 'GET') {
@@ -721,7 +728,7 @@ try {
             },
             {
               name: 'Access-Control-Allow-Methods',
-              value: 'GET,POST,PATCH,DELETE,OPTIONS',
+              value: 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
             },
           ],
           body: Buffer.from(JSON.stringify(body)).toString('base64'),
@@ -1513,6 +1520,24 @@ try {
   console.log(
     'PASS: SUPER_ADMIN routing settings, fair strategy explanations, confirmation, active specialty mapping, archived category read-only behavior, and ADMIN denial',
   )
+  {
+    const saved = user
+    user = { ...user, role: 'ADMIN' }
+    await navigate('/admin')
+    await waitText('Administration')
+    assert(!await evaluate(`!!document.querySelector('nav a[href="/admin/settings"]')`), 'only super admins get AI settings')
+    user = { ...user, role: 'SUPER_ADMIN' }
+    await navigate('/admin/settings')
+    await waitText('AI and search settings')
+    assert(await evaluate(`document.querySelector('[aria-label="AI routing suggestions"]').checked === false`))
+    await evaluate(`document.querySelector('[aria-label="AI assistance on new tickets"]').click()`)
+    await waitText('The change applies right away.')
+    assert.equal(settings.aiDraftAssistance, false)
+    await evaluate(`document.querySelector('[aria-label="Keyword only"]').click()`)
+    await until(() => settings.helpSearchMode === 'KEYWORD', 'search mode saved')
+    user = saved
+    console.log('PASS: super admin AI and search switches save immediately; admins do not see them')
+  }
   await navigate('/admin/accounts')
   await waitText('Accounts')
   await action('Create account')

@@ -56,6 +56,8 @@ AI is optional and server-configured through Gemini. Requester assistance first 
 
 AI does not create tickets, assign work, mutate business state, or bypass authorization. Inputs are bounded projections that exclude identity/session data, conversations, notes, attachments, and object keys. Candidate IDs and output schemas are validated. Provider access has bounded process-local quotas; there is no paid fallback or autonomous tool use. AI availability depends on external configuration and provider service, and suggestions may be incomplete or incorrect.
 
+A `SUPER_ADMIN` can switch each AI feature on or off at **AI and search** (`/admin/settings`): AI assistance on new tickets, voice dictation, manager routing suggestions (off by default) and agent solution suggestions. The same page picks hybrid or keyword-only help article search. Switches are stored in the database and apply immediately with no restart. The server rejects a switched-off feature with 403 "Disabled by administration", and the UI disables its button with that tooltip.
+
 ## Authentication and security
 
 The application manages authentication with JWT access tokens and rotating refresh sessions in Secure/HttpOnly cookies according to deployment configuration. Tokens remain in memory on the client and in the refresh cookie; server guards and services check current account/session authority. The backend also applies request validation, rate limits, security headers, CORS restrictions, bounded request bodies, and safe error handling. Initial administrator setup uses a separately configured secret.

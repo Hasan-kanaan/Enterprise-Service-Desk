@@ -1,3 +1,5 @@
+import { useFeature } from '@/hooks/useFeature'
+import { AdminDisabled } from '@/components/AdminDisabled'
 import { useCallback, useState } from 'react'
 import { getApiStatus } from '@/services/api'
 import { useResource } from '@/hooks/useResource'
@@ -47,10 +49,12 @@ export function KnowledgeSuggestionPanel({
   ticketId: number
   canGenerate: boolean
 }) {
+  const enabled = useFeature('aiKnowledgeSuggestions')
   const resource = useResource(
     useCallback(
-      (signal: AbortSignal) => getLatestKnowledgeSuggestion(ticketId, signal),
-      [ticketId],
+      (signal: AbortSignal) =>
+        enabled ? getLatestKnowledgeSuggestion(ticketId, signal) : Promise.resolve(null),
+      [ticketId, enabled],
     ),
   )
   const [generated, setGenerated] = useState<KnowledgeSuggestion | null>(null)
@@ -79,17 +83,19 @@ export function KnowledgeSuggestionPanel({
       <div className="list-heading">
         <h2 id="knowledge-suggestion-title">AI suggestion</h2>
         {canGenerate && (
-          <button
-            className="button secondary"
-            disabled={busy || resource.loading}
-            onClick={() => void generate()}
-          >
-            {busy
-              ? 'Generating...'
-              : suggestion
-                ? 'Generate new suggestion'
-                : 'Get AI suggestion'}
-          </button>
+          <AdminDisabled off={!enabled}>
+            <button
+              className="button secondary"
+              disabled={!enabled || busy || resource.loading}
+              onClick={() => void generate()}
+            >
+              {busy
+                ? 'Generating...'
+                : suggestion
+                  ? 'Generate new suggestion'
+                  : 'Get AI suggestion'}
+            </button>
+          </AdminDisabled>
         )}
       </div>
       {error && (

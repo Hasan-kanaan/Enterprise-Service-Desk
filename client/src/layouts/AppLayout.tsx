@@ -45,6 +45,7 @@ const navigation = {
       to: '/admin/company-knowledge',
       icon: Settings,
     },
+    { label: 'AI and search', to: '/admin/settings', icon: Settings },
   ],
   ADMIN: [
     { label: 'Administration', to: '/admin', icon: LayoutDashboard },

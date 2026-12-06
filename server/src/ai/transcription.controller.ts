@@ -1,3 +1,4 @@
+import { FeatureGuard, RequireFeature } from '../settings/feature.guard';
 import {
   Controller,
   Logger,
@@ -15,7 +16,8 @@ const model =
 export class TranscriptionController {
   private readonly logger = new Logger(TranscriptionController.name);
   @Post('token')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, FeatureGuard)
+  @RequireFeature('aiVoiceDictation')
   async token(@Req() request: { user: { sub: number } }) {
     void request;
     const key = process.env.GEMINI_API_KEY?.trim();

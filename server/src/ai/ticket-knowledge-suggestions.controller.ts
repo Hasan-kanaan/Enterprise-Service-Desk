@@ -1,3 +1,4 @@
+import { FeatureGuard, RequireFeature } from '../settings/feature.guard';
 import {
   Controller,
   Get,
@@ -25,7 +26,8 @@ type AuthenticatedUserRequest = {
 };
 
 @Controller('tickets/:ticketId/knowledge-suggestions')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, FeatureGuard)
+@RequireFeature('aiKnowledgeSuggestions')
 @Roles(UserRole.AGENT, UserRole.MANAGER)
 export class TicketKnowledgeSuggestionsController {
   constructor(

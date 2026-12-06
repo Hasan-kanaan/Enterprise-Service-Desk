@@ -15,6 +15,7 @@ import { UnsubscribePage } from '@/pages/UnsubscribePage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { EmployeeTicketsPage } from '@/pages/EmployeeTicketsPage'
 import { HelpCenterPage } from '@/pages/HelpCenterPage'
+import { SystemSettingsPage } from '@/pages/SystemSettingsPage'
 import { HelpArticlePage } from '@/pages/HelpArticlePage'
 import { HelpArticleEditorPage } from '@/pages/HelpArticleEditorPage'
 
@@ -109,6 +110,7 @@ export function AppRoutes() {
                 element={<OrganizationPage />}
               />
               <Route element={<ProtectedRoute roles={['SUPER_ADMIN']} />}>
+                <Route path="/admin/settings" element={<SystemSettingsPage />} />
                 <Route
                   path="/admin/ticket-routing"
                   element={<TicketRoutingPage />}

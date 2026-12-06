@@ -91,3 +91,16 @@
   border-color: currentColor;
   font-weight: 600;
 }
+.settings-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+}
+.settings-switch input {
+  margin-top: 4px;
+}
+.admin-disabled {
+  display: inline-block;
+  cursor: not-allowed;
+}

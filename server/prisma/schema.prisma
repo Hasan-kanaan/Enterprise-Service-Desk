@@ -1067,3 +1067,20 @@ model HelpArticleFeedback {
   @@id([articleId, userId])
   @@index([articleId, helpful])
 }
+
+enum HelpSearchMode {
+  HYBRID
+  KEYWORD
+}
+
+/// Singleton (id 1) of switches a SUPER_ADMIN controls at runtime.
+model SystemSettings {
+  id                     Int            @id @default(1)
+  aiDraftAssistance      Boolean        @default(true)
+  aiVoiceDictation       Boolean        @default(true)
+  aiRoutingSuggestions   Boolean        @default(false)
+  aiKnowledgeSuggestions Boolean        @default(true)
+  helpSearchMode         HelpSearchMode @default(HYBRID)
+  updatedById            Int?
+  updatedAt              DateTime       @default(now()) @updatedAt
+}

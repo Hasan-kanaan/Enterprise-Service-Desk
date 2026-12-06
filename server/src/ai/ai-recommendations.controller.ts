@@ -1,3 +1,4 @@
+import { FeatureGuard, RequireFeature } from '../settings/feature.guard';
 import {
   Controller,
   Header,
@@ -16,7 +17,8 @@ import { TicketAuthorizationUser } from '../tickets/ticket-authorization.types';
 import { AiRecommendationsService } from './ai-recommendations.service';
 
 @Controller('tickets/:ticketId/ai-suggestions')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard, RolesGuard, FeatureGuard)
+@RequireFeature('aiRoutingSuggestions')
 @Roles(UserRole.MANAGER)
 export class AiRecommendationsController {
   constructor(private readonly recommendations: AiRecommendationsService) {}

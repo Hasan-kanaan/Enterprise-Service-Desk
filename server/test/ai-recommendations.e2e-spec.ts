@@ -30,7 +30,6 @@ describe('Manager AI recommendations (isolated PostgreSQL / HTTP)', () => {
   const prefix = `ai-${randomUUID()}`;
   const ids: Record<string, number> = {},
     tokens: Record<string, string> = {};
-  let originalRoutingEnabled: string | undefined;
   const provider = { generate: jest.fn<Promise<unknown>, [AiInput]>() };
   let limiter = new AiRateLimiter();
   const evidence = { confidence: 0.8, reason: 'VPN issue' };
@@ -53,9 +52,14 @@ describe('Manager AI recommendations (isolated PostgreSQL / HTTP)', () => {
       .patch(`/tickets/${ticket}${path}`)
       .set('Authorization', `Bearer ${tokens.MANAGER}`)
       .send(body);
+  let originalRouting: boolean | undefined;
+  const setRouting = (on: boolean) =>
+    db.systemSettings.upsert({
+      where: { id: 1 },
+      create: { id: 1, aiRoutingSuggestions: on },
+      update: { aiRoutingSuggestions: on },
+    });
   beforeAll(async () => {
-    originalRoutingEnabled = process.env.AI_ROUTING_ENABLED;
-    process.env.AI_ROUTING_ENABLED = 'true';
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(MailProvider)
       .useValue(new FakeMailProvider())
@@ -70,6 +74,9 @@ describe('Manager AI recommendations (isolated PostgreSQL / HTTP)', () => {
     configureTestSecurity(app);
     await app.init();
     db = app.get(PrismaService);
+    originalRouting = (await db.systemSettings.findUnique({ where: { id: 1 } }))
+      ?.aiRoutingSuggestions;
+    await setRouting(true);
     for (const role of [
       ...Object.values(UserRole),
       'other',
@@ -236,19 +243,23 @@ describe('Manager AI recommendations (isolated PostgreSQL / HTTP)', () => {
       if (tag) await db.ticketTag.deleteMany({ where: { id: tag } });
       if (region) await db.region.deleteMany({ where: { id: region } });
     }
+    if (originalRouting === undefined)
+      await db.systemSettings.deleteMany({ where: { id: 1 } });
+    else await setRouting(originalRouting);
     await app?.close();
-    if (originalRoutingEnabled === undefined)
-      delete process.env.AI_ROUTING_ENABLED;
-    else process.env.AI_ROUTING_ENABLED = originalRoutingEnabled;
   });
-  it('does not call the provider while routing suggestions are disabled', async () => {
-    process.env.AI_ROUTING_ENABLED = 'false';
+  it('does not call the provider while an administrator has routing suggestions turned off', async () => {
+    await setRouting(false);
     provider.generate.mockClear();
     try {
-      await post().expect(503);
+      await post().expect(403, {
+        statusCode: 403,
+        message: 'Disabled by administration',
+        error: 'Forbidden',
+      });
       expect(provider.generate).not.toHaveBeenCalled();
     } finally {
-      process.env.AI_ROUTING_ENABLED = 'true';
+      await setRouting(true);
     }
   });
   it('authorized Manager generates without changing any ticket state', async () => {

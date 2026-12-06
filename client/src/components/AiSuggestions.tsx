@@ -1,3 +1,5 @@
+import { useFeature } from '@/hooks/useFeature'
+import { AdminDisabled } from '@/components/AdminDisabled'
 import { useState } from 'react'
 import api, { getApiStatus } from '@/services/api'
 import { updateTicket } from '@/services/tickets.service'
@@ -34,6 +36,7 @@ export function AiSuggestions({
 }) {
   const [result, setResult] = useState<Recommendation | null>(null)
   const [busy, setBusy] = useState(false)
+  const switchedOn = useFeature('aiRoutingSuggestions')
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const stale = !!result && result.ticketUpdatedAt !== ticket.updatedAt
@@ -143,17 +146,19 @@ export function AiSuggestions({
           Take responsibility for this ticket before generating suggestions.
         </p>
       )}
-      <button
-        className="button secondary"
-        disabled={busy || !canGenerate}
-        onClick={() => void generate()}
-      >
-        {busy
-          ? 'Please wait…'
-          : result
-            ? 'Regenerate AI suggestions'
-            : 'Generate AI suggestions'}
-      </button>
+      <AdminDisabled off={!switchedOn}>
+        <button
+          className="button secondary"
+          disabled={!switchedOn || busy || !canGenerate}
+          onClick={() => void generate()}
+        >
+          {busy
+            ? 'Please wait…'
+            : result
+              ? 'Regenerate AI suggestions'
+              : 'Generate AI suggestions'}
+        </button>
+      </AdminDisabled>
       {!permissions.edit && (
         <p className="quiet-note">
           Existing ticket permissions still apply. Take responsibility from

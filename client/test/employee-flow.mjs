@@ -94,6 +94,7 @@ const ownership = {
   team: { id: 8, name: 'Network support' },
   agent: { id: 31, displayName: 'Ali' },
 }
+const features = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID' }
 let tickets = []
 let cycles = []
 let rating = null
@@ -211,6 +212,7 @@ function response(request) {
     return [201, {}]
   }
   if (path.startsWith('/notifications')) return notifications.respond(request, 10)
+  if (path === '/settings/features') return [200, features]
   if (path === '/ticket-options')
     return [
       200,
@@ -927,6 +929,15 @@ try {
   console.log(
     'PASS: unavailable ticket, retry, search-empty and missing-catalog states',
   )
+  features.aiDraftAssistance = false
+  features.aiVoiceDictation = false
+  await navigate('/tickets/new')
+  await until(() => evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.includes('Use AI assistance'))?.disabled === true`), 'AI assistance disabled')
+  assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.includes('Use AI assistance')).closest('.admin-disabled').title`), 'Disabled by administration')
+  assert(await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.includes('Describe by voice'))?.disabled === true`), 'voice disabled')
+  features.aiDraftAssistance = true
+  features.aiVoiceDictation = true
+  console.log('PASS: AI assistance and voice dictation switched off by administration are disabled with a tooltip')
   await navigate('/tickets')
   await waitText('VPN disconnects repeatedly')
   const savedCycles = [...cycles]

@@ -19,6 +19,8 @@ type Article = {
   reviewNote?: string | null;
   current?: { id: number; versionNumber: number; title: string; body: string };
   published?: { id: number; title: string; body: string } | null;
+  myFeedback?: boolean | null;
+  feedback?: { helpful: number; notHelpful: number };
 };
 type Page = { items: Article[] };
 type Version = {
@@ -272,14 +274,8 @@ describe('Help articles (PostgreSQL and HTTP)', () => {
     await vote('admin', false).expect(200);
     await vote('employee', false).expect(200);
     await vote('agent', true).expect(200);
-    expect(
-      ((await article(draft.id, 'employee')) as { myFeedback: boolean })
-        .myFeedback,
-    ).toBe(false);
-    const managed = (await article(draft.id, 'manager')) as {
-      feedback: { helpful: number; notHelpful: number };
-      myFeedback: boolean | null;
-    };
+    expect((await article(draft.id, 'employee')).myFeedback).toBe(false);
+    const managed = await article(draft.id, 'manager');
     expect(managed.feedback).toEqual({ helpful: 1, notHelpful: 2 });
     expect(managed.myFeedback).toBeNull();
     const row = (
