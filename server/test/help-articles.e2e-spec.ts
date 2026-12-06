@@ -15,6 +15,7 @@ type Article = {
   title?: string;
   body?: string;
   status?: string;
+  sourceTicketId?: number | null;
   live?: boolean;
   reviewNote?: string | null;
   current?: { id: number; versionNumber: number; title: string; body: string };
@@ -35,6 +36,7 @@ describe('Help articles (PostgreSQL and HTTP)', () => {
   let users: Record<string, User>;
   let marker: string;
   const sessionIds: Record<string, string> = {};
+  const ticketIds: number[] = [];
   const jwt = new JwtService({ secret: jwtConstants.secret });
   const auth = (who: string) =>
     `Bearer ${jwt.sign({
@@ -117,6 +119,11 @@ describe('Help articles (PostgreSQL and HTTP)', () => {
       data: { currentVersionId: null, publishedVersionId: null },
     });
     await db.helpArticle.deleteMany({ where: { id: { in: articleIds } } });
+    await db.ticket.deleteMany({ where: { id: { in: ticketIds } } });
+    ticketIds.length = 0;
+    await db.ticketCategory.deleteMany({
+      where: { name: { startsWith: 'Printers ' + marker } },
+    });
     await db.user.deleteMany({ where: { id: { in: ids } } });
   });
 
@@ -292,6 +299,53 @@ describe('Help articles (PostgreSQL and HTTP)', () => {
     expect(reader).not.toHaveProperty('feedback');
     await post(`/help/articles/${draft.id}/archive`, 'manager').expect(200);
     await vote('employee', true).expect(404);
+  });
+
+  it('drafts from a resolved ticket only for someone who worked on it', async () => {
+    const categoryId = (
+      await db.ticketCategory.create({ data: { name: `Printers ${marker}` } })
+    ).id;
+    const ticket = (status: 'RESOLVED' | 'IN_PROGRESS') =>
+      db.ticket
+        .create({
+          data: {
+            title: 'Printer offline',
+            description: 'Nothing prints',
+            requesterId: users.employee.id,
+            categoryId,
+            status,
+            resolvedAt: status === 'RESOLVED' ? new Date() : null,
+            assignedAgentId: users.agent.id,
+            allRegions: true,
+            allDepartments: true,
+            workCycles: {
+              create: {
+                sequenceNumber: 1,
+                type: 'ORIGINAL',
+                startedAt: new Date(),
+              },
+            },
+          },
+        })
+        .then(({ id }) => (ticketIds.push(id), id));
+    const resolved = await ticket('RESOLVED');
+    const open = await ticket('IN_PROGRESS');
+    const body = (sourceTicketId: number) => ({
+      title: `Fix the printer ${marker}`,
+      body: 'Turn it off and on.',
+      sourceTicketId,
+    });
+    const { body: draft } = await post(
+      '/help/articles',
+      'agent',
+      body(resolved),
+    ).expect(201);
+    expect((await article((draft as { id: number }).id)).sourceTicketId).toBe(
+      resolved,
+    );
+    // Not resolved yet, or a ticket this manager never worked on.
+    await post('/help/articles', 'agent', body(open)).expect(400);
+    await post('/help/articles', 'manager', body(resolved)).expect(400);
   });
 
   it('validates input', async () => {

@@ -58,6 +58,12 @@ AI does not create tickets, assign work, mutate business state, or bypass author
 
 A `SUPER_ADMIN` can switch each AI feature on or off at **AI and search** (`/admin/settings`): AI assistance on new tickets, voice dictation, manager routing suggestions (off by default) and agent solution suggestions. The same page picks hybrid or keyword-only help article search. Switches are stored in the database and apply immediately with no restart. The server rejects a switched-off feature with 403 "Disabled by administration", and the UI disables its button with that tooltip.
 
+## Help center
+
+Help articles live at `/help`. Agents and managers write drafts; managers review, request changes, publish, archive and restore. Every save keeps a version, and readers only ever see the published version, so edits to a live article wait for review. Readers can answer "Was this helpful?"; support staff see the counts.
+
+On a ticket, agents and managers can **Attach help article** to a reply: it adds a line ending in `/help/<id>`, which shows as an "Open article" link in the conversation. On a resolved or closed ticket, the assigned agent or responsible manager can **Create draft article**, prefilled from the ticket title and resolution; the server only accepts a source ticket that is resolved or closed and that the author worked on.
+
 ## Authentication and security
 
 The application manages authentication with JWT access tokens and rotating refresh sessions in Secure/HttpOnly cookies according to deployment configuration. Tokens remain in memory on the client and in the refresh cookie; server guards and services check current account/session authority. The backend also applies request validation, rate limits, security headers, CORS restrictions, bounded request bodies, and safe error handling. Initial administrator setup uses a separately configured secret.

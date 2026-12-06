@@ -877,6 +877,25 @@ try {
   await fill('[aria-label="Internal note content"]', 'Private draft survives public posting')
   await click('Send message')
   await waitText('Manager public update')
+  {
+    const article = help.articles.find((item) => item.status === 'PUBLISHED')
+    assert(article, 'help flow published an article earlier')
+    await evaluate(`[...document.querySelectorAll('[aria-label="Conversation"] button')].find(b => b.textContent.includes('Attach help article')).click()`)
+    await fill('[aria-label="Conversation"] [aria-label="Search help articles"]', 'vpn')
+    await click('Connect to the VPN from home')
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Message content"]').value`), `Help article: Connect to the VPN from home /help/${article.id}`)
+    await click('Send message')
+    await until(() => evaluate(`!!document.querySelector('[aria-label="Conversation"] a[href="/help/${article.id}"]')`), 'article link in message')
+    assert.equal(await evaluate(`document.querySelector('[aria-label="Conversation"] a[href="/help/${article.id}"]').textContent`), 'Open article')
+    const ticket = tickets.find((t) => t.id === 142)
+    const saved = ticket.status
+    ticket.status = 'RESOLVED'
+    await revalidatePage(evaluate)
+    await until(() => evaluate(`!!document.querySelector('a[href="/help/new?fromTicket=142"]')`), 'create draft article link')
+    ticket.status = saved
+    await revalidatePage(evaluate)
+    console.log('PASS: agents attach a published help article to a reply (sent as a link) and can draft an article from a resolved ticket')
+  }
   await until(() => evaluate(`!!document.querySelector('[aria-label="Internal note content"]')`), 'notes loaded')
   assert.equal(await evaluate(`document.querySelector('[aria-label="Internal note content"]').value`), 'Private draft survives public posting')
   communication.records.push(...Array.from({ length: 61 }, (_, i) => ({ id: 11000 + i, ticketId: 142, kind: 'internal-notes', createdInCycleId: history[142][0].id, author: { id: 99, displayName: 'Other support' }, content: `Older private ${i}`, createdAt: '2020-01-01T00:00:00.000Z', editedAt: null, deletedAt: null, attachments: [] })))

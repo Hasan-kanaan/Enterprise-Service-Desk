@@ -242,6 +242,22 @@ function OperationalTicket({ id }: { id: number }) {
           {(ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') && (
             <TicketRatingPanel ticketId={id} refreshKey={resource.revision} />
           )}
+          {(ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') &&
+            knowledgeAssignee && (
+              <section className="panel detail-body help-from-ticket">
+                <p>
+                  Solved something others will run into? Turn this ticket into
+                  a draft help article. The title and resolution are filled in
+                  for you to edit before review.
+                </p>
+                <Link
+                  className="button secondary"
+                  to={`/help/new?fromTicket=${id}`}
+                >
+                  Create draft article
+                </Link>
+              </section>
+            )}
           <TicketCommunication
               refreshKey={resource.revision}
             ticketId={id}

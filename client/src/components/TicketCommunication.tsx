@@ -12,6 +12,11 @@ import { useResource } from '@/hooks/useResource'
 import { ErrorState, LoadingState } from './TicketUI'
 import { cycleLabel, formatDate } from '@/types/ticketPresentation'
 import type { WorkCycle } from '@/types/tickets'
+import { useAppSelector } from '@/hooks/storeHooks'
+import { articleReference } from '@/services/help.service'
+import { ArticlePicker } from './ArticlePicker'
+import { MessageText } from './MessageText'
+import '@/help.css'
 
 type Entry = {
   id: number
@@ -112,6 +117,8 @@ function CommunicationStream({
     ),
     refreshKey,
   )
+  const role = useAppSelector((state) => state.auth.user?.role)
+  const support = kind === 'messages' && (role === 'AGENT' || role === 'MANAGER')
   const [draft, setDraft] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [draftCycle, setDraftCycle] = useState<number | null>(null)
@@ -364,7 +371,7 @@ function CommunicationStream({
                               {formatDate(record.deletedAt, true)}
                             </p>
                           ) : (
-                            <p className="description">{record.content}</p>
+                            <MessageText text={record.content ?? ''} />
                           )}
                           <AttachmentList
                             files={record.attachments ?? []}
@@ -442,6 +449,21 @@ function CommunicationStream({
                   <p className="small muted">
                     {draft.length}/4000 characters. Plain text.
                   </p>
+                  {support && editing === null && (
+                    <ArticlePicker
+                      disabled={busy}
+                      onPick={(article) => {
+                        const line = articleReference(article)
+                        setDraft((current) =>
+                          (current.trimEnd() ? `${current.trimEnd()}
+
+` : '') + line,
+                        )
+                        if (draftCycle === null)
+                          setDraftCycle(data.currentCycleId)
+                      }}
+                    />
+                  )}
                   {editing === null && (
                     <AttachmentPicker
                       files={files}

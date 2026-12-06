@@ -100,3 +100,13 @@ export const getHelpVersion = async (id: number, versionId: number) =>
   (await api.get<HelpArticleVersion>(`${base}/${id}/versions/${versionId}`)).data
 export const restoreHelpVersion = async (id: number, versionId: number) =>
   (await api.post<ManagedHelpArticle>(`${base}/${id}/versions/${versionId}/restore`)).data
+
+/** Published articles matching a title or body search, for attaching to a reply. */
+export const searchPublishedArticles = async (search: string, signal?: AbortSignal) =>
+  (await api.get<{ items: HelpArticleSummary[] }>(base, {
+    params: { status: 'PUBLISHED', search: search.trim() || undefined, limit: 8 },
+    signal,
+  })).data.items
+/** The line an attached article adds to a reply; message text turns `/help/N` into a link. */
+export const articleReference = (article: Pick<HelpArticleSummary, 'id' | 'title'>) =>
+  `Help article: ${article.title} /help/${article.id}`

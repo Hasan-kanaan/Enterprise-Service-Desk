@@ -11,6 +11,7 @@ import {
   UserRole,
 } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ratingVisibleWhere } from '../tickets/ticket-rating.service';
 import { requireActiveActor, serializable } from '../prisma/transactions';
 import { listPage, listWindow, after } from '../common/list-query';
 import {
@@ -238,6 +239,7 @@ export class HelpArticlesService {
     return serializable(this.prisma, async (db) => {
       await requireActiveActor(db, user);
       await this.checkCategory(db, dto.categoryId);
+      await this.checkSourceTicket(db, user, dto.sourceTicketId);
       const article = await db.helpArticle.create({
         data: {
           authorId: user.id,
@@ -467,6 +469,27 @@ export class HelpArticlesService {
       const article = await db.helpArticle.findUniqueOrThrow({ where: { id } });
       await action(db, article);
     }).then(() => this.get(user, id));
+  }
+
+  /** A draft can only come from a resolved or closed ticket the author worked on. */
+  private async checkSourceTicket(
+    db: Db,
+    user: HelpActor,
+    ticketId?: number | null,
+  ) {
+    if (!ticketId) return;
+    const ticket = await db.ticket.findFirst({
+      where: {
+        id: ticketId,
+        status: { in: ['RESOLVED', 'CLOSED'] },
+        ...ratingVisibleWhere(user),
+      },
+      select: { id: true },
+    });
+    if (!ticket)
+      throw new BadRequestException(
+        'Source ticket not found, not resolved, or not one you worked on',
+      );
   }
 
   private async checkCategory(db: Db, categoryId?: number | null) {
