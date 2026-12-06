@@ -133,7 +133,12 @@ export class HelpArticlesService {
   }
 
   /** Records or changes this person's "Was this helpful?" answer. */
-  async feedback(user: HelpActor, id: number, helpful: boolean) {
+  async feedback(
+    user: HelpActor,
+    id: number,
+    helpful: boolean,
+    fromSuggestion = false,
+  ) {
     await serializable(this.prisma, async (db) => {
       await requireActiveActor(db, user);
       const article = await db.helpArticle.findFirst({
@@ -143,8 +148,9 @@ export class HelpArticlesService {
       if (!article) throw new NotFoundException('Article not found');
       await db.helpArticleFeedback.upsert({
         where: { articleId_userId: { articleId: id, userId: user.id } },
-        create: { articleId: id, userId: user.id, helpful },
-        update: { helpful },
+        create: { articleId: id, userId: user.id, helpful, fromSuggestion },
+        // Once answered from a suggestion, it stays counted that way.
+        update: fromSuggestion ? { helpful, fromSuggestion } : { helpful },
       });
     });
     return { helpful };

@@ -1,3 +1,4 @@
+import { HelpStatsService } from './help-stats.service';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthGuard } from '../auth/auth.guard';
@@ -18,6 +19,7 @@ import { CompanyKnowledgeEmbeddingProvider } from '../company-knowledge/company-
     HelpSearchService,
     HelpSearchLimiter,
     HelpEmbeddingWorker,
+    HelpStatsService,
     {
       provide: CompanyKnowledgeEmbeddingProvider,
       useFactory: () => new CompanyKnowledgeEmbeddingProvider(),

@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import '@/help.css'
@@ -10,6 +10,9 @@ import { Modal } from '@/components/Modal'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
 import { getApiErrorMessage } from '@/services/api'
 import {
+  HELP_SOLVED_CHANNEL,
+  recordHelpOpen,
+  recordHelpSolved,
   getHelpArticle,
   getHelpVersion,
   getHelpVersions,
@@ -22,6 +25,7 @@ import {
   type HelpAction,
   type HelpArticleVersion,
   type ManagedHelpArticle,
+  type PublishedHelpArticle,
 } from '@/services/help.service'
 import { formatDate } from '@/types/ticketPresentation'
 
@@ -38,6 +42,7 @@ export function HelpArticlePage() {
     useCallback((signal: AbortSignal) => getHelpArticle(id, signal), [id]),
   )
   const article = resource.data
+  const fromSuggestion = useSearchParams()[0].get('from') === 'suggestion'
   return (
     <div className="help-article">
       <Link className="text-button" to="/help">
@@ -51,12 +56,7 @@ export function HelpArticlePage() {
         <ManagedArticle article={article} onChanged={resource.reload} />
       ) : (
         article && (
-          <article className="panel">
-            <h1>{article.title}</h1>
-            <p className="muted">Updated {formatDate(article.updatedAt)}</p>
-            <ArticleBody text={article.body} />
-            <HelpfulPrompt articleId={article.id} initial={article.myFeedback} />
-          </article>
+          <ReaderArticle article={article} fromSuggestion={fromSuggestion} />
         )
       )}
     </div>
@@ -254,5 +254,60 @@ function VersionHistory({
         </Modal>
       )}
     </section>
+  )
+}
+
+function ReaderArticle({
+  article,
+  fromSuggestion,
+}: {
+  article: PublishedHelpArticle
+  fromSuggestion: boolean
+}) {
+  const [solved, setSolved] = useState(false)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    // Counting is best effort; reading never depends on it.
+    recordHelpOpen(article.id, fromSuggestion ? 'suggestion' : 'other').catch(() => undefined)
+  }, [article.id, fromSuggestion])
+  const markSolved = async () => {
+    setBusy(true)
+    try {
+      await recordHelpSolved(article.id)
+      setSolved(true)
+      if ('BroadcastChannel' in window) {
+        const channel = new BroadcastChannel(HELP_SOLVED_CHANNEL)
+        channel.postMessage({ articleId: article.id })
+        channel.close()
+      }
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Could not save that'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <article className="panel">
+      <h1>{article.title}</h1>
+      <p className="muted">Updated {formatDate(article.updatedAt)}</p>
+      <ArticleBody text={article.body} />
+      <HelpfulPrompt articleId={article.id} initial={article.myFeedback} fromSuggestion={fromSuggestion} />
+      {fromSuggestion && (
+        <div className="solved-prompt">
+          {solved ? (
+            <p role="status">
+              Glad it's sorted. Your ticket draft was discarded, so nothing was sent to support. You can close this tab.
+            </p>
+          ) : (
+            <>
+              <p className="small muted">Did this fix the problem you were about to report?</p>
+              <button type="button" className="button primary" disabled={busy} onClick={() => void markSolved()}>
+                This solved my problem
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </article>
   )
 }

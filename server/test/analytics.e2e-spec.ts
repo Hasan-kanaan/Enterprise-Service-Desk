@@ -51,7 +51,31 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       'teams',
       'expertise',
       'ratings',
+      'help',
     ]);
+    exactKeys(body.help, [
+      'suggestionOpens',
+      'otherOpens',
+      'ticketsAvoided',
+      'pendingSolved',
+      'helpful',
+      'notHelpful',
+      'suggestionHelpful',
+      'suggestionAnswers',
+      'totalArticles',
+      'articles',
+    ]);
+    body.help.articles.forEach((row) =>
+      exactKeys(row, [
+        'id',
+        'title',
+        'suggestionOpens',
+        'otherOpens',
+        'ticketsAvoided',
+        'helpful',
+        'notHelpful',
+      ]),
+    );
     exactKeys(body.ratings, [
       'count',
       'average',
@@ -133,6 +157,13 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
             visit(item, `${path}.${key}`);
             continue;
           }
+          // Published help articles: their id and title are public content.
+          if (
+            ['.help.articles.id', '.help.articles.title'].includes(
+              `${path}.${key}`,
+            )
+          )
+            continue;
           expect(key).not.toMatch(
             /^(id|.*Id|.*Ids|displayName|email|phone|phoneNumber|jobTitle|activatedAt|emailVerifiedAt|session.*|password.*|role|members|agents|users|manager|teamLead|requester|homeRegion|homeDepartment|userSpecialties|title|description|message.*|content|internalNotes?|attachments?|filename|fileName|storageKey|objectKey|bucket|resolutionSummary|startReason)$/i,
           );

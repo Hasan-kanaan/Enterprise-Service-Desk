@@ -5,7 +5,7 @@ import {
   beginRequestAttempt,
 } from '@/store/requestDraftSlice'
 import { getApiErrorMessage } from '@/services/api'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,6 +14,7 @@ import { ErrorState, LoadingState } from '@/components/TicketUI'
 import { useResource } from '@/hooks/useResource'
 import { createTicket, getTicketOptions } from '@/services/tickets.service'
 import type { TicketInput } from '@/types/tickets'
+import { HELP_SOLVED_CHANNEL } from '@/services/help.service'
 
 export function CreateTicketPage() {
   const dispatch = useAppDispatch()
@@ -30,6 +31,17 @@ export function CreateTicketPage() {
   const priorKey = useAppSelector((state) => state.requestDraft.requestKey)
   const requestKey = useRef(priorKey ?? crypto.randomUUID())
   const navigate = useNavigate()
+  // An article opened from the suggestions solved it in another tab.
+  useEffect(() => {
+    if (!('BroadcastChannel' in window)) return
+    const channel = new BroadcastChannel(HELP_SOLVED_CHANNEL)
+    channel.onmessage = () => {
+      dispatch(clearRequestDraft(userId))
+      toast.success('Glad a help article solved it. Your draft was discarded.')
+      navigate('/tickets')
+    }
+    return () => channel.close()
+  }, [dispatch, navigate, userId])
   const options = useResource(getTicketOptions)
   const [error, setError] = useState<unknown>()
   const save = async (input: TicketInput, files: File[] = []) => {

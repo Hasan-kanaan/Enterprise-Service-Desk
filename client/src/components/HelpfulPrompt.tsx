@@ -5,14 +5,22 @@ import { getApiErrorMessage } from '@/services/api'
 import { sendHelpFeedback } from '@/services/help.service'
 
 /** "Was this helpful?" with Yes/No; the answer can be changed later. */
-export function HelpfulPrompt({ articleId, initial }: { articleId: number; initial: boolean | null }) {
+export function HelpfulPrompt({
+  articleId,
+  initial,
+  fromSuggestion = false,
+}: {
+  articleId: number
+  initial: boolean | null
+  fromSuggestion?: boolean
+}) {
   const [answer, setAnswer] = useState(initial)
   const [busy, setBusy] = useState(false)
   const vote = async (helpful: boolean) => {
     if (busy || helpful === answer) return
     setBusy(true)
     try {
-      await sendHelpFeedback(articleId, helpful)
+      await sendHelpFeedback(articleId, helpful, fromSuggestion)
       setAnswer(helpful)
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'Your answer could not be saved'))

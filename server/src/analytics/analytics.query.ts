@@ -160,3 +160,56 @@ SELECT jsonb_build_object(
     FROM (SELECT * FROM by_agent ORDER BY count DESC, id LIMIT 50) x), '[]'::jsonb))
 ) AS data`;
 }
+
+/**
+ * Help article self-service: opens by source, "Was this helpful?" answers and
+ * tickets avoided (a confirmed "This solved my problem"). Counters are kept per
+ * UTC day, so the window is the last N whole days including today.
+ */
+export function helpSql(from: Date, to: Date) {
+  const fromDay = from.toISOString().slice(0, 10);
+  const toDay = to.toISOString().slice(0, 10);
+  return Prisma.sql`
+WITH s AS (
+  SELECT "articleId", sum("suggestionOpens")::int AS suggestion_opens,
+    sum("otherOpens")::int AS other_opens, sum("solved")::int AS solved
+  FROM "HelpArticleDailyStats"
+  WHERE "day" > ${fromDay}::date AND "day" <= ${toDay}::date
+  GROUP BY 1
+), f AS (
+  SELECT "articleId",
+    count(*) FILTER (WHERE helpful)::int AS helpful,
+    count(*) FILTER (WHERE NOT helpful)::int AS not_helpful,
+    count(*) FILTER (WHERE helpful AND "fromSuggestion")::int AS suggestion_helpful,
+    count(*) FILTER (WHERE "fromSuggestion")::int AS suggestion_answers
+  FROM "HelpArticleFeedback"
+  WHERE "updatedAt" >= ${from} AND "updatedAt" < ${to}
+  GROUP BY 1
+), rows AS (
+  SELECT a.id, v.title,
+    coalesce(s.suggestion_opens, 0) AS suggestion_opens, coalesce(s.other_opens, 0) AS other_opens,
+    coalesce(s.solved, 0) AS solved, coalesce(f.helpful, 0) AS helpful, coalesce(f.not_helpful, 0) AS not_helpful,
+    coalesce(f.suggestion_helpful, 0) AS suggestion_helpful, coalesce(f.suggestion_answers, 0) AS suggestion_answers
+  FROM (SELECT "articleId" FROM s UNION SELECT "articleId" FROM f) used
+  JOIN "HelpArticle" a ON a.id = used."articleId"
+  JOIN "HelpArticleVersion" v ON v.id = coalesce(a."publishedVersionId", a."currentVersionId")
+  LEFT JOIN s ON s."articleId" = a.id
+  LEFT JOIN f ON f."articleId" = a.id
+)
+SELECT jsonb_build_object(
+  'suggestionOpens', (SELECT coalesce(sum(suggestion_opens), 0) FROM rows)::int,
+  'otherOpens', (SELECT coalesce(sum(other_opens), 0) FROM rows)::int,
+  'ticketsAvoided', (SELECT coalesce(sum(solved), 0) FROM rows)::int,
+  'pendingSolved', (SELECT count(*) FROM "HelpSolvedClick")::int,
+  'helpful', (SELECT coalesce(sum(helpful), 0) FROM rows)::int,
+  'notHelpful', (SELECT coalesce(sum(not_helpful), 0) FROM rows)::int,
+  'suggestionHelpful', (SELECT coalesce(sum(suggestion_helpful), 0) FROM rows)::int,
+  'suggestionAnswers', (SELECT coalesce(sum(suggestion_answers), 0) FROM rows)::int,
+  'totalArticles', (SELECT count(*) FROM rows)::int,
+  'articles', coalesce((SELECT jsonb_agg(jsonb_build_object(
+      'id', id, 'title', title, 'suggestionOpens', suggestion_opens, 'otherOpens', other_opens,
+      'ticketsAvoided', solved, 'helpful', helpful, 'notHelpful', not_helpful)
+      ORDER BY suggestion_opens + other_opens DESC, solved DESC, id)
+    FROM (SELECT * FROM rows ORDER BY suggestion_opens + other_opens DESC, solved DESC, id LIMIT 20) top), '[]'::jsonb)
+) AS data`;
+}

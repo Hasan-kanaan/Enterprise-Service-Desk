@@ -43,7 +43,7 @@ export function HelpSuggestions({ text }: { text: string }) {
       <ul>
         {articles.map((article) => (
           <li key={article.id}>
-            <Link to={`/help/${article.id}`} target="_blank" rel="noopener">
+            <Link to={`/help/${article.id}?from=suggestion`} target="_blank" rel="noopener">
               {article.title}
             </Link>
             {article.excerpt && <p className="small muted">{article.excerpt}</p>}

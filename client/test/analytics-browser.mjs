@@ -122,6 +122,18 @@ export function analyticsFixture() {
                   },
                 ],
           },
+          help: {
+            suggestionOpens: empty ? 0 : 12,
+            otherOpens: empty ? 0 : 5,
+            ticketsAvoided: empty ? 0 : 4,
+            pendingSolved: empty ? 0 : 1,
+            helpful: empty ? 0 : 3,
+            notHelpful: empty ? 0 : 1,
+            suggestionHelpful: empty ? 0 : 2,
+            suggestionAnswers: empty ? 0 : 2,
+            totalArticles: empty ? 0 : 1,
+            articles: empty ? [] : [{ id: 7, title: 'Reset your password', suggestionOpens: 12, otherOpens: 5, ticketsAvoided: 4, helpful: 3, notHelpful: 1 }],
+          },
           ratings: {
             count: empty ? 0 : 3,
             average: empty ? null : 3.67,
@@ -288,6 +300,11 @@ export async function analyticsBrowser({
     'average 3.67 / 5',
     'By Agent',
     'Rania',
+    'Help articles',
+    '4 tickets avoided',
+    '75% found helpful (100% when opened from a suggestion)',
+    '1 more are still inside those 24 hours.',
+    'Reset your password',
   ])
     await waitText(text)
   assert.equal(

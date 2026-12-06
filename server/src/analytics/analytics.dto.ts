@@ -31,8 +31,34 @@ export interface AnalyticsRatings {
   agents: { rows: RatingGroup[]; totalGroups: number };
 }
 
+export interface HelpArticleUsage {
+  id: number;
+  title: string;
+  suggestionOpens: number;
+  otherOpens: number;
+  ticketsAvoided: number;
+  helpful: number;
+  notHelpful: number;
+}
+
+export interface AnalyticsHelp {
+  suggestionOpens: number;
+  otherOpens: number;
+  /** Confirmed: "This solved my problem" and no ticket within 24 hours. */
+  ticketsAvoided: number;
+  /** Clicks still inside their 24-hour window. */
+  pendingSolved: number;
+  helpful: number;
+  notHelpful: number;
+  suggestionHelpful: number;
+  suggestionAnswers: number;
+  totalArticles: number;
+  articles: HelpArticleUsage[];
+}
+
 export interface AnalyticsResponse {
   ratings: AnalyticsRatings;
+  help: AnalyticsHelp;
   range: { days: number; from: string; to: string; timezone: 'UTC' };
   current: {
     open: number;

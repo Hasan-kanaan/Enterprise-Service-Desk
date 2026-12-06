@@ -273,6 +273,7 @@ model User {
   helpArticlesPublished             HelpArticle[]                        @relation("HelpArticlePublisher")
   helpArticleVersions               HelpArticleVersion[]
   helpArticleFeedback               HelpArticleFeedback[]
+  helpSolvedClicks                  HelpSolvedClick[]
 
   @@index([role, status, id])
 }
@@ -1001,29 +1002,31 @@ enum HelpArticleStatus {
 /// what readers see. Editing a published article moves it back to DRAFT while
 /// the published version stays live until a manager publishes the new one.
 model HelpArticle {
-  id                 Int                   @id @default(autoincrement())
-  status             HelpArticleStatus     @default(DRAFT)
+  id                 Int                     @id @default(autoincrement())
+  status             HelpArticleStatus       @default(DRAFT)
   authorId           Int
   categoryId         Int?
   sourceTicketId     Int?
-  currentVersionId   Int?                  @unique
-  publishedVersionId Int?                  @unique
-  reviewNote         String?               @db.VarChar(2000)
+  currentVersionId   Int?                    @unique
+  publishedVersionId Int?                    @unique
+  reviewNote         String?                 @db.VarChar(2000)
   submittedAt        DateTime?
   publishedAt        DateTime?
   publishedById      Int?
   archivedAt         DateTime?
-  createdAt          DateTime              @default(now())
-  updatedAt          DateTime              @updatedAt
-  author             User                  @relation("HelpArticleAuthor", fields: [authorId], references: [id], onDelete: Restrict)
-  publishedBy        User?                 @relation("HelpArticlePublisher", fields: [publishedById], references: [id], onDelete: Restrict)
-  category           TicketCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  sourceTicket       Ticket?               @relation(fields: [sourceTicketId], references: [id], onDelete: SetNull)
-  currentVersion     HelpArticleVersion?   @relation("HelpArticleCurrent", fields: [currentVersionId], references: [id], onDelete: Restrict)
-  publishedVersion   HelpArticleVersion?   @relation("HelpArticlePublished", fields: [publishedVersionId], references: [id], onDelete: Restrict)
-  versions           HelpArticleVersion[]  @relation("HelpArticleVersions")
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  author             User                    @relation("HelpArticleAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  publishedBy        User?                   @relation("HelpArticlePublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  category           TicketCategory?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  sourceTicket       Ticket?                 @relation(fields: [sourceTicketId], references: [id], onDelete: SetNull)
+  currentVersion     HelpArticleVersion?     @relation("HelpArticleCurrent", fields: [currentVersionId], references: [id], onDelete: Restrict)
+  publishedVersion   HelpArticleVersion?     @relation("HelpArticlePublished", fields: [publishedVersionId], references: [id], onDelete: Restrict)
+  versions           HelpArticleVersion[]    @relation("HelpArticleVersions")
   embedding          HelpArticleEmbedding?
   feedback           HelpArticleFeedback[]
+  dailyStats         HelpArticleDailyStats[]
+  solvedClicks       HelpSolvedClick[]
 
   @@index([status, updatedAt])
 }
@@ -1069,16 +1072,48 @@ model HelpQueryEmbedding {
 
 /// One "Was this helpful?" answer per person per article; they can change it.
 model HelpArticleFeedback {
+  articleId      Int
+  userId         Int
+  helpful        Boolean
+  /// Answered on an article opened from a ticket suggestion.
+  fromSuggestion Boolean     @default(false)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  article        HelpArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, userId])
+  @@index([articleId, helpful])
+}
+
+/// Per article per UTC day counters: one small row per day an article is used,
+/// instead of a row per view.
+model HelpArticleDailyStats {
+  articleId       Int
+  day             DateTime    @db.Date
+  /// Opened from "Articles that might help" on a new ticket.
+  suggestionOpens Int         @default(0)
+  /// Opened from the help center or a link.
+  otherOpens      Int         @default(0)
+  /// "This solved my problem" with no ticket from that person within 24 hours.
+  solved          Int         @default(0)
+  article         HelpArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, day])
+  @@index([day])
+}
+
+/// A "This solved my problem" click waiting 24 hours to see whether the same
+/// person submits a ticket anyway; then folded into the daily counter and deleted.
+model HelpSolvedClick {
   articleId Int
   userId    Int
-  helpful   Boolean
   createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
   article   HelpArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
   user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([articleId, userId])
-  @@index([articleId, helpful])
+  @@index([createdAt])
 }
 
 enum HelpSearchMode {
@@ -1088,28 +1123,28 @@ enum HelpSearchMode {
 
 /// Singleton (id 1) of switches a SUPER_ADMIN controls at runtime.
 model SystemSettings {
-  id                     Int            @id @default(1)
-  aiDraftAssistance      Boolean        @default(true)
-  aiVoiceDictation       Boolean        @default(true)
-  aiRoutingSuggestions   Boolean        @default(false)
-  aiKnowledgeSuggestions Boolean        @default(true)
-  helpSearchMode         HelpSearchMode @default(HYBRID)
+  id                            Int            @id @default(1)
+  aiDraftAssistance             Boolean        @default(true)
+  aiVoiceDictation              Boolean        @default(true)
+  aiRoutingSuggestions          Boolean        @default(false)
+  aiKnowledgeSuggestions        Boolean        @default(true)
+  helpSearchMode                HelpSearchMode @default(HYBRID)
   /// Resolved tickets close automatically after this many hours.
-  autoCloseAfterHours           Int @default(72)
+  autoCloseAfterHours           Int            @default(72)
   /// Warn the requester this many hours before automatic closing.
-  autoCloseWarningHours         Int @default(24)
+  autoCloseWarningHours         Int            @default(24)
   /// Hours between "waiting on you" reminders.
-  waitingReminderAfterHours     Int @default(48)
+  waitingReminderAfterHours     Int            @default(48)
   /// Reminders per waiting period; 0 turns them off.
-  waitingReminderMax            Int @default(2)
+  waitingReminderMax            Int            @default(2)
   /// Close tickets waiting on the requester after this many hours; 0 turns it off.
-  waitingAutoCloseAfterHours    Int @default(168)
+  waitingAutoCloseAfterHours    Int            @default(168)
   /// Grace period before a notification is also emailed.
-  notificationEmailDelaySeconds Int @default(120)
+  notificationEmailDelaySeconds Int            @default(120)
   /// New (uncached) help-search embeddings per person per hour.
-  helpSearchHourlyLimit         Int @default(20)
+  helpSearchHourlyLimit         Int            @default(20)
   /// New help-search embeddings per day across everyone.
-  helpSearchDailyLimit          Int @default(1000)
-  updatedById            Int?
-  updatedAt              DateTime       @default(now()) @updatedAt
+  helpSearchDailyLimit          Int            @default(1000)
+  updatedById                   Int?
+  updatedAt                     DateTime       @default(now()) @updatedAt
 }

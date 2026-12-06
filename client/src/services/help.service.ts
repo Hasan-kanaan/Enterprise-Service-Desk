@@ -90,8 +90,8 @@ export const runHelpAction = async (id: number, action: HelpAction) =>
   (await api.post<ManagedHelpArticle>(`${base}/${id}/${action}`)).data
 export const requestHelpChanges = async (id: number, note: string) =>
   (await api.post<ManagedHelpArticle>(`${base}/${id}/request-changes`, { note })).data
-export const sendHelpFeedback = async (id: number, helpful: boolean) =>
-  (await api.put<{ helpful: boolean }>(`${base}/${id}/feedback`, { helpful })).data
+export const sendHelpFeedback = async (id: number, helpful: boolean, fromSuggestion = false) =>
+  (await api.put<{ helpful: boolean }>(`${base}/${id}/feedback`, { helpful, ...(fromSuggestion ? { fromSuggestion } : {}) })).data
 export const helpfulShare = ({ helpful, notHelpful }: HelpFeedbackCounts) =>
   helpful + notHelpful ? Math.round((helpful / (helpful + notHelpful)) * 100) : null
 export const getHelpVersions = async (id: number, signal?: AbortSignal) =>
@@ -134,3 +134,21 @@ export async function suggestHelpArticles(text: string, signal?: AbortSignal) {
   suggestionCache.set(key, result)
   return result
 }
+
+export type OpenSource = 'suggestion' | 'other'
+/** Counts an open once per tab session, so reloads don't inflate it. */
+export async function recordHelpOpen(id: number, source: OpenSource) {
+  const key = `help-opened:${id}:${source}`
+  try {
+    if (sessionStorage.getItem(key)) return
+    sessionStorage.setItem(key, '1')
+  } catch {
+    // Storage unavailable: count anyway.
+  }
+  await api.post(`${base}/${id}/opened`, { source })
+}
+export const recordHelpSolved = async (id: number) => {
+  await api.post(`${base}/${id}/solved`)
+}
+/** Tells an open "new ticket" tab that an article solved the problem. */
+export const HELP_SOLVED_CHANNEL = 'help-solved'

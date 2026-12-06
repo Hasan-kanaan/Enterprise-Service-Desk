@@ -71,6 +71,16 @@ export class UpdateHelpArticleDto extends SaveHelpArticleDto {
 export class HelpFeedbackDto {
   @IsBoolean()
   helpful!: boolean;
+
+  /** The article was opened from a suggestion on a new ticket. */
+  @IsOptional()
+  @IsBoolean()
+  fromSuggestion?: boolean;
+}
+
+export class HelpOpenedDto {
+  @IsIn(['suggestion', 'other'])
+  source!: 'suggestion' | 'other';
 }
 
 export class RequestChangesDto {

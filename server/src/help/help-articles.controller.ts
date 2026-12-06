@@ -1,3 +1,4 @@
+import { HelpStatsService } from './help-stats.service';
 import {
   Body,
   Controller,
@@ -16,6 +17,7 @@ import { UserRole } from '../users/user-role.enum';
 import {
   CreateHelpArticleDto,
   HelpFeedbackDto,
+  HelpOpenedDto,
   ListHelpArticlesQuery,
   RequestChangesDto,
   UpdateHelpArticleDto,
@@ -34,7 +36,10 @@ const actor = (request: AuthenticatedRequest): HelpActor => ({
 @Controller('help/articles')
 @UseGuards(AuthGuard)
 export class HelpArticlesController {
-  constructor(private readonly articles: HelpArticlesService) {}
+  constructor(
+    private readonly articles: HelpArticlesService,
+    private readonly stats: HelpStatsService,
+  ) {}
 
   @Get()
   list(
@@ -121,7 +126,33 @@ export class HelpArticlesController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: HelpFeedbackDto,
   ) {
-    return this.articles.feedback(actor(request), id, dto.helpful);
+    return this.articles.feedback(
+      actor(request),
+      id,
+      dto.helpful,
+      dto.fromSuggestion,
+    );
+  }
+
+  /** Counts a reader opening the article (support staff are not counted). */
+  @Post(':id/opened')
+  @HttpCode(204)
+  async opened(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: HelpOpenedDto,
+  ) {
+    await this.stats.recordOpen(actor(request), id, dto.source);
+  }
+
+  /** "This solved my problem" on an article suggested for a new ticket. */
+  @Post(':id/solved')
+  @HttpCode(204)
+  async solved(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    await this.stats.recordSolved(actor(request), id);
   }
 
   @Get(':id/versions')

@@ -4,7 +4,7 @@ import { useResource } from '@/hooks/useResource'
 import { getAnalytics } from '@/services/analytics.service'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
 import { OpenStatusChart } from '@/components/OpenStatusChart'
-import type { AnalyticsRatings, AnalyticsResponse } from '@/types/analytics'
+import type { AnalyticsHelp, AnalyticsRatings, AnalyticsResponse } from '@/types/analytics'
 import '@/analytics.css'
 
 const number = (value: number) => value.toLocaleString()
@@ -153,6 +153,60 @@ function Ratings({ ratings }: { ratings: AnalyticsRatings }) {
       <RatingTable title="By Team" label="team" group={ratings.teams} />
       <RatingTable title="By category" label="category" group={ratings.categories} />
       <RatingTable title="By Agent" label="agent" group={ratings.agents} />
+    </section>
+  )
+}
+
+const share = (yes: number, total: number) =>
+  total ? `${Math.round((yes / total) * 100)}%` : '—'
+
+function HelpUsage({ help }: { help: AnalyticsHelp }) {
+  return (
+    <section className="panel analytics-section" aria-labelledby="analytics-help">
+      <h2 id="analytics-help">Help articles</h2>
+      <p>
+        {number(help.ticketsAvoided)} tickets avoided · {number(help.suggestionOpens)} opens from ticket suggestions ·{' '}
+        {number(help.otherOpens)} other opens · {share(help.helpful, help.helpful + help.notHelpful)} found helpful
+        {help.suggestionAnswers > 0 &&
+          ` (${share(help.suggestionHelpful, help.suggestionAnswers)} when opened from a suggestion)`}
+      </p>
+      <p className="small muted">
+        A ticket counts as avoided when an employee opened a suggested article, chose "This solved my problem" and
+        did not submit a ticket in the next 24 hours. {help.pendingSolved > 0 && `${number(help.pendingSolved)} more are still inside those 24 hours.`}{' '}
+        Opens by support staff are not counted.
+      </p>
+      <LimitNote count={help.articles.length} total={help.totalArticles} />
+      {help.articles.length ? (
+        <div className="analytics-table-wrap" role="region" aria-label="Help article usage" tabIndex={0}>
+          <table>
+            <caption className="sr-only">Help article opens, helpful answers and tickets avoided in the selected period</caption>
+            <thead>
+              <tr>
+                <th scope="col">Article</th>
+                <th scope="col">From suggestions</th>
+                <th scope="col">Other opens</th>
+                <th scope="col">Helpful</th>
+                <th scope="col">Tickets avoided</th>
+              </tr>
+            </thead>
+            <tbody>
+              {help.articles.map((row) => (
+                <tr key={row.id}>
+                  <th scope="row">
+                    <Link to={`/help/${row.id}`}>{row.title}</Link>
+                  </th>
+                  <td>{number(row.suggestionOpens)}</td>
+                  <td>{number(row.otherOpens)}</td>
+                  <td>{share(row.helpful, row.helpful + row.notHelpful)}</td>
+                  <td>{number(row.ticketsAvoided)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="muted">No help article activity in this period.</p>
+      )}
     </section>
   )
 }
@@ -369,6 +423,7 @@ export function AnalyticsPage() {
               not confirmed root causes or supplier attribution.
             </p>
             <Ratings ratings={data.ratings} />
+            <HelpUsage help={data.help} />
             <section className="panel analytics-section">
               <h2>Team workload and capacity</h2>
               <p>

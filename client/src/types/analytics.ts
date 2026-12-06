@@ -21,8 +21,30 @@ export interface AnalyticsRatings {
   categories: { rows: RatingGroup[]; totalGroups: number }
   agents: { rows: RatingGroup[]; totalGroups: number }
 }
+export interface HelpArticleUsage {
+  id: number
+  title: string
+  suggestionOpens: number
+  otherOpens: number
+  ticketsAvoided: number
+  helpful: number
+  notHelpful: number
+}
+export interface AnalyticsHelp {
+  suggestionOpens: number
+  otherOpens: number
+  ticketsAvoided: number
+  pendingSolved: number
+  helpful: number
+  notHelpful: number
+  suggestionHelpful: number
+  suggestionAnswers: number
+  totalArticles: number
+  articles: HelpArticleUsage[]
+}
 export interface AnalyticsResponse {
   ratings: AnalyticsRatings
+  help: AnalyticsHelp
   range: { days: number; from: string; to: string; timezone: 'UTC' }
   current: {
     open: number

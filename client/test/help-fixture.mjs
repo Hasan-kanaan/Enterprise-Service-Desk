@@ -81,7 +81,13 @@ export function helpFixture() {
       if (action === 'feedback' && request.method === 'PUT') {
         if (!live(a)) return [404, { message: 'Article not found' }]
         a.votes.set(user.id, body.helpful)
+        if (body.fromSuggestion) a.fromSuggestion = true
         return [200, { helpful: body.helpful }]
+      }
+      if ((action === 'opened' || action === 'solved') && request.method === 'POST') {
+        if (!live(a)) return [404, { message: 'Article not found' }]
+        a[action] = [...(a[action] ?? []), action === 'opened' ? body.source : user.id]
+        return [200, {}]
       }
       if (!support(user)) return [403, { message: 'Only agents and managers can edit articles' }]
       const manager = user.role === 'MANAGER'
