@@ -25,6 +25,6 @@ import { CompanyKnowledgeEmbeddingProvider } from '../company-knowledge/company-
       useFactory: () => new CompanyKnowledgeEmbeddingProvider(),
     },
   ],
-  exports: [HelpArticlesService],
+  exports: [HelpArticlesService, HelpSearchService],
 })
 export class HelpModule {}

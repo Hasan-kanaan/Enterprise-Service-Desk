@@ -147,6 +147,35 @@ export class HelpSearchService {
   }
 
   /**
+   * Published articles for the agents' AI suggestions on a ticket. With
+   * meaning-based search available only meaning matches count, since a long
+   * ticket shares some word with almost every article; otherwise the best
+   * keyword matches. Uses the same per-person and daily limits.
+   */
+  async articlesForTicket(
+    userId: number,
+    text: string,
+    limit: number,
+  ): Promise<{ id: number; title: string; body: string }[]> {
+    const normalized = normalizeSearchText(text);
+    if (normalized.length < HELP_SUGGESTION_MIN_CHARS) return [];
+    const { helpSearchMode } = await this.settings.get();
+    const [keyword, semantic] = await Promise.all([
+      this.keywordCandidates(normalized),
+      helpSearchMode === 'HYBRID'
+        ? this.semanticCandidates(userId, normalized)
+        : Promise.resolve(null),
+    ]);
+    const bodies = new Map(
+      [...keyword, ...(semantic ?? [])].map((c) => [c.id, c]),
+    );
+    return fuseHelpResults(keyword, semantic ?? [], CANDIDATES)
+      .filter((match) => !semantic || match.matchedBy !== 'keyword')
+      .slice(0, limit)
+      .map((match) => bodies.get(match.id)!);
+  }
+
+  /**
    * Any of the words, ranked by how many match and where: a title match
    * (weight A) counts 2.5 times a body match (weight B). Typo tolerance: a
    * typed word of 4+ letters also searches for the closest word that appears

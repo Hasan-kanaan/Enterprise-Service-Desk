@@ -1,6 +1,7 @@
 import { useFeature } from '@/hooks/useFeature'
 import { AdminDisabled } from '@/components/AdminDisabled'
 import { useCallback, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { getApiStatus } from '@/services/api'
 import { useResource } from '@/hooks/useResource'
 import {
@@ -168,12 +169,20 @@ function SuggestionBody({ suggestion }: { suggestion: KnowledgeSuggestion }) {
               >
                 <details>
                   <summary>
+                    {citation.helpArticleId != null && (
+                      <span className="small muted">Help article: </span>
+                    )}
                     <strong>{citation.documentTitle}</strong>
                     {citation.sectionPath.length > 0 &&
                       ` / ${citation.sectionPath.join(' / ')}`}
                     {pagesLabel(citation) && ` (${pagesLabel(citation)})`}
                   </summary>
                   <blockquote>{citation.excerpt}</blockquote>
+                  {citation.helpArticleId != null && (
+                    <Link to={`/help/${citation.helpArticleId}`} target="_blank" rel="noopener">
+                      Open the article (you can share this link with the requester)
+                    </Link>
+                  )}
                 </details>
               </li>
             ))}

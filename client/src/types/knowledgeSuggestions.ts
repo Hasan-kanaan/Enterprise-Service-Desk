@@ -1,7 +1,9 @@
 export type KnowledgeSuggestionBasis = 'KNOWLEDGE' | 'MIXED' | 'GENERAL'
 export type KnowledgeCitation = {
   number: number
-  documentId: number
+  /** Set when the source is a published help article instead of a document. */
+  helpArticleId?: number
+  documentId?: number
   versionId: number
   chunkId: number
   documentTitle: string

@@ -6,6 +6,7 @@ import { JwtService } from '@nestjs/jwt';
 import request from './http-test';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
+import { HelpSearchService } from '../src/help/help-search.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { jwtConstants } from '../src/auth/auth.constants';
 import { CompanyKnowledgeEmbeddingProvider } from '../src/company-knowledge/company-knowledge-embedding.provider';
@@ -206,6 +207,24 @@ describe('Help article suggestions (PostgreSQL and HTTP)', () => {
       id: ids.printerTitle,
       matchedBy: 'both',
     });
+  });
+
+  it('gives agents AI only meaning matches in hybrid mode, keyword matches otherwise', async () => {
+    const search = app.get(HelpSearchService);
+    const mine = (rows: { id: number }[]) =>
+      rows.map((r) => r.id).filter((id) => Object.values(ids).includes(id));
+    await mode('HYBRID');
+    const text = 'I cannot reach work systems from my house';
+    const hybrid = await search.articlesForTicket(users.agent.id, text, 2);
+    expect(mine(hybrid)[0]).toBe(ids.vpn);
+    expect(hybrid[0].body.length).toBeGreaterThan(0);
+    await mode('KEYWORD');
+    const keyword = await search.articlesForTicket(
+      users.agent.id,
+      'my printer keeps showing an error light',
+      2,
+    );
+    expect(mine(keyword)).toEqual([ids.printerTitle, ids.printerBody]);
   });
 
   it('tolerates typos in keyword mode', async () => {

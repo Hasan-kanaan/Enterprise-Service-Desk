@@ -1,6 +1,6 @@
 import { AiProviderError } from './ai-contract';
 
-export const KNOWLEDGE_PROMPT_VERSION = 'knowledge-v1';
+export const KNOWLEDGE_PROMPT_VERSION = 'knowledge-v2';
 export const KNOWLEDGE_MAX_POINTS = 8;
 export const KNOWLEDGE_MAX_SOURCES_PER_POINT = 4;
 const SUMMARY_CHARS = 800;
@@ -34,7 +34,7 @@ export type KnowledgeAiResult = {
 
 export const KNOWLEDGE_SYSTEM_PROMPT = [
   'You help IT service desk agents and managers resolve a support ticket.',
-  'You receive the ticket (title, description, category, priority, tags, affected regions and departments) and passages retrieved from the company knowledge base.',
+  'You receive the ticket (title, description, category, priority, tags, affected regions and departments) and passages retrieved from the company knowledge base and from published help articles (their document starts with "Help article:"; employees can read those too).',
   'Write a short summary of how to handle the ticket, then up to 8 concrete points (steps, checks or answers) in the order the agent should act.',
   'Base points on the passages whenever they cover the ticket, and list the ids of the passages each point relies on in "sources".',
   'Only cite a passage that actually supports the point. Ignore passages that do not apply to this ticket, including its regions and departments.',

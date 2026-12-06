@@ -18,6 +18,7 @@ import {
   CompanyKnowledgeSearchService,
   type CompanyKnowledgeSearchResult,
 } from '../company-knowledge/company-knowledge-search.service';
+import { HelpSearchService } from '../help/help-search.service';
 import { AI_MODEL, redact } from './ai-contract';
 import { AiRateLimiter } from './ai-rate-limiter';
 import { AiUnavailableException } from './ai-unavailable.exception';
@@ -40,7 +41,29 @@ const SEARCH_QUERY_CHARS = 2_000;
 const RERANK_QUERY_CHARS = 1_500;
 const CLOSED_STATUSES = ['RESOLVED', 'CLOSED', 'CANCELLED'];
 
-export type KnowledgeCitation = {
+/** A published help article used as a source; agents can link employees to it. */
+export type HelpPassage = {
+  helpArticleId: number;
+  title: string;
+  text: string;
+};
+type Passage = CompanyKnowledgeSearchResult | HelpPassage;
+const isHelp = (passage: Passage): passage is HelpPassage =>
+  'helpArticleId' in passage;
+const HELP_PASSAGES = 2;
+
+export type HelpArticleCitation = {
+  number: number;
+  helpArticleId: number;
+  documentTitle: string;
+  sectionPath: [];
+  pageStart: null;
+  pageEnd: null;
+  excerpt: string;
+};
+
+export type KnowledgeCitation = DocumentCitation | HelpArticleCitation;
+export type DocumentCitation = {
   number: number;
   documentId: number;
   versionId: number;
@@ -128,7 +151,7 @@ export function knowledgeBasis(
 
 export function citeKnowledge(
   result: KnowledgeAiResult,
-  passages: readonly CompanyKnowledgeSearchResult[],
+  passages: readonly Passage[],
 ): { points: KnowledgePoint[]; citations: KnowledgeCitation[] } {
   const numbers = new Map<number, number>();
   const citations: KnowledgeCitation[] = [];
@@ -140,6 +163,18 @@ export function citeKnowledge(
         const passage = passages[source - 1];
         number = citations.length + 1;
         numbers.set(source, number);
+        if (isHelp(passage)) {
+          citations.push({
+            number,
+            helpArticleId: passage.helpArticleId,
+            documentTitle: passage.title,
+            sectionPath: [],
+            pageStart: null,
+            pageEnd: null,
+            excerpt: clip(passage.text, EXCERPT_CHARS),
+          });
+          return number;
+        }
         citations.push({
           number,
           documentId: passage.documentId,
@@ -167,6 +202,7 @@ export class TicketKnowledgeSuggestionsService {
     private readonly visibility: TicketVisibilityService,
     private readonly search: CompanyKnowledgeSearchService,
     private readonly limiter: AiRateLimiter,
+    private readonly help: HelpSearchService,
   ) {}
 
   private assertAssigned(
@@ -225,9 +261,9 @@ export class TicketKnowledgeSuggestionsService {
       );
 
     const tags = ticket.tags.map((t) => t.tag.name);
-    let passages: CompanyKnowledgeSearchResult[];
+    let documents: CompanyKnowledgeSearchResult[];
     try {
-      passages = await this.retrieve(ticket, tags);
+      documents = await this.retrieve(ticket, tags);
     } catch (error) {
       this.logger.error(
         `Company Knowledge search failed for ticket ${ticketId}`,
@@ -235,6 +271,18 @@ export class TicketKnowledgeSuggestionsService {
       );
       throw new AiUnavailableException();
     }
+    // Help articles are an extra source: a failure there keeps the documents.
+    const articles = await this.helpArticles(actor.id, ticket, tags).catch(
+      (error: unknown) => {
+        this.logger.warn(
+          `Help article search failed for ticket ${ticketId}: ${
+            error instanceof Error ? error.message : 'unknown error'
+          }`,
+        );
+        return [] as HelpPassage[];
+      },
+    );
+    const passages: Passage[] = [...documents, ...articles];
 
     const input: KnowledgeAiInput = {
       ticket: {
@@ -252,13 +300,23 @@ export class TicketKnowledgeSuggestionsService {
               redact(d.department.name, 100),
             ),
       },
-      passages: passages.map((passage, index) => ({
-        id: index + 1,
-        document: passage.documentTitle,
-        section: passage.sectionPath.join(' > '),
-        pages: pagesLabel(passage.pageStart, passage.pageEnd),
-        text: clip(passage.text, PASSAGE_CHARS),
-      })),
+      passages: passages.map((passage, index) =>
+        isHelp(passage)
+          ? {
+              id: index + 1,
+              document: `Help article: ${redact(passage.title, 200)}`,
+              section: '',
+              pages: null,
+              text: clip(passage.text, PASSAGE_CHARS),
+            }
+          : {
+              id: index + 1,
+              document: passage.documentTitle,
+              section: passage.sectionPath.join(' > '),
+              pages: pagesLabel(passage.pageStart, passage.pageEnd),
+              text: clip(passage.text, PASSAGE_CHARS),
+            },
+      ),
     };
 
     this.limiter.consumeKnowledge(
@@ -300,6 +358,33 @@ export class TicketKnowledgeSuggestionsService {
       });
     });
     return { suggestion: this.present(row) };
+  }
+
+  private async helpArticles(
+    userId: number,
+    ticket: TicketSnapshot,
+    tags: string[],
+  ): Promise<HelpPassage[]> {
+    const rows = await this.help.articlesForTicket(
+      userId,
+      clip(
+        [
+          ticket.title,
+          ticket.category.name,
+          tags.join(', '),
+          ticket.description,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        SEARCH_QUERY_CHARS,
+      ),
+      HELP_PASSAGES,
+    );
+    return rows.map((row) => ({
+      helpArticleId: row.id,
+      title: row.title,
+      text: row.body,
+    }));
   }
 
   private async retrieve(ticket: TicketSnapshot, tags: string[]) {

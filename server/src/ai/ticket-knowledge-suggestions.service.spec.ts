@@ -11,6 +11,7 @@ import type {
   CompanyKnowledgeSearchService,
 } from '../company-knowledge/company-knowledge-search.service';
 import { AiProviderError } from './ai-contract';
+import { HelpSearchService } from '../help/help-search.service';
 import { AiRateLimiter } from './ai-rate-limiter';
 import { AiUnavailableException } from './ai-unavailable.exception';
 import * as gemini from './gemini.provider';
@@ -106,7 +107,9 @@ describe('citeKnowledge', () => {
       [passage(1), passage(2), passage(3)],
     );
     expect(points.map((point) => point.sources)).toEqual([[1], [2, 1], []]);
-    expect(citations.map((c) => [c.number, c.chunkId])).toEqual([
+    expect(
+      citations.map((c) => [c.number, 'chunkId' in c && c.chunkId]),
+    ).toEqual([
       [1, 3],
       [2, 1],
     ]);
@@ -154,6 +157,8 @@ describe('TicketKnowledgeSuggestionsService', () => {
       results?: CompanyKnowledgeSearchResult[];
       reranked?: boolean;
       searchFails?: boolean;
+      articles?: { id: number; title: string; body: string }[];
+      helpFails?: boolean;
     } = {},
   ) {
     const create = jest.fn(({ data }: { data: Record<string, unknown> }) =>
@@ -185,13 +190,19 @@ describe('TicketKnowledgeSuggestionsService', () => {
           }),
     );
     const limiter = new AiRateLimiter();
+    const articlesForTicket = jest.fn(() =>
+      options.helpFails
+        ? Promise.reject(new Error('help down'))
+        : Promise.resolve(options.articles ?? []),
+    );
     const service = new TicketKnowledgeSuggestionsService(
       prisma,
       { buildWhere: () => ({}) } as unknown as TicketVisibilityService,
       { search } as unknown as CompanyKnowledgeSearchService,
       limiter,
+      { articlesForTicket } as unknown as HelpSearchService,
     );
-    return { service, search, create, db };
+    return { service, search, create, db, articlesForTicket };
   }
 
   let requestGemini: jest.SpyInstance;
@@ -207,6 +218,53 @@ describe('TicketKnowledgeSuggestionsService', () => {
     requestGemini = jest.spyOn(gemini, 'requestGeminiJson');
   });
   afterEach(() => jest.restoreAllMocks());
+
+  it('adds published help articles as sources and cites them by article', async () => {
+    requestGemini.mockResolvedValue({
+      summary: 'Reset the VPN profile.',
+      points: [{ text: 'Follow the VPN reset article.', sources: [2] }],
+    });
+    const { service, articlesForTicket, create } = makeService({
+      results: [passage(1, 3)],
+      articles: [{ id: 42, title: 'Reset your VPN', body: 'Open the client…' }],
+    });
+    const { suggestion } = await service.generate(5, agent);
+    expect(articlesForTicket).toHaveBeenCalledWith(
+      7,
+      expect.stringContaining('VPN keeps disconnecting'),
+      2,
+    );
+    const [input] = requestGemini.mock.calls[0] as [{ passages: unknown[] }];
+    expect(input.passages[1]).toEqual({
+      id: 2,
+      document: 'Help article: Reset your VPN',
+      section: '',
+      pages: null,
+      text: 'Open the client…',
+    });
+    expect(suggestion.citations).toEqual([
+      expect.objectContaining({
+        number: 1,
+        helpArticleId: 42,
+        documentTitle: 'Reset your VPN',
+      }),
+    ]);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ basis: 'KNOWLEDGE' }) as unknown,
+      }),
+    );
+  });
+
+  it('keeps company documents when the help article search fails', async () => {
+    requestGemini.mockResolvedValue({
+      summary: 'Update the VPN client.',
+      points: [{ text: 'Install the latest client.', sources: [1] }],
+    });
+    const { service } = makeService({ helpFails: true });
+    const { suggestion } = await service.generate(5, agent);
+    expect(suggestion.citations).toHaveLength(1);
+  });
 
   it('searches with the ticket, sends relevant passages to Gemini and saves the answer', async () => {
     requestGemini.mockResolvedValue({
@@ -249,7 +307,7 @@ describe('TicketKnowledgeSuggestionsService', () => {
           ticketId: 5,
           requestedById: 7,
           basis: 'MIXED',
-          promptVersion: 'knowledge-v1',
+          promptVersion: 'knowledge-v2',
         }) as unknown,
       }),
     );

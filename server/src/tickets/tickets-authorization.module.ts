@@ -31,6 +31,7 @@ import { TicketAssistanceService } from '../ai/ticket-assistance.service';
 import { TicketAssistanceController } from '../ai/ticket-assistance.controller';
 import { TicketKnowledgeSuggestionsController } from '../ai/ticket-knowledge-suggestions.controller';
 import { TicketKnowledgeSuggestionsService } from '../ai/ticket-knowledge-suggestions.service';
+import { HelpModule } from '../help/help.module';
 import { CompanyKnowledgeModule } from '../company-knowledge/company-knowledge.module';
 import {
   AiRecommendationProvider,
@@ -43,6 +44,7 @@ import { TicketRatingService } from './ticket-rating.service';
   imports: [
     JwtModule.register({ secret: jwtConstants.secret }),
     CompanyKnowledgeModule,
+    HelpModule,
   ],
   controllers: [
     TicketAssistanceController,
