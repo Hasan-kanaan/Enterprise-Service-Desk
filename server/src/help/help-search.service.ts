@@ -10,6 +10,8 @@ export const HELP_SUGGESTION_LIMIT = 5;
 const CANDIDATES = 20;
 const RRF_K = 60;
 const MAX_TEXT = 2000;
+/** How close a typed word must be to an article word to count as a typo of it. */
+const TYPO_SIMILARITY = 0.45;
 
 const positiveInt = (value: string | undefined, fallback: number) => {
   const parsed = Number(value);
@@ -17,7 +19,7 @@ const positiveInt = (value: string | undefined, fallback: number) => {
 };
 /** New (uncached) search texts one person may embed per hour. */
 export const helpSearchUserHourlyLimit = () =>
-  positiveInt(process.env.HELP_SEARCH_USER_EMBEDDINGS_PER_HOUR, 60);
+  positiveInt(process.env.HELP_SEARCH_USER_EMBEDDINGS_PER_HOUR, 20);
 /** New search texts embedded per day across everyone; then keyword only. */
 export const helpSearchDailyLimit = () =>
   positiveInt(process.env.HELP_SEARCH_DAILY_EMBEDDINGS, 1000);
@@ -149,12 +151,39 @@ export class HelpSearchService {
 
   /**
    * Any of the words, ranked by how many match and where: a title match
-   * (weight A) counts 2.5 times a body match (weight B).
+   * (weight A) counts 2.5 times a body match (weight B). Typo tolerance: a
+   * typed word of 4+ letters also searches for the closest word that appears
+   * in published articles (trigram similarity), so "pasword" finds "password".
    */
   private keywordCandidates(text: string) {
     return this.prisma.$queryRaw<Candidate[]>`
-      WITH search AS (
-        SELECT replace(plainto_tsquery('english', ${text})::text, ' & ', ' | ')::tsquery AS terms
+      WITH vocabulary AS (
+        SELECT word FROM ts_stat($$
+          SELECT to_tsvector('simple', version."title" || ' ' || version."body")
+          FROM "HelpArticle" article
+          JOIN "HelpArticleVersion" version ON version."id" = article."publishedVersionId"
+          WHERE article."status" <> 'ARCHIVED'
+        $$)
+      ),
+      typed AS (
+        SELECT DISTINCT term
+        FROM unnest(regexp_split_to_array(${text}, '[^[:alnum:]]+')) AS term
+        WHERE length(term) >= 4
+        LIMIT 40
+      ),
+      corrected AS (
+        SELECT DISTINCT ON (typed.term) vocabulary.word
+        FROM typed
+        JOIN vocabulary
+          ON public.similarity(vocabulary.word, typed.term) >= ${TYPO_SIMILARITY}
+        ORDER BY typed.term, public.similarity(vocabulary.word, typed.term) DESC
+      ),
+      search AS (
+        SELECT replace(
+          plainto_tsquery(
+            'english',
+            ${text} || ' ' || coalesce((SELECT string_agg(word, ' ') FROM corrected), '')
+          )::text, ' & ', ' | ')::tsquery AS terms
       )
       SELECT article."id", version."title", version."body"
       FROM "HelpArticle" article

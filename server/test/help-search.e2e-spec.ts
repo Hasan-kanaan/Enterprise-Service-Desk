@@ -208,6 +208,18 @@ describe('Help article suggestions (PostgreSQL and HTTP)', () => {
     });
   });
 
+  it('tolerates typos in keyword mode', async () => {
+    await mode('KEYWORD');
+    const result = await suggest('my pasword stoped working this morning');
+    expect(result.articles[0]).toMatchObject({
+      id: ids.password,
+      matchedBy: 'keyword',
+    });
+    expect(
+      (await suggest('the printr jamed with paper again')).articles[0].id,
+    ).toBe(ids.printerTitle);
+  });
+
   it('ignores short text', async () => {
     const result = await suggest('printer');
     expect(result.articles).toEqual([]);
