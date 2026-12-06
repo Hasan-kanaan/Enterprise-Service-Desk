@@ -174,6 +174,7 @@ describe('Help articles (PostgreSQL and HTTP)', () => {
       categoryId: null,
       publishedAt: expect.any(String) as string,
       updatedAt: expect.any(String) as string,
+      myFeedback: null,
     });
     expect(await listIds('employee')).toContain(draft.id);
   });
@@ -258,6 +259,43 @@ describe('Help articles (PostgreSQL and HTTP)', () => {
     expect(await listIds('agent', `&status=DRAFT&search=${marker}`)).toEqual([
       draft.id,
     ]);
+  });
+
+  it('records one changeable "Was this helpful?" answer per person', async () => {
+    const draft = await create();
+    const vote = (who: string, helpful: unknown) =>
+      put(`/help/articles/${draft.id}/feedback`, who, { helpful });
+    await vote('employee', true).expect(404);
+    await publish(draft.id);
+    await vote('employee', 'yes').expect(400);
+    await vote('employee', true).expect(200, { helpful: true });
+    await vote('admin', false).expect(200);
+    await vote('employee', false).expect(200);
+    await vote('agent', true).expect(200);
+    expect(
+      ((await article(draft.id, 'employee')) as { myFeedback: boolean })
+        .myFeedback,
+    ).toBe(false);
+    const managed = (await article(draft.id, 'manager')) as {
+      feedback: { helpful: number; notHelpful: number };
+      myFeedback: boolean | null;
+    };
+    expect(managed.feedback).toEqual({ helpful: 1, notHelpful: 2 });
+    expect(managed.myFeedback).toBeNull();
+    const row = (
+      (await get('/help/articles?limit=100', 'agent').expect(200)).body as {
+        items: { id: number; feedback?: unknown }[];
+      }
+    ).items.find((a) => a.id === draft.id);
+    expect(row?.feedback).toEqual({ helpful: 1, notHelpful: 2 });
+    const reader = (
+      (await get('/help/articles?limit=100', 'employee').expect(200)).body as {
+        items: { id: number; feedback?: unknown }[];
+      }
+    ).items.find((a) => a.id === draft.id);
+    expect(reader).not.toHaveProperty('feedback');
+    await post(`/help/articles/${draft.id}/archive`, 'manager').expect(200);
+    await vote('employee', true).expect(404);
   });
 
   it('validates input', async () => {

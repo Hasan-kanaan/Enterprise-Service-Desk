@@ -15,6 +15,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { UserRole } from '../users/user-role.enum';
 import {
   CreateHelpArticleDto,
+  HelpFeedbackDto,
   ListHelpArticlesQuery,
   RequestChangesDto,
   UpdateHelpArticleDto,
@@ -112,6 +113,15 @@ export class HelpArticlesController {
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.articles.restore(actor(request), id);
+  }
+
+  @Put(':id/feedback')
+  feedback(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: HelpFeedbackDto,
+  ) {
+    return this.articles.feedback(actor(request), id, dto.helpful);
   }
 
   @Get(':id/versions')

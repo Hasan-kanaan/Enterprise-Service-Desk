@@ -96,11 +96,57 @@ export class HelpArticlesService {
       orderBy: { id: 'desc' },
       select: summarySelect,
     });
+    const counts = support
+      ? await this.feedbackCounts(rows.map((row) => row.id))
+      : new Map<number, { helpful: number; notHelpful: number }>();
     return listPage(
-      rows.map((row) => this.summary(user, row)),
+      rows.map((row) => ({
+        ...this.summary(user, row),
+        ...(support
+          ? { feedback: counts.get(row.id) ?? { helpful: 0, notHelpful: 0 } }
+          : {}),
+      })),
       limit,
       false,
     );
+  }
+
+  private async feedbackCounts(articleIds: number[]) {
+    const counts = new Map<number, { helpful: number; notHelpful: number }>();
+    if (!articleIds.length) return counts;
+    const groups = await this.prisma.helpArticleFeedback.groupBy({
+      by: ['articleId', 'helpful'],
+      where: { articleId: { in: articleIds } },
+      _count: { _all: true },
+    });
+    for (const group of groups) {
+      const entry = counts.get(group.articleId) ?? {
+        helpful: 0,
+        notHelpful: 0,
+      };
+      if (group.helpful) entry.helpful = group._count._all;
+      else entry.notHelpful = group._count._all;
+      counts.set(group.articleId, entry);
+    }
+    return counts;
+  }
+
+  /** Records or changes this person's "Was this helpful?" answer. */
+  async feedback(user: HelpActor, id: number, helpful: boolean) {
+    await serializable(this.prisma, async (db) => {
+      await requireActiveActor(db, user);
+      const article = await db.helpArticle.findFirst({
+        where: { id, ...liveWhere },
+        select: { id: true },
+      });
+      if (!article) throw new NotFoundException('Article not found');
+      await db.helpArticleFeedback.upsert({
+        where: { articleId_userId: { articleId: id, userId: user.id } },
+        create: { articleId: id, userId: user.id, helpful },
+        update: { helpful },
+      });
+    });
+    return { helpful };
   }
 
   private summary(
@@ -146,6 +192,11 @@ export class HelpArticlesService {
     if (!article || (!isSupport(user.role) && !live))
       throw new NotFoundException('Article not found');
     const published = article.publishedVersion;
+    const mine = await this.prisma.helpArticleFeedback.findUnique({
+      where: { articleId_userId: { articleId: id, userId: user.id } },
+      select: { helpful: true },
+    });
+    const myFeedback = mine?.helpful ?? null;
     if (!isSupport(user.role))
       return {
         id: article.id,
@@ -154,7 +205,12 @@ export class HelpArticlesService {
         categoryId: article.categoryId,
         publishedAt: article.publishedAt,
         updatedAt: published!.createdAt,
+        myFeedback,
       };
+    const feedback = (await this.feedbackCounts([id])).get(id) ?? {
+      helpful: 0,
+      notHelpful: 0,
+    };
     return {
       id: article.id,
       status: article.status,
@@ -172,6 +228,8 @@ export class HelpArticlesService {
       current: article.currentVersion,
       published,
       canPublish: user.role === UserRole.MANAGER,
+      myFeedback,
+      feedback,
     };
   }
 

@@ -11,7 +11,9 @@ export type HelpArticleSummary = {
   status?: HelpArticleStatus
   live?: boolean
   author?: Person
+  feedback?: HelpFeedbackCounts
 }
+export type HelpFeedbackCounts = { helpful: number; notHelpful: number }
 export type HelpArticleVersion = {
   id: number
   versionNumber: number
@@ -28,6 +30,7 @@ export type PublishedHelpArticle = {
   categoryId: number | null
   publishedAt: string
   updatedAt: string
+  myFeedback: boolean | null
 }
 /** What support staff get. */
 export type ManagedHelpArticle = {
@@ -47,6 +50,8 @@ export type ManagedHelpArticle = {
   current: HelpArticleVersion
   published: HelpArticleVersion | null
   canPublish: boolean
+  myFeedback: boolean | null
+  feedback: HelpFeedbackCounts
 }
 export type HelpArticle = PublishedHelpArticle | ManagedHelpArticle
 export const isManaged = (a: HelpArticle): a is ManagedHelpArticle => 'status' in a
@@ -85,6 +90,10 @@ export const runHelpAction = async (id: number, action: HelpAction) =>
   (await api.post<ManagedHelpArticle>(`${base}/${id}/${action}`)).data
 export const requestHelpChanges = async (id: number, note: string) =>
   (await api.post<ManagedHelpArticle>(`${base}/${id}/request-changes`, { note })).data
+export const sendHelpFeedback = async (id: number, helpful: boolean) =>
+  (await api.put<{ helpful: boolean }>(`${base}/${id}/feedback`, { helpful })).data
+export const helpfulShare = ({ helpful, notHelpful }: HelpFeedbackCounts) =>
+  helpful + notHelpful ? Math.round((helpful / (helpful + notHelpful)) * 100) : null
 export const getHelpVersions = async (id: number, signal?: AbortSignal) =>
   (await api.get<HelpVersionEntry[]>(`${base}/${id}/versions`, { signal })).data
 export const getHelpVersion = async (id: number, versionId: number) =>

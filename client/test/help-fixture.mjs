@@ -7,6 +7,10 @@ export function helpFixture() {
   const support = (user) => user.role === 'AGENT' || user.role === 'MANAGER'
   const person = (user) => ({ id: user.id, displayName: user.displayName ?? `User ${user.id}` })
   const version = (a, id) => a.versions.find((v) => v.id === id) ?? null
+  const counts = (a) => ({
+    helpful: [...a.votes.values()].filter(Boolean).length,
+    notHelpful: [...a.votes.values()].filter((v) => !v).length,
+  })
   const live = (a) => a.publishedVersionId !== null && a.status !== 'ARCHIVED'
   const managed = (a, user) => ({
     id: a.id, status: a.status, live: live(a), categoryId: a.categoryId, sourceTicketId: a.sourceTicketId,
@@ -14,6 +18,8 @@ export function helpFixture() {
     archivedAt: null, createdAt: a.createdAt, updatedAt: a.updatedAt,
     current: version(a, a.currentVersionId), published: version(a, a.publishedVersionId),
     canPublish: user.role === 'MANAGER',
+    myFeedback: a.votes.get(user.id) ?? null,
+    feedback: counts(a),
   })
   const addVersion = (a, user, title, body) => {
     const v = { id: nextVersion++, versionNumber: a.versions.length + 1, title, body, createdAt: now(), createdBy: person(user) }
@@ -26,7 +32,7 @@ export function helpFixture() {
     requests: [],
     seed(user, title, body, published = true) {
       const a = { id: nextId++, status: 'DRAFT', categoryId: null, sourceTicketId: null, reviewNote: null, author: person(user),
-        publishedAt: null, publishedVersionId: null, currentVersionId: null, createdAt: now(), updatedAt: now(), versions: [] }
+        publishedAt: null, publishedVersionId: null, currentVersionId: null, createdAt: now(), updatedAt: now(), versions: [], votes: new Map() }
       addVersion(a, user, title, body)
       if (published) Object.assign(a, { status: 'PUBLISHED', publishedVersionId: a.currentVersionId, publishedAt: now() })
       articles.push(a)
@@ -51,7 +57,7 @@ export function helpFixture() {
             id: a.id,
             title: version(a, support(user) && status && status !== 'PUBLISHED' ? a.currentVersionId : (a.publishedVersionId ?? a.currentVersionId)).title,
             categoryId: a.categoryId, publishedAt: a.publishedAt, updatedAt: a.updatedAt,
-            ...(support(user) ? { status: a.status, live: live(a), author: a.author } : {}),
+            ...(support(user) ? { status: a.status, live: live(a), author: a.author, feedback: counts(a) } : {}),
           }))
         return [200, { items, hasMore: false, nextCursor: null }]
       }
@@ -70,7 +76,12 @@ export function helpFixture() {
       if (!action && request.method === 'GET') {
         if (support(user)) return [200, managed(a, user)]
         const v = version(a, a.publishedVersionId)
-        return [200, { id: a.id, title: v.title, body: v.body, categoryId: a.categoryId, publishedAt: a.publishedAt, updatedAt: v.createdAt }]
+        return [200, { id: a.id, title: v.title, body: v.body, categoryId: a.categoryId, publishedAt: a.publishedAt, updatedAt: v.createdAt, myFeedback: a.votes.get(user.id) ?? null }]
+      }
+      if (action === 'feedback' && request.method === 'PUT') {
+        if (!live(a)) return [404, { message: 'Article not found' }]
+        a.votes.set(user.id, body.helpful)
+        return [200, { helpful: body.helpful }]
       }
       if (!support(user)) return [403, { message: 'Only agents and managers can edit articles' }]
       const manager = user.role === 'MANAGER'

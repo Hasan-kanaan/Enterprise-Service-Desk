@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/TicketUI'
 import { getTicketOptions } from '@/services/tickets.service'
 import {
   helpStatusLabels,
+  helpfulShare,
   type HelpArticleStatus,
   type HelpArticleSummary,
 } from '@/services/help.service'
@@ -96,7 +97,14 @@ export function HelpCenterPage() {
                       <BookOpen size={16} aria-hidden="true" /> <strong>{article.title}</strong>
                       <br />
                       <span className="muted">
-                        {[category(article.categoryId), article.author?.displayName, `Updated ${formatDate(article.updatedAt)}`]
+                        {[
+                          category(article.categoryId),
+                          article.author?.displayName,
+                          `Updated ${formatDate(article.updatedAt)}`,
+                          article.feedback && helpfulShare(article.feedback) !== null
+                            ? `${helpfulShare(article.feedback)}% helpful`
+                            : undefined,
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </span>

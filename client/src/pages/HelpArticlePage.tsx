@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import '@/help.css'
 import { useResource } from '@/hooks/useResource'
 import { ArticleBody } from '@/components/ArticleBody'
+import { HelpfulPrompt } from '@/components/HelpfulPrompt'
 import { Modal } from '@/components/Modal'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
 import { getApiErrorMessage } from '@/services/api'
@@ -12,6 +13,7 @@ import {
   getHelpArticle,
   getHelpVersion,
   getHelpVersions,
+  helpfulShare,
   helpStatusLabels,
   isManaged,
   requestHelpChanges,
@@ -22,6 +24,13 @@ import {
   type ManagedHelpArticle,
 } from '@/services/help.service'
 import { formatDate } from '@/types/ticketPresentation'
+
+function feedbackLabel(counts: { helpful: number; notHelpful: number }) {
+  const share = helpfulShare(counts)
+  return share === null
+    ? 'No feedback yet'
+    : `${share}% found it helpful (${counts.helpful} yes, ${counts.notHelpful} no)`
+}
 
 export function HelpArticlePage() {
   const id = Number(useParams().articleId)
@@ -46,6 +55,7 @@ export function HelpArticlePage() {
             <h1>{article.title}</h1>
             <p className="muted">Updated {formatDate(article.updatedAt)}</p>
             <ArticleBody text={article.body} />
+            <HelpfulPrompt articleId={article.id} initial={article.myFeedback} />
           </article>
         )
       )}
@@ -86,6 +96,8 @@ function ManagedArticle({ article, onChanged }: { article: ManagedHelpArticle; o
             )}{' '}
             Written by {article.author.displayName} · Version {article.current.versionNumber}
             {article.publishedAt && ` · Published ${formatDate(article.publishedAt)}`}
+            {' · '}
+            {feedbackLabel(article.feedback)}
             {article.sourceTicketId && (
               <>
                 {' · From '}
@@ -144,6 +156,7 @@ function ManagedArticle({ article, onChanged }: { article: ManagedHelpArticle; o
       </section>
       <article className="panel">
         <ArticleBody text={article.current.body} />
+        {article.live && <HelpfulPrompt articleId={article.id} initial={article.myFeedback} />}
       </article>
       <VersionHistory article={article} busy={busy} onRestore={(versionId) =>
         void run('Old version restored as a new draft', () => restoreHelpVersion(article.id, versionId))

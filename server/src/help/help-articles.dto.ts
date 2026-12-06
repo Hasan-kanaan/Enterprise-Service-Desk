@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -65,6 +66,11 @@ export class UpdateHelpArticleDto extends SaveHelpArticleDto {
   @IsInt()
   @Min(1)
   expectedVersionId!: number;
+}
+
+export class HelpFeedbackDto {
+  @IsBoolean()
+  helpful!: boolean;
 }
 
 export class RequestChangesDto {
