@@ -13,7 +13,7 @@ import { TicketAuthorizationUser } from './ticket-authorization.types';
 import { TicketVisibilityService } from './ticket-visibility.service';
 
 export const WATCHER_LIMIT = 10;
-const CANDIDATE_LIMIT = 10;
+const CANDIDATE_LIMIT = 5;
 /** Administration accounts do not get ticket access, so they cannot follow. */
 const WATCHER_ROLES: UserRole[] = [
   UserRole.EMPLOYEE,
@@ -69,6 +69,11 @@ export class TicketWatchersService {
   }
 
   /** People who could follow: search by name or email, a few at a time. */
+  /**
+   * People who could follow the ticket, company-wide. Shows as little as
+   * possible: name and department, never email. Matches names, or a full
+   * email address typed exactly, so addresses cannot be guessed by prefix.
+   */
   async candidates(
     ticketId: number,
     actor: TicketAuthorizationUser,
@@ -79,7 +84,7 @@ export class TicketWatchersService {
     return this.prisma.$transaction(async (db) => {
       const { ticket, canManage } = await this.load(db, ticketId, actor);
       this.requireManage(canManage);
-      return db.user.findMany({
+      const people = await db.user.findMany({
         where: {
           status: 'ACTIVE',
           activatedAt: { not: null },
@@ -88,13 +93,22 @@ export class TicketWatchersService {
           watchedTickets: { none: { ticketId } },
           OR: [
             { displayName: { contains: text, mode: 'insensitive' } },
-            { email: { startsWith: text, mode: 'insensitive' } },
+            { email: { equals: text, mode: 'insensitive' } },
           ],
         },
-        select: { id: true, displayName: true, email: true },
+        select: {
+          id: true,
+          displayName: true,
+          department: { select: { name: true } },
+        },
         orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
         take: CANDIDATE_LIMIT,
       });
+      return people.map((person) => ({
+        id: person.id,
+        displayName: person.displayName,
+        department: person.department?.name ?? null,
+      }));
     });
   }
 

@@ -233,6 +233,53 @@ describe('Ticket watchers (PostgreSQL and HTTP)', () => {
     await add('employee', 'boss').expect(409);
   });
 
+  it('search shows name and department only, five at most', async () => {
+    const department = await db.department.create({
+      data: { name: `Finance ${randomUUID().slice(0, 8)}` },
+    });
+    await db.user.update({
+      where: { id: users.boss.id },
+      data: { departmentId: department.id },
+    });
+    const search = async (text: string) =>
+      (
+        await server()
+          .get(`/tickets/${ticketId}/watchers/candidates`)
+          .query({ search: text })
+          .set('Authorization', auth('employee'))
+          .expect(200)
+      ).body as unknown as {
+        id: number;
+        displayName: string;
+        department: string | null;
+      }[];
+    const byName = await search(users.boss.displayName);
+    expect(byName).toEqual([
+      {
+        id: users.boss.id,
+        displayName: users.boss.displayName,
+        department: department.name,
+      },
+    ]);
+    // Emails are never shown and cannot be guessed by prefix...
+    expect(await search(users.boss.email.split('@')[0] + '@test')).toEqual([]);
+    // ...but a full address typed exactly finds the person.
+    expect(
+      (await search(users.boss.email.toUpperCase())).map((p) => p.id),
+    ).toEqual([users.boss.id]);
+    const shared = `many-${randomUUID().slice(0, 8)}`;
+    await db.user.createMany({
+      data: Array.from({ length: 7 }, (_, i) => ({
+        displayName: `${shared}-${i}`,
+        email: `${shared}-${i}@test.invalid`,
+        password: 'unused-test-hash',
+        activatedAt: new Date(),
+        role: UserRole.EMPLOYEE,
+      })),
+    });
+    expect(await search(shared)).toHaveLength(5);
+  });
+
   it('caps a ticket at ten watchers', async () => {
     const extra = await Promise.all(
       Array.from({ length: 10 }, (_, i) =>

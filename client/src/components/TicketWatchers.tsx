@@ -8,7 +8,7 @@ import { useDebouncedValue } from '@/hooks/usePagedList'
 import type { TicketDetail } from '@/types/tickets'
 
 const LIMIT = 10
-type Candidate = { id: number; displayName: string; email: string }
+type Candidate = { id: number; displayName: string; department: string | null }
 
 /**
  * People following the ticket. The requester and the people handling the
@@ -116,7 +116,7 @@ export function TicketWatchers({
                 value={text}
                 maxLength={100}
                 autoFocus
-                placeholder="Name or email"
+                placeholder="Name or full email address"
                 onChange={(event) => setText(event.target.value)}
               />
             </label>
@@ -125,7 +125,7 @@ export function TicketWatchers({
                 {(candidates.data ?? []).map((person) => (
                   <li key={person.id}>
                     <button type="button" disabled={busy} onClick={() => void add(person)}>
-                      <strong>{person.displayName}</strong> <span className="small muted">{person.email}</span>
+                      <strong>{person.displayName}</strong>{person.department && <span className="small muted"> · {person.department}</span>}
                     </button>
                   </li>
                 ))}
