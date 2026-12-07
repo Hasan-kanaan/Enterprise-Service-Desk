@@ -59,6 +59,15 @@ Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is 
 - **More filters:** status and category, alongside priority, due time and rating.
 - **Saved views:** agents and managers save the current filters and sort under a name per work page ("My urgent ones", "Network, overdue") and apply them in one click, or update a view with what's on screen. Views are private (up to 20 per page) and stored server-side (`/ticket-views`), so they follow the person between browsers.
 
+## Bulk actions
+
+In My Work and the led-team queue, agents and managers can tick tickets (or "Select all shown", up to 50) and apply one change to all of them (`POST /tickets/bulk`):
+
+- **Change status**: anyone who could change each ticket's status by hand. Resolving asks for one resolution summary, added to every ticket.
+- **Change priority** and **Reassign**: team leads (agents within their team) and managers (who can also move tickets to another team they may assign to).
+
+Each ticket goes through the same checks, version check and notifications as the single-ticket action, in its own transaction, so one refused ticket never blocks or undoes the others. A ticket that changed since the list was loaded is skipped. The result lists every ticket that wasn't changed with the reason, and those stay selected.
+
 ## Reply templates
 
 - **Personal and team templates:** any agent or manager keeps personal templates at `/work/templates`. Each team also has shared templates that its members, lead and manager can use; only the team lead and the team's manager create, edit or delete them. Up to 100 per person and per team.

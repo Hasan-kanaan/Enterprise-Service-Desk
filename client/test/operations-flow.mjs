@@ -74,6 +74,7 @@ const browserErrors = []
 const requests = []
 const savedViews = []
 const templates = []
+const bulkCalls = []
 let lastTicketList = null
 const mutations = []
 const help = helpFixture()
@@ -310,6 +311,11 @@ function response(request) {
       { ledTeams: leads(8) ? [{ id: 8, name: 'Network support' }] : [] },
     ]
   if (path === '/tickets/summary') return [200, { counts: [tickets.filter(t => visible(t) && !terminal(t)).length, 1, 1] }]
+  if (path === '/tickets/bulk' && request.method === 'POST') {
+    bulkCalls.push(body)
+    const results = body.tickets.map((t, index) => index === 0 ? { id: t.id, ok: true } : { id: t.id, ok: false, message: 'You do not have permission to modify this ticket' })
+    return [200, { results, succeeded: 1, failed: results.length - 1 }]
+  }
   if (path === '/reply-templates') {
     if (request.method === 'GET') return [200, { placeholders: ['requester.firstName', 'ticket.number'], personal: templates, teams: [] }]
     const template = { id: 7000 + templates.length, teamId: null, title: body.title, body: body.body, setStatus: body.setStatus ?? null, updatedAt: '2026-09-22T08:00:00.000Z', updatedBy: null }
@@ -1130,6 +1136,24 @@ try {
   await until(() => lastTicketList.get('sort') === 'oldest' && lastTicketList.get('sla') === 'overdue', 'saved view applied')
   assert(await evaluate(`location.search.includes('sort=oldest') && location.search.includes('sla=overdue')`))
   console.log('PASS: work queue sorting, stale badge, saving and applying a personal view')
+  await until(() => evaluate(`!!document.querySelector('[aria-label="Select all shown tickets"]')`), 'bulk selection')
+  await evaluate(`document.querySelector('[aria-label="Select all shown tickets"]').click()`)
+  await waitText('selected')
+  const shown = await evaluate(`document.querySelectorAll('.ticket-row-selectable input:checked').length`)
+  assert(shown >= 2, 'several tickets selected')
+  const offered = await evaluate(`[...document.querySelector('[aria-label="Bulk action"]').options].map(o => o.value)`)
+  assert.deepEqual(offered, ['', 'status'], 'a plain agent may only change status in bulk')
+  await fill('[aria-label="Bulk action"]', 'status')
+  await fill('[aria-label="New status"]', 'BLOCKED')
+  await click(`Apply to ${shown}`)
+  await waitText('stay selected')
+  assert.equal(bulkCalls.at(-1).action, 'status')
+  assert.equal(bulkCalls.at(-1).status, 'BLOCKED')
+  assert.equal(bulkCalls.at(-1).tickets.length, shown)
+  assert(bulkCalls.at(-1).tickets.every(t => typeof t.expectedUpdatedAt === 'string'), 'each ticket sent with the version on screen')
+  await waitText('You do not have permission to modify this ticket')
+  await until(() => evaluate(`document.querySelectorAll('.ticket-row-selectable input:checked').length === ${shown - 1}`), 'only refused tickets stay selected')
+  console.log('PASS: bulk status change with per-ticket results; refused tickets stay selected')
   await navigate('/work/templates')
   await waitText('My templates')
   await click('New template')

@@ -16,8 +16,9 @@ const sortLabels: Record<TicketSort, string> = {
 }
 import { SkeletonState } from '@/components/Skeleton'
 import { RefreshSurface } from '@/components/RefreshSurface'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { NavLink } from 'react-router-dom'
+import { BulkActionBar } from '@/components/BulkActionBar'
 import { useAppSelector } from '@/hooks/storeHooks'
 import { useResource } from '@/hooks/useResource'
 import { getWorkspace } from '@/services/operations.service'
@@ -122,6 +123,17 @@ export function OperationalWorkspacePage({
   )
   const led = workspace.data?.ledTeams ?? []
   const visible = tickets.items
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set())
+  const selectable = ticketsView && view !== 'intake'
+  const selected = selectable ? visible.filter((ticket) => selectedIds.has(ticket.id)) : []
+  const toggle = (id: number) =>
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const allSelected = visible.length > 0 && selected.length === visible.length
   const title = overview
     ? 'Support overview'
     : view === 'intake'
@@ -343,12 +355,37 @@ export function OperationalWorkspacePage({
             </EmptyState>
           )
         ) : visible.length ? (
+          <>
+          {selectable && (
+            <label className="bulk-select-all">
+              <input
+                type="checkbox"
+                aria-label="Select all shown tickets"
+                checked={allSelected}
+                onChange={() => setSelectedIds(allSelected ? new Set() : new Set(visible.slice(0, 50).map((ticket) => ticket.id)))}
+              />
+              Select all shown{visible.length > 50 ? ' (first 50)' : ''}
+            </label>
+          )}
+          {selected.length > 0 && (
+            <BulkActionBar
+              selected={selected}
+              canLead={manager || led.length > 0}
+              onClear={() => setSelectedIds(new Set())}
+              onApplied={(outcome) => {
+                setSelectedIds(new Set(outcome.results.filter((result) => !result.ok).map((result) => result.id)))
+                tickets.reload()
+              }}
+            />
+          )}
           <TicketRows
+            selection={selectable ? { selected: selectedIds, toggle } : undefined}
             tickets={visible}
             categories={options.data?.categories}
             basePath="/work/tickets"
             origin={view === 'intake' ? 'intake' : view === 'team' ? 'team' : view === 'mine' ? 'mine' : undefined}
           />
+          </>
         ) : (
           <EmptyState title={query ? 'No matching tickets' : view === 'team' && !led.length ? 'No led Teams' : 'No tickets in this queue'}>
             <p>

@@ -89,15 +89,16 @@ export function TicketRows({
   basePath = '/tickets',
   categories,
   origin,
+  selection,
 }: {
   tickets: TicketSummary[]
   basePath?: string
   categories?: NamedOption[]
   origin?: WorkOrigin
+  /** Adds a checkbox to each row, for bulk actions. */
+  selection?: { selected: ReadonlySet<number>; toggle: (id: number) => void }
 }) {
-  return (
-    <div className="ticket-rows">
-      {tickets.map((ticket) => (
+  const row = (ticket: TicketSummary) => (
         <Link
           key={ticket.id}
           to={`${basePath}/${ticket.id}`}
@@ -146,7 +147,24 @@ export function TicketRows({
             <ArrowUpRight size={18} aria-hidden="true" />
           </div>
         </Link>
-      ))}
+  )
+  return (
+    <div className="ticket-rows">
+      {tickets.map((ticket) =>
+        selection ? (
+          <div key={ticket.id} className={`ticket-row-selectable${selection.selected.has(ticket.id) ? ' selected' : ''}`}>
+            <input
+              type="checkbox"
+              aria-label={`Select ticket #${ticket.id}`}
+              checked={selection.selected.has(ticket.id)}
+              onChange={() => selection.toggle(ticket.id)}
+            />
+            {row(ticket)}
+          </div>
+        ) : (
+          row(ticket)
+        ),
+      )}
     </div>
   )
 }
