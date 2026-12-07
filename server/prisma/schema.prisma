@@ -1138,6 +1138,15 @@ model HelpArticleEmbedding {
   article   HelpArticle                @relation(fields: [articleId], references: [id], onDelete: Cascade)
 }
 
+/// Distinct words of live help articles, rebuilt by a database trigger when
+/// an article is published, unpublished or archived. Typo correction looks
+/// words up here through a trigram index.
+model HelpVocabularyWord {
+  word String @id
+
+  @@index([word(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
 /// Cached Gemini embeddings of search text, keyed by SHA-256 of the model and
 /// normalized text, so repeated searches cost no API call. Unused rows expire.
 model HelpQueryEmbedding {

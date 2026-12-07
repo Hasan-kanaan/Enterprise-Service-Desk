@@ -239,6 +239,32 @@ describe('Help article suggestions (PostgreSQL and HTTP)', () => {
     ).toBe(ids.printerTitle);
   });
 
+  it('keeps the typo word list current as articles change', async () => {
+    const word = `quokka${randomUUID()
+      .replace(/[^a-f]/g, '')
+      .slice(0, 8)}`;
+    const inVocabulary = async () =>
+      (
+        await db.$queryRaw<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM "HelpVocabularyWord" WHERE word = ${word}`
+      )[0].n;
+    expect(await inVocabulary()).toBe(0);
+    await publish(
+      'vocabulary',
+      `Reset the ${word} badge`,
+      'Ask the front desk.',
+    );
+    expect(await inVocabulary()).toBe(1);
+    await post(`/help/articles/${ids.vocabulary}/archive`, 'manager').expect(
+      200,
+    );
+    expect(await inVocabulary()).toBe(0);
+    await post(`/help/articles/${ids.vocabulary}/restore`, 'manager').expect(
+      200,
+    );
+    expect(await inVocabulary()).toBe(1);
+  });
+
   it('ignores short text', async () => {
     const result = await suggest('printer');
     expect(result.articles).toEqual([]);

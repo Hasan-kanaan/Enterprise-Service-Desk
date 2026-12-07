@@ -180,18 +180,11 @@ export class HelpSearchService {
    * (weight A) counts 2.5 times a body match (weight B). Typo tolerance: a
    * typed word of 4+ letters also searches for the closest word that appears
    * in published articles (trigram similarity), so "pasword" finds "password".
+   * Those words come from HelpVocabularyWord, which a trigger keeps current.
    */
   private keywordCandidates(text: string) {
     return this.prisma.$queryRaw<Candidate[]>`
-      WITH vocabulary AS (
-        SELECT word FROM ts_stat($$
-          SELECT to_tsvector('simple', version."title" || ' ' || version."body")
-          FROM "HelpArticle" article
-          JOIN "HelpArticleVersion" version ON version."id" = article."publishedVersionId"
-          WHERE article."status" <> 'ARCHIVED'
-        $$)
-      ),
-      typed AS (
+      WITH typed AS (
         SELECT DISTINCT term
         FROM unnest(regexp_split_to_array(${text}, '[^[:alnum:]]+')) AS term
         WHERE length(term) >= 4
@@ -200,8 +193,9 @@ export class HelpSearchService {
       corrected AS (
         SELECT DISTINCT ON (typed.term) vocabulary.word
         FROM typed
-        JOIN vocabulary
-          ON public.similarity(vocabulary.word, typed.term) >= ${TYPO_SIMILARITY}
+        JOIN "HelpVocabularyWord" vocabulary
+          ON vocabulary.word OPERATOR(public.%) typed.term
+          AND public.similarity(vocabulary.word, typed.term) >= ${TYPO_SIMILARITY}
         ORDER BY typed.term, public.similarity(vocabulary.word, typed.term) DESC
       ),
       search AS (
