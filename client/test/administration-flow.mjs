@@ -1546,6 +1546,8 @@ try {
     user = { ...user, role: 'SUPER_ADMIN' }
     await navigate('/admin/settings')
     await waitText('System settings')
+    // The page loads on first visit; the nav already says "System settings".
+    await until(() => evaluate(`!!document.querySelector('[aria-label="AI routing suggestions"]')`), 'settings page loaded')
     assert(await evaluate(`document.querySelector('[aria-label="AI routing suggestions"]').checked === false`))
     await evaluate(`document.querySelector('[aria-label="AI assistance on new tickets"]').click()`)
     await waitText('The change applies right away.')

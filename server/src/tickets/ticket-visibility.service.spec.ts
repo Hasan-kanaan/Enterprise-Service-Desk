@@ -283,7 +283,12 @@ describe('TicketVisibilityService', () => {
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
       rating: 4,
-      sla: { target: 'RESOLUTION', dueAt: undefined, state: null },
+      sla: {
+        target: 'RESOLUTION',
+        dueAt: undefined,
+        state: null,
+        outsideHours: false,
+      },
     });
   });
 
