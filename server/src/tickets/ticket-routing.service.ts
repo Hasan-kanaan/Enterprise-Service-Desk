@@ -26,7 +26,7 @@ export class TicketRoutingService {
   constructor(private readonly prisma: PrismaService) {}
 
   async configuration(actor: Actor) {
-    this.assertSuperAdmin(actor);
+    this.assertAdministrator(actor);
     return serializable(this.prisma, async (db) => {
       await requireActiveActor(db, actor);
       const configuration = await this.requireConfiguration(db);
@@ -68,7 +68,7 @@ export class TicketRoutingService {
     actor: Actor,
     change: { enabled: boolean; strategy: TicketRoutingStrategy },
   ) {
-    this.assertSuperAdmin(actor);
+    this.assertAdministrator(actor);
     return serializable(this.prisma, async (db) => {
       await requireActiveActor(db, actor);
       await this.lockConfiguration(db);
@@ -85,7 +85,7 @@ export class TicketRoutingService {
     categoryId: number,
     specialtyIds: number[],
   ) {
-    this.assertSuperAdmin(actor);
+    this.assertAdministrator(actor);
     if (new Set(specialtyIds).size !== specialtyIds.length)
       throw new BadRequestException('Specialty IDs must be unique');
 
@@ -217,9 +217,10 @@ export class TicketRoutingService {
     return selected.id;
   }
 
-  private assertSuperAdmin(actor: Actor) {
-    if (actor.role !== UserRole.SUPER_ADMIN)
-      throw new ForbiddenException('SUPER_ADMIN access required');
+  /** Routing rules belong with categories, specialties and teams: admins. */
+  private assertAdministrator(actor: Actor) {
+    if (actor.role !== UserRole.SUPER_ADMIN && actor.role !== UserRole.ADMIN)
+      throw new ForbiddenException('Administrator access required');
   }
 
   private async lockConfiguration(db: Database) {

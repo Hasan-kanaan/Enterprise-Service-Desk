@@ -87,6 +87,7 @@ describe('Administrator feature switches (PostgreSQL and HTTP)', () => {
           aiRoutingSuggestions: false,
           aiKnowledgeSuggestions: true,
           helpSearchMode: 'HYBRID',
+          staleTicketDays: 3,
         });
   });
 
@@ -106,11 +107,42 @@ describe('Administrator feature switches (PostgreSQL and HTTP)', () => {
     ).toBe(users.superAdmin.id);
   });
 
-  it('lets the super admin change ticket timings and search limits, applied immediately', async () => {
+  it('lets an admin change business rules but not technical settings', async () => {
+    await server()
+      .get('/settings')
+      .set('Authorization', auth('manager'))
+      .expect(403);
     await server()
       .get('/settings')
       .set('Authorization', auth('admin'))
-      .expect(403);
+      .expect(200);
+    const { body } = await save('admin', {
+      staleTicketDays: 5,
+      businessDayStartMinute: 480,
+    }).expect(200);
+    expect(body).toMatchObject({
+      staleTicketDays: 5,
+      businessDayStartMinute: 480,
+    });
+    // Technical settings, even mixed with business ones, stay with the super admin.
+    for (const technical of [
+      { helpSearchHourlyLimit: 30 },
+      { notificationEmailDelaySeconds: 10 },
+      { helpSearchMode: 'KEYWORD' },
+      { staleTicketDays: 4, aiRoutingSuggestions: true },
+    ])
+      await save('admin', technical).expect(403);
+    expect(
+      (await db.systemSettings.findUniqueOrThrow({ where: { id: 1 } }))
+        .staleTicketDays,
+    ).toBe(5);
+    await save('superAdmin', {
+      staleTicketDays: 3,
+      businessDayStartMinute: 540,
+    }).expect(200);
+  });
+
+  it('lets the super admin change ticket timings and search limits, applied immediately', async () => {
     const { body } = await server()
       .get('/settings')
       .set('Authorization', auth('superAdmin'))

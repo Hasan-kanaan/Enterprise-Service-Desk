@@ -30,7 +30,7 @@ const actor = (request: AuthenticatedRequest) => ({
 
 @Controller('ticket-configuration/routing')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 export class TicketRoutingController {
   constructor(private readonly routing: TicketRoutingService) {}
 

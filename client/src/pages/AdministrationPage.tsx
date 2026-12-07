@@ -26,22 +26,29 @@ const destinations = [
 ]
 export function AdministrationPage() {
   const role = useAppSelector((state) => state.auth.user?.role)
-  const visibleDestinations =
-    role === 'SUPER_ADMIN'
-      ? [
-          ...destinations,
-          {
-            title: 'Ticket routing',
-            description: 'Automatic Manager assignment and category coverage',
-            to: '/admin/ticket-routing',
-          },
-          {
-            title: 'Company knowledge',
-            description: 'Manage documents and processing status',
-            to: '/admin/company-knowledge',
-          },
-        ]
-      : destinations
+  const superAdmin = role === 'SUPER_ADMIN'
+  const visibleDestinations = [
+    ...destinations,
+    {
+      title: 'Ticket routing',
+      description: 'Automatic Manager assignment and category coverage',
+      to: '/admin/ticket-routing',
+    },
+    {
+      title: 'Company knowledge',
+      description: superAdmin
+        ? 'Manage documents and processing status'
+        : 'View the documents AI answers from (the super admin manages them)',
+      to: '/admin/company-knowledge',
+    },
+    {
+      title: superAdmin ? 'System settings' : 'Business settings',
+      description: superAdmin
+        ? 'AI, search, email, response targets, business hours and ticket timing'
+        : 'Response targets, business hours, default priority and ticket timing',
+      to: '/admin/settings',
+    },
+  ]
   return (
     <div className="ticket-workspace">
       <header className="page-heading">

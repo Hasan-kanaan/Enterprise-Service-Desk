@@ -24,6 +24,18 @@ export const FEATURE_KEYS = [
   'aiKnowledgeSuggestions',
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
+/**
+ * Settings that affect cost, security or how the system itself behaves: AI
+ * switches and limits, search mode, email delay. Only the super admin changes
+ * these; every other setting is a business rule an admin may change too.
+ */
+export const TECHNICAL_SETTING_KEYS = [
+  ...FEATURE_KEYS,
+  'helpSearchMode',
+  'helpSearchHourlyLimit',
+  'helpSearchDailyLimit',
+  'notificationEmailDelaySeconds',
+] as const satisfies readonly (keyof RuntimeSettings)[];
 const SETTING_KEYS = Object.keys(
   SETTINGS_DEFAULTS,
 ) as (keyof RuntimeSettings)[];
@@ -90,6 +102,13 @@ export class SystemSettingsService implements OnModuleInit, OnModuleDestroy {
     actor: { id: number; role: UserRole; sessionVersion?: number },
     dto: UpdateSystemSettingsDto,
   ) {
+    const technical = TECHNICAL_SETTING_KEYS.filter(
+      (key) => (dto as Record<string, unknown>)[key] !== undefined,
+    );
+    if (technical.length && actor.role !== 'SUPER_ADMIN')
+      throw new ForbiddenException(
+        'Only the super admin can change AI, search and email settings.',
+      );
     if (
       dto.businessTimezone !== undefined &&
       !validTimezone(dto.businessTimezone)

@@ -28,15 +28,18 @@ export class SystemSettingsController {
     return this.settings.features();
   }
 
-  /** Everything, including ticket timings and search limits. */
+  /**
+   * Everything, including ticket timings and search limits. Admins read it
+   * all but change only the business settings (see TECHNICAL_SETTING_KEYS).
+   */
   @Get()
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   all() {
     return this.settings.get();
   }
 
   @Put()
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   update(
     @Req() request: AuthenticatedRequest,
     @Body() dto: UpdateSystemSettingsDto,

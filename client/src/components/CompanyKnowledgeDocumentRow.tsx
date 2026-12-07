@@ -41,6 +41,7 @@ export function CompanyKnowledgeDocumentRow({
   onRetryProcessing,
   onRetrySearch,
   onUploadVersion,
+  readOnly = false,
 }: {
   document: CompanyKnowledgeDocument
   now: number
@@ -48,6 +49,8 @@ export function CompanyKnowledgeDocumentRow({
   onRetryProcessing: (versionId: number) => Promise<void>
   onRetrySearch: (versionId: number) => Promise<void>
   onUploadVersion: (documentId: number, file: File) => Promise<void>
+  /** Admin view: status only, no review, retry or upload. */
+  readOnly?: boolean
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<'retry' | 'search' | 'upload' | null>(null)
@@ -119,7 +122,7 @@ export function CompanyKnowledgeDocumentRow({
           </div>
         </div>
 
-        <div className="ck-document-actions">
+        {!readOnly && <div className="ck-document-actions">
           {hasReviewPage(latest) && (
             <Link
               className="button secondary"
@@ -177,7 +180,7 @@ export function CompanyKnowledgeDocumentRow({
                 void run('upload', () => onUploadVersion(document.id, file))
             }}
           />
-        </div>
+        </div>}
       </div>
 
       {older.length > 0 && (
@@ -216,7 +219,7 @@ export function CompanyKnowledgeDocumentRow({
                     >
                       {versionDisplay.label}
                     </span>
-                    {hasReviewPage(version) && (
+                    {!readOnly && hasReviewPage(version) && (
                       <Link
                         className="ck-history-link"
                         to={`/admin/company-knowledge/versions/${version.id}/review`}

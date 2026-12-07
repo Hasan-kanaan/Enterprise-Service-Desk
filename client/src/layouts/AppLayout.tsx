@@ -58,7 +58,18 @@ const navigation = {
       to: '/admin/ticket-configuration',
       icon: Settings2,
     },
+    {
+      label: 'Ticket routing',
+      to: '/admin/ticket-routing',
+      icon: Settings,
+    },
+    {
+      label: 'Company knowledge',
+      to: '/admin/company-knowledge',
+      icon: Settings,
+    },
     { label: 'Announcements', to: '/admin/announcements', icon: Megaphone },
+    { label: 'Business settings', to: '/admin/settings', icon: Settings },
   ],
   MANAGER: [
     { label: 'Analytics', to: '/analytics', icon: LayoutDashboard },

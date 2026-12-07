@@ -2,6 +2,7 @@ import '@/help.css'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useResource } from '@/hooks/useResource'
+import { useAppSelector } from '@/hooks/storeHooks'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
 import { getApiErrorMessage } from '@/services/api'
 import {
@@ -32,16 +33,24 @@ const ticketTimings: NumberField[] = [
   { key: 'waitingAutoCloseAfterHours', label: 'Close tickets with no requester reply after', unit: 'hours', min: 0, max: 8760, help: 'For tickets waiting on the requester. 0 turns this off.' },
   { key: 'waitingReminderAfterHours', label: '"Waiting on you" reminder every', unit: 'hours', min: 1, max: 8760, help: 'Reminds the requester that a ticket needs their reply.' },
   { key: 'waitingReminderMax', label: 'Reminders per wait', unit: 'reminders', min: 0, max: 10, help: '0 turns reminders off.' },
-  { key: 'notificationEmailDelaySeconds', label: 'Email notifications after', unit: 'seconds', min: 0, max: 86400, help: 'Grace period: notifications already read in the app are not emailed.' },
   { key: 'staleTicketDays', label: 'Flag tickets with no activity after', unit: 'days', min: 0, max: 365, help: 'Support work lists mark active tickets nobody has worked on for this long, even if they are on time. Waiting on the requester does not count. 0 turns this off.' },
+]
+const emailTimings: NumberField[] = [
+  { key: 'notificationEmailDelaySeconds', label: 'Email notifications after', unit: 'seconds', min: 0, max: 86400, help: 'Grace period: notifications already read in the app are not emailed.' },
 ]
 const searchLimits: NumberField[] = [
   { key: 'helpSearchHourlyLimit', label: 'New AI searches per person', unit: 'per hour', min: 0, max: 1000, help: 'Text already searched (by anyone) is cached and does not count. Past the limit, suggestions use keywords.' },
   { key: 'helpSearchDailyLimit', label: 'New AI searches for everyone', unit: 'per day', min: 0, max: 100000, help: 'Caps Gemini use per day. Past the cap, suggestions use keywords.' },
 ]
 
-/** SUPER_ADMIN settings. Changes apply immediately, with no restart. */
+/**
+ * Settings, applied immediately with no restart. Admins change the business
+ * rules (response targets, business hours, ticket timing); the technical
+ * settings (AI, search, email) are the super admin's and read-only for them.
+ */
 export function SystemSettingsPage() {
+  const role = useAppSelector((state) => state.auth.user?.role)
+  const locked = role !== 'SUPER_ADMIN'
   const resource = useResource(getSystemSettings)
   const [saving, setSaving] = useState(false)
   const [settings, setSettings] = useState<SystemSettings | null>(null)
@@ -63,8 +72,13 @@ export function SystemSettingsPage() {
     <div className="settings-page">
       <header className="page-heading">
         <div>
-          <h1>System settings</h1>
-          <p className="muted">Changes apply immediately, with no restart. Disabled AI features show "Disabled by administration".</p>
+          <h1>{locked ? 'Business settings' : 'System settings'}</h1>
+          <p className="muted">
+            Changes apply immediately, with no restart.{' '}
+            {locked
+              ? 'AI, search and email settings are shown for reference; only the super admin can change them.'
+              : 'Disabled AI features show "Disabled by administration".'}
+          </p>
         </div>
       </header>
       {!current && resource.loading ? (
@@ -75,6 +89,7 @@ export function SystemSettingsPage() {
         <>
           <section className="panel" aria-labelledby="ai-settings">
             <h2 id="ai-settings">AI on tickets</h2>
+            {locked && <p className="muted small">Only the super admin can change these.</p>}
             {aiSwitches.map(({ key, label, help }) => (
               <label key={key} className="check-option settings-switch">
                 <input
@@ -82,7 +97,7 @@ export function SystemSettingsPage() {
                   role="switch"
                   aria-label={label}
                   checked={current[key]}
-                  disabled={saving}
+                  disabled={saving || locked}
                   onChange={(event) => void save({ [key]: event.target.checked })}
                 />
                 <span>
@@ -106,7 +121,7 @@ export function SystemSettingsPage() {
                   name="help-search-mode"
                   aria-label={label}
                   checked={current.helpSearchMode === value}
-                  disabled={saving}
+                  disabled={saving || locked}
                   onChange={() => void save({ helpSearchMode: value })}
                 />
                 <span>
@@ -121,6 +136,7 @@ export function SystemSettingsPage() {
               fields={searchLimits}
               values={current}
               saving={saving}
+              locked={locked}
               onSave={save}
             />
           </section>
@@ -143,6 +159,18 @@ export function SystemSettingsPage() {
               onSave={save}
             />
           </section>
+          <section className="panel" aria-labelledby="email-settings">
+            <h2 id="email-settings">Email</h2>
+            {locked && <p className="muted small">Only the super admin can change this.</p>}
+            <NumberSettings
+              title="Email timing"
+              fields={emailTimings}
+              values={current}
+              saving={saving}
+              locked={locked}
+              onSave={save}
+            />
+          </section>
         </>
       )}
     </div>
@@ -154,12 +182,15 @@ function NumberSettings({
   fields,
   values,
   saving,
+  locked = false,
   onSave,
 }: {
   title: string
   fields: NumberField[]
   values: SystemSettings
   saving: boolean
+  /** Shown read-only: the super admin's to change. */
+  locked?: boolean
   onSave: (changes: Partial<SystemSettings>) => Promise<boolean>
 }) {
   const [draft, setDraft] = useState<Record<string, string>>(() =>
@@ -193,7 +224,7 @@ function NumberSettings({
               step={1}
               value={draft[f.key]}
               aria-invalid={invalid.includes(f)}
-              disabled={saving}
+              disabled={saving || locked}
               onChange={(event) => setDraft({ ...draft, [f.key]: event.target.value })}
             />
             <span className="muted">{f.unit}</span>
@@ -203,9 +234,11 @@ function NumberSettings({
           </span>
         </label>
       ))}
-      <button className="button primary" disabled={saving || !!invalid.length || !changed.length}>
-        Save {title.toLowerCase()}
-      </button>
+      {!locked && (
+        <button className="button primary" disabled={saving || !!invalid.length || !changed.length}>
+          Save {title.toLowerCase()}
+        </button>
+      )}
     </form>
   )
 }

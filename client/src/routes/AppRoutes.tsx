@@ -82,16 +82,16 @@ export function AppRoutes() {
                 path="/admin/organization/teams/:teamId"
                 element={<OrganizationPage />}
               />
+              <Route path="/admin/settings" element={<SystemSettingsPage />} />
+              <Route
+                path="/admin/ticket-routing"
+                element={<TicketRoutingPage />}
+              />
+              <Route
+                path="/admin/company-knowledge"
+                element={<CompanyKnowledgePage />}
+              />
               <Route element={<ProtectedRoute roles={['SUPER_ADMIN']} />}>
-                <Route path="/admin/settings" element={<SystemSettingsPage />} />
-                <Route
-                  path="/admin/ticket-routing"
-                  element={<TicketRoutingPage />}
-                />
-                <Route
-                  path="/admin/company-knowledge"
-                  element={<CompanyKnowledgePage />}
-                />
                 <Route
                   path="/admin/company-knowledge/versions/:versionId/review"
                   element={<CompanyKnowledgeReviewPage />}

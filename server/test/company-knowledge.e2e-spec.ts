@@ -246,7 +246,7 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
     ]);
   });
 
-  it('denies all document metadata, upload and original-file routes to other roles', async () => {
+  it('lets admins read documents but not change them, and denies everything to other roles', async () => {
     const created = await upload(
       '/company-knowledge/documents',
       'superAdmin',
@@ -257,13 +257,21 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
     const documentId = created.body.id;
     const versionId = created.body.versions[0].id;
 
+    // Admins get a read-only view: list, details and the original file.
+    await get('/company-knowledge/documents', 'admin').expect(200);
+    await get(`/company-knowledge/documents/${documentId}`, 'admin').expect(
+      200,
+    );
+    await get(
+      `/company-knowledge/versions/${versionId}/download`,
+      'admin',
+    ).expect(200);
     for (const role of ['admin', 'manager', 'agent', 'employee']) {
-      await get('/company-knowledge/documents', role).expect(403);
-      await get(`/company-knowledge/documents/${documentId}`, role).expect(403);
-      await get(
-        `/company-knowledge/versions/${versionId}/download`,
-        role,
-      ).expect(403);
+      const readable = role === 'admin' ? 200 : 403;
+      await get('/company-knowledge/documents', role).expect(readable);
+      await get(`/company-knowledge/documents/${documentId}`, role).expect(
+        readable,
+      );
       await upload(
         '/company-knowledge/documents',
         role,

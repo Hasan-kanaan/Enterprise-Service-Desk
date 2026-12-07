@@ -38,6 +38,8 @@ import '@/company-knowledge.css'
 
 export function CompanyKnowledgePage() {
   const token = useAppSelector((state) => state.auth.accessToken)
+  // Admins get a read-only view; the super admin uploads, reviews and publishes.
+  const readOnly = useAppSelector((state) => state.auth.user?.role) !== 'SUPER_ADMIN'
   const resource = useResource(listCompanyKnowledge)
   const reload = resource.reload
   const [updates, setUpdates] = useState<Record<number, CompanyKnowledgeStatusUpdate>>({})
@@ -68,7 +70,7 @@ export function CompanyKnowledgePage() {
   }, [restUpdatedAt])
 
   useEffect(() => {
-    if (!token) return
+    if (!token || readOnly) return
     return subscribeCompanyKnowledgeStatus(token, {
       onStatus: (status) => {
         const previous = updatesRef.current[status.versionId]
@@ -87,7 +89,7 @@ export function CompanyKnowledgePage() {
       },
       onConnected: reload,
     })
-  }, [token, reload])
+  }, [token, reload, readOnly])
 
   const nextCursor =
     extraPages && extraPages.base === resource.data
@@ -227,18 +229,22 @@ export function CompanyKnowledgePage() {
         <div>
           <h1>Company knowledge</h1>
           <p className="muted">
-            Add reference documents and track their processing status.
+            {readOnly
+              ? 'The reference documents AI suggestions draw on. Only the super admin can add, review or publish them.'
+              : 'Add reference documents and track their processing status.'}
           </p>
         </div>
       </header>
 
-      <CompanyKnowledgeUploader
-        uploadFile={uploadCompanyKnowledge}
-        onBatchComplete={finishUploadBatch}
-        errorMessage={(error) =>
-          getApiErrorMessage(error, 'This document could not be uploaded.')
-        }
-      />
+      {!readOnly && (
+        <CompanyKnowledgeUploader
+          uploadFile={uploadCompanyKnowledge}
+          onBatchComplete={finishUploadBatch}
+          errorMessage={(error) =>
+            getApiErrorMessage(error, 'This document could not be uploaded.')
+          }
+        />
+      )}
 
       <section className="panel company-knowledge-list" aria-label="Company documents">
         <div className="company-knowledge-list-heading">
@@ -259,13 +265,16 @@ export function CompanyKnowledgePage() {
                   onRetryProcessing={retryProcessing}
                   onRetrySearch={retrySearch}
                   onUploadVersion={uploadVersion}
+                  readOnly={readOnly}
                 />
               )
             })}
           </ul>
         ) : (
           <p className="company-knowledge-empty">
-            No company documents yet. Add a document to start the queue.
+            {readOnly
+              ? 'No company documents yet.'
+              : 'No company documents yet. Add a document to start the queue.'}
           </p>
         )}
         {nextCursor ? (

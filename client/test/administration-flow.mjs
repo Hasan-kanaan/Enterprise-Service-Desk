@@ -345,9 +345,10 @@ function response(request) {
     return [201, item]
   }
   if (path === '/settings/features') return [200, settings]
-  if (path === '/settings' && request.method === 'GET') return user.role === 'SUPER_ADMIN' ? [200, settings] : [403, { message: 'Forbidden' }]
+  if (path === '/settings' && request.method === 'GET') return ['ADMIN', 'SUPER_ADMIN'].includes(user.role) ? [200, settings] : [403, { message: 'Forbidden' }]
   if (path === '/settings' && request.method === 'PUT') {
-    if (user.role !== 'SUPER_ADMIN') return [403, { message: 'Forbidden' }]
+    const technical = ['aiDraftAssistance', 'aiVoiceDictation', 'aiRoutingSuggestions', 'aiKnowledgeSuggestions', 'helpSearchMode', 'helpSearchHourlyLimit', 'helpSearchDailyLimit', 'notificationEmailDelaySeconds']
+    if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role) || (user.role === 'ADMIN' && technical.some(k => k in body))) return [403, { message: 'Forbidden' }]
     Object.assign(settings, body)
     return [200, settings]
   }
@@ -1487,17 +1488,15 @@ try {
   await navigate('/admin')
   await waitText('Administration')
   assert(
-    !(await evaluate('!!document.querySelector(\'a[href="/admin/ticket-routing"]\')')),
-    'ADMIN navigation must not expose ticket routing',
+    await evaluate(`!!document.querySelector('nav a[href="/admin/ticket-routing"]')`),
+    'ADMIN navigation exposes ticket routing',
   )
   const adminRoutingRequests = requests.length
   await navigate('/admin/ticket-routing')
-  await waitText('This page is not available')
-  assert(
-    !requests
-      .slice(adminRoutingRequests)
-      .includes('GET /ticket-configuration/routing'),
-    'ADMIN must not load routing controls',
+  await waitText('Ticket routing')
+  await until(
+    () => requests.slice(adminRoutingRequests).includes('GET /ticket-configuration/routing'),
+    'ADMIN loads routing controls',
   )
   user = { ...user, id: 2, displayName: 'Root user', role: 'SUPER_ADMIN' }
   await navigate('/admin/ticket-routing')
@@ -1535,14 +1534,25 @@ try {
   await navigate('/admin/ticket-routing')
   await waitText('On for new tickets')
   console.log(
-    'PASS: SUPER_ADMIN routing settings, fair strategy explanations, confirmation, active specialty mapping, archived category read-only behavior, and ADMIN denial',
+    'PASS: SUPER_ADMIN routing settings, fair strategy explanations, confirmation, active specialty mapping, archived category read-only behavior, and ADMIN access',
   )
   {
     const saved = user
     user = { ...user, role: 'ADMIN' }
     await navigate('/admin')
     await waitText('Administration')
-    assert(!await evaluate(`!!document.querySelector('nav a[href="/admin/settings"]')`), 'only super admins get AI settings')
+    assert(await evaluate(`!!document.querySelector('nav a[href="/admin/settings"]')`), 'admins get business settings')
+    await navigate('/admin/settings')
+    await waitText('Business settings')
+    await until(() => evaluate(`!!document.querySelector('[aria-label="AI routing suggestions"]')`), 'admin settings page loaded')
+    assert(await evaluate(`document.querySelector('[aria-label="AI routing suggestions"]').disabled`), 'AI switches are read-only for admins')
+    assert(await evaluate(`document.querySelector('[aria-label="Keyword only"]').disabled`), 'search mode is read-only for admins')
+    assert(await evaluate(`document.querySelector('[aria-label="Email notifications after"]').disabled`), 'email delay is read-only for admins')
+    assert(!await evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent === 'Save search limits')`), 'no save for locked settings')
+    await fill('[aria-label="Flag tickets with no activity after"]', '5')
+    await click('Save ticket timing')
+    await until(() => settings.staleTicketDays === 5, 'admin saved a business setting')
+    settings.staleTicketDays = 3
     user = { ...user, role: 'SUPER_ADMIN' }
     await navigate('/admin/settings')
     await waitText('System settings')
@@ -1582,7 +1592,7 @@ try {
     await until(async () => !await evaluate(`!!document.querySelector('.announcements')`), 'banner removed')
     user = saved
     console.log('PASS: admins publish an outage banner everyone sees, which cannot be dismissed, and end it')
-    console.log('PASS: super admin AI switches, search mode, search limits, ticket timings and response targets save immediately; admins do not see them')
+    console.log('PASS: super admin AI switches, search mode, search limits, ticket timings and response targets save immediately; admins change business rules only')
   }
   await navigate('/admin/accounts')
   await waitText('Accounts')

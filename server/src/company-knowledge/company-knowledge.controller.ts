@@ -52,6 +52,7 @@ import { CompanyKnowledgeService } from './company-knowledge.service';
 
 @Controller('company-knowledge')
 @UseGuards(AuthGuard, RolesGuard)
+/** Super admin edits (upload, review, publish); admins may only read. */
 @Roles(UserRole.SUPER_ADMIN)
 export class CompanyKnowledgeController {
   private readonly logger = new Logger(CompanyKnowledgeController.name);
@@ -63,11 +64,13 @@ export class CompanyKnowledgeController {
   ) {}
 
   @Get('search')
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   search(@Query() query: SearchKnowledgeDto) {
     return this.searchService.search({ query: query.q, limit: query.limit });
   }
 
   @Get('documents')
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   list(@Query() query: ListQuery = {}) {
     return this.service.list(query);
   }
@@ -125,6 +128,7 @@ export class CompanyKnowledgeController {
   }
 
   @Get('versions/:versionId/extracted-text')
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   extractedText(@Param('versionId', ParseIntPipe) versionId: number) {
     return this.service.extractedText(versionId);
   }
@@ -196,11 +200,13 @@ export class CompanyKnowledgeController {
   }
 
   @Get('documents/:documentId')
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   details(@Param('documentId', ParseIntPipe) documentId: number) {
     return this.service.details(documentId);
   }
 
   @Get('versions/:versionId/download')
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async download(
     @Param('versionId', ParseIntPipe) versionId: number,
     @Res({ passthrough: true }) response: Response,
