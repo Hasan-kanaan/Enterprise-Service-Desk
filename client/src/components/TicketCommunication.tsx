@@ -16,6 +16,10 @@ import { useAppSelector } from '@/hooks/storeHooks'
 import { articleReference } from '@/services/help.service'
 import { ArticlePicker } from './ArticlePicker'
 import { MessageText } from './MessageText'
+import { TemplatePicker } from './TemplatePicker'
+import { transitionTicket } from '@/services/operations.service'
+import type { TemplateStatus } from '@/services/replyTemplates.service'
+import { statusLabels } from '@/types/ticketPresentation'
 import '@/help.css'
 
 type Entry = {
@@ -143,6 +147,8 @@ function CommunicationStream({
   const [draft, setDraft] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [draftCycle, setDraftCycle] = useState<number | null>(null)
+  /** Status a reply template asked for, applied once the reply is sent. */
+  const [thenStatus, setThenStatus] = useState<TemplateStatus | null>(null)
   /** Newest record id already on screen when the current draft began. */
   const [seenUpTo, setSeenUpTo] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
@@ -198,6 +204,7 @@ function CommunicationStream({
   const clearDraftState = () => {
     setDraftCycle(null)
     setSeenUpTo(null)
+    setThenStatus(null)
     onTyping?.(false)
   }
   // Posted by someone else while this person was writing: worth reading first.
@@ -277,12 +284,26 @@ function CommunicationStream({
         ).data
       }
       toast.success(editing !== null ? (notes ? 'Note updated' : 'Message updated') : (notes ? 'Note added' : 'Message sent'))
+      const followUp = editing === null ? thenStatus : null
       setDraft('')
       setFiles([])
       clearDraftState()
       setEditing(null)
       request.current = null
       integrate(saved)
+      if (followUp) {
+        // A separate, normally checked status change: the reply stays sent
+        // even if the status cannot change any more.
+        try {
+          await transitionTicket(ticketId, followUp)
+          toast.success(`Status set to ${statusLabels[followUp]}`)
+        } catch (failure) {
+          toast.error(
+            getApiErrorMessage(failure, 'The reply was sent, but the status could not be changed.'),
+          )
+        }
+        onChanged()
+      }
       if (!notes && !data?.canReadNotes && editing === null) onChanged()
     } catch (failure) {
       setError(failure)
@@ -525,6 +546,34 @@ function CommunicationStream({
                         startDraft()
                       }}
                     />
+                  )}
+                  {support && editing === null && (
+                    <TemplatePicker
+                      ticketId={ticketId}
+                      disabled={busy}
+                      onInsert={(rendered) => {
+                        setDraft((current) =>
+                          current.trim() ? `${current.trimEnd()}
+
+${rendered.body}` : rendered.body,
+                        )
+                        startDraft()
+                        onTyping?.(true)
+                        if (rendered.setStatus && rendered.statusAllowed) setThenStatus(rendered.setStatus)
+                        else if (rendered.setStatus)
+                          toast.info(
+                            `This template would set the status to ${statusLabels[rendered.setStatus]}, which isn't possible on this ticket right now. Only the text was inserted.`,
+                          )
+                      }}
+                    />
+                  )}
+                  {thenStatus && editing === null && (
+                    <p className="template-then" role="status">
+                      After sending, the status will change to <strong>{statusLabels[thenStatus]}</strong>.{' '}
+                      <button type="button" className="text-button" onClick={() => setThenStatus(null)}>
+                        Don't change it
+                      </button>
+                    </p>
                   )}
                   {editing === null && (
                     <AttachmentPicker

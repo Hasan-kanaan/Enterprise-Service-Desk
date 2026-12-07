@@ -283,6 +283,8 @@ model User {
   announcementsCreated              Announcement[]                       @relation("AnnouncementCreator")
   watchedTickets                    TicketWatcher[]                      @relation("TicketWatcherUser")
   savedTicketViews                  SavedTicketView[]
+  replyTemplates                    ReplyTemplate[]                      @relation("ReplyTemplateOwner")
+  replyTemplatesEdited              ReplyTemplate[]                      @relation("ReplyTemplateEditor")
   watchersAdded                     TicketWatcher[]                      @relation("TicketWatcherAdder")
   announcementsUpdated              Announcement[]                       @relation("AnnouncementUpdater")
 
@@ -369,6 +371,7 @@ model Team {
   assignedTickets  Ticket[]          @relation("TicketAssignedTeam")
   assignedSubtasks Subtask[]         @relation("SubtaskAssignedTeam")
   suggestedTickets Ticket[]          @relation("TicketSuggestedTeam")
+  replyTemplates   ReplyTemplate[]
   endingCycles     TicketWorkCycle[]
   teamLead         User?             @relation("TeamLead", fields: [teamLeadId], references: [id], onDelete: SetNull)
 
@@ -1322,4 +1325,26 @@ model SavedTicketView {
 
   @@unique([userId, page, name])
   @@index([userId, page])
+}
+
+/// A canned reply. Personal (ownerId) or shared with a team (teamId), never
+/// both. Placeholders like {{requester.firstName}} are filled by the server;
+/// setStatus optionally changes the ticket after the reply is sent, through
+/// the normal status permission checks.
+model ReplyTemplate {
+  id          Int           @id @default(autoincrement())
+  ownerId     Int?
+  teamId      Int?
+  title       String        @db.VarChar(80)
+  body        String        @db.Text
+  setStatus   TicketStatus?
+  updatedById Int?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  owner       User?         @relation("ReplyTemplateOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  team        Team?         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  updatedBy   User?         @relation("ReplyTemplateEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, title])
+  @@index([teamId, title])
 }

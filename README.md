@@ -59,6 +59,12 @@ Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is 
 - **More filters:** status and category, alongside priority, due time and rating.
 - **Saved views:** agents and managers save the current filters and sort under a name per work page ("My urgent ones", "Network, overdue") and apply them in one click, or update a view with what's on screen. Views are private (up to 20 per page) and stored server-side (`/ticket-views`), so they follow the person between browsers.
 
+## Reply templates
+
+- **Personal and team templates:** any agent or manager keeps personal templates at `/work/templates`. Each team also has shared templates that its members, lead and manager can use; only the team lead and the team's manager create, edit or delete them. Up to 100 per person and per team.
+- **Placeholders:** `{{requester.firstName}}`, `{{requester.name}}`, `{{ticket.number}}`, `{{ticket.title}}`, `{{ticket.category}}`, `{{agent.firstName}}`, `{{agent.name}}`. The server fills them in for the ticket when the template is inserted (`POST /tickets/:id/reply-templates/:templateId/render`); a template using any other placeholder is rejected when saved. The agent can edit the text before sending.
+- **Follow-up status:** a template can set the ticket to In progress, Waiting for employee or Blocked once its reply is sent ("Ask for details" → waiting on the employee). It's a separate, normally checked status change: if the person couldn't make that change by hand, only the text is inserted, and if the status can no longer change when they send, the reply still goes out and they're told. Resolving isn't offered, since it needs a resolution summary.
+
 ## Ticket ratings
 
 - **Who rates:** only the requester, once a ticket is resolved or closed. It's optional: 1–5 stars and an optional review (up to 2,000 characters). The requester can change it at any time with no deadline. The resolved notification and email ask them to rate.

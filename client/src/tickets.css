@@ -1218,3 +1218,59 @@ button:disabled {
   gap: 0.3rem;
   color: var(--muted-foreground);
 }
+
+/* Reply templates. */
+.template-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.template-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+.template-list li:first-child {
+  border-top: 0;
+}
+.template-body {
+  margin: 0.35rem 0 0;
+  white-space: pre-wrap;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}
+.template-action {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--muted);
+  font-size: 0.75rem;
+}
+.placeholder-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+}
+.placeholder-chips .chip {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  padding: 0.15rem 0.55rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.template-picker {
+  display: inline-block;
+  margin: 0 0.5rem 0.5rem 0;
+}
+.template-then {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+}

@@ -14,7 +14,7 @@ import {
   Settings,
   Ticket,
   Users,
-  X, BookOpen, Megaphone } from 'lucide-react'
+  X, BookOpen, Megaphone, MessageSquareText } from 'lucide-react'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -66,11 +66,13 @@ const navigation = {
     { label: 'My Work', to: '/work/tickets', icon: Ticket },
     { label: 'Subtasks', to: '/work/subtasks', icon: Ticket },
     { label: 'Work History', to: '/work-history', icon: Ticket },
+    { label: 'Reply templates', to: '/work/templates', icon: MessageSquareText },
   ],
   AGENT: [
     { label: 'Work', to: '/work/tickets', icon: Ticket },
     { label: 'Subtasks', to: '/work/subtasks', icon: Ticket },
     { label: 'Work History', to: '/work-history', icon: Ticket },
+    { label: 'Reply templates', to: '/work/templates', icon: MessageSquareText },
   ],
   EMPLOYEE: [],
 } satisfies Record<

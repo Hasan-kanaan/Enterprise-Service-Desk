@@ -40,6 +40,8 @@ import {
   GeminiRecommendationProvider,
 } from '../ai/gemini.provider';
 
+import { ReplyTemplatesController } from './templates/reply-templates.controller';
+import { ReplyTemplatesService } from './templates/reply-templates.service';
 import { SavedTicketViewsController } from './views/saved-ticket-views.controller';
 import { SavedTicketViewsService } from './views/saved-ticket-views.service';
 import { TicketLiveGateway } from './live/ticket-live.gateway';
@@ -53,6 +55,7 @@ import { TicketRatingService } from './ticket-rating.service';
     HelpModule,
   ],
   controllers: [
+    ReplyTemplatesController,
     SavedTicketViewsController,
     TicketWatchersController,
     TicketAssistanceController,
@@ -68,6 +71,7 @@ import { TicketRatingService } from './ticket-rating.service';
     TicketRatingController,
   ],
   providers: [
+    ReplyTemplatesService,
     SavedTicketViewsService,
     TicketLiveGateway,
     TicketLiveListener,

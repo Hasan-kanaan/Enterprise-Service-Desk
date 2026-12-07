@@ -17,6 +17,7 @@ function page<P = any>(load: () => Promise<Record<string, unknown>>, name: strin
   }))
 }
 
+const ReplyTemplatesPage = page(() => import('@/pages/ReplyTemplatesPage'), 'ReplyTemplatesPage')
 const LoginPage = page(() => import('@/pages/LoginPage'), 'LoginPage')
 const SetupPage = page(() => import('@/pages/SetupPage'), 'SetupPage')
 const AccountSecurityPage = page(() => import('@/pages/AccountSecurityPage'), 'AccountSecurityPage')
@@ -112,6 +113,7 @@ export function AppRoutes() {
               <Route path="/help/new" element={<HelpArticleEditorPage />} />
               <Route path="/help/:articleId/edit" element={<HelpArticleEditorPage />} />
               <Route path="/work-history" element={<WorkHistoryPage />} />
+              <Route path="/work/templates" element={<ReplyTemplatesPage />} />
               <Route
                 path="/work/tickets"
                 element={<OperationalWorkspacePage />}

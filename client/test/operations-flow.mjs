@@ -73,6 +73,7 @@ const pending = new Map()
 const browserErrors = []
 const requests = []
 const savedViews = []
+const templates = []
 let lastTicketList = null
 const mutations = []
 const help = helpFixture()
@@ -309,6 +310,19 @@ function response(request) {
       { ledTeams: leads(8) ? [{ id: 8, name: 'Network support' }] : [] },
     ]
   if (path === '/tickets/summary') return [200, { counts: [tickets.filter(t => visible(t) && !terminal(t)).length, 1, 1] }]
+  if (path === '/reply-templates') {
+    if (request.method === 'GET') return [200, { placeholders: ['requester.firstName', 'ticket.number'], personal: templates, teams: [] }]
+    const template = { id: 7000 + templates.length, teamId: null, title: body.title, body: body.body, setStatus: body.setStatus ?? null, updatedAt: '2026-09-22T08:00:00.000Z', updatedBy: null }
+    templates.push(template)
+    return [201, template]
+  }
+  const rendering = path.match(/^\/tickets\/(\d+)\/reply-templates\/(\d+)\/render$/)
+  if (rendering) {
+    const template = templates.find(t => t.id === Number(rendering[2]))
+    if (!template) return [404, {}]
+    const target = tickets.find(t => t.id === Number(rendering[1]))
+    return [200, { body: template.body.replace('{{ticket.number}}', `#${rendering[1]}`), setStatus: template.setStatus, statusAllowed: !!target && !!template.setStatus && permissions(target).statuses.includes(template.setStatus) }]
+  }
   if (path === '/ticket-views') {
     if (request.method === 'GET') return [200, savedViews.filter(v => v.page === url.searchParams.get('page'))]
     const view = { id: 9000 + savedViews.length, ...body, updatedAt: '2026-09-22T08:00:00.000Z' }
@@ -1116,6 +1130,28 @@ try {
   await until(() => lastTicketList.get('sort') === 'oldest' && lastTicketList.get('sla') === 'overdue', 'saved view applied')
   assert(await evaluate(`location.search.includes('sort=oldest') && location.search.includes('sla=overdue')`))
   console.log('PASS: work queue sorting, stale badge, saving and applying a personal view')
+  await navigate('/work/templates')
+  await waitText('My templates')
+  await click('New template')
+  await fill('[aria-label="Template title"]', 'Ask for details')
+  await fill('[aria-label="Template text"]', 'About {{ticket.number}}: which network are you on?')
+  await fill('[aria-label="Status after sending"]', 'WAITING_FOR_EMPLOYEE')
+  await click('Save template')
+  await waitText('Then: ')
+  assert.equal(templates.at(-1).setStatus, 'WAITING_FOR_EMPLOYEE')
+  await navigate('/work/tickets/144')
+  await until(() => evaluate(`!![...(document.querySelector('[aria-label="Insert reply template"]')?.options ?? [])].find(o => o.textContent === 'Ask for details')`), 'template picker')
+  await fill('[aria-label="Insert reply template"]', String(templates.at(-1).id))
+  await until(() => evaluate(`document.querySelector('[aria-label="Message content"]').value === 'About #144: which network are you on?'`), 'template inserted, placeholders filled')
+  // A collaborator may reply but not change status: only the text goes in.
+  await waitText('Only the text was inserted.')
+  assert(!(await evaluate(`document.body.textContent.includes('After sending, the status will change to')`)))
+  const statusCalls = requests.filter(r => r === 'PATCH /tickets/144/status').length
+  await click('Send message')
+  await waitText('About #144: which network are you on?')
+  await delay(300)
+  assert.equal(requests.filter(r => r === 'PATCH /tickets/144/status').length, statusCalls, 'no status change without the right to make it')
+  console.log('PASS: reply templates: create with a follow-up status, insert with placeholders, no status change without permission')
   console.log(
     'PASS: agent current assignments, lifecycle work, filtered history, subtask-only work without parent requests',
   )
