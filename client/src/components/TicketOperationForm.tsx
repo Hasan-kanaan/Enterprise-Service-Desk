@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
+import { toast } from 'sonner'
+import { useResource } from '@/hooks/useResource'
+import { getTicketLinks } from '@/services/ticketLinks.service'
 import type { TicketDetail, TicketStatus } from '@/types/tickets'
 import type { TicketOperations } from '@/types/operations'
 import { OperationDialog } from './OperationDialog'
@@ -51,6 +54,15 @@ export function TicketOperationForm({
   const [status, setStatus] = useState<TicketStatus | ''>('')
   const [reason, setReason] = useState('')
   const [summary, setSummary] = useState('')
+  const links = useResource(
+    useCallback(
+      (signal: AbortSignal) =>
+        action === 'status' ? getTicketLinks(ticket.id, signal) : Promise.resolve(null),
+      [action, ticket.id],
+    ),
+  )
+  const resolvable = links.data?.incident?.resolvable ?? 0
+  const [resolveLinked, setResolveLinked] = useState(true)
   const titles = {
     take: 'Take responsibility',
     transfer: 'Transfer responsibility',
@@ -88,7 +100,20 @@ export function TicketOperationForm({
             status as TicketStatus,
             status === 'RESOLVED' ? summary.trim() : undefined,
             version,
-          )
+            status === 'RESOLVED' && resolvable > 0 && resolveLinked,
+          ).then((result) => {
+            const linked = result.linkedResolution
+            if (linked?.resolved.length)
+              toast.success(
+                `Also resolved ${linked.resolved.length} affected ticket${linked.resolved.length === 1 ? '' : 's'}`,
+              )
+            if (linked?.skipped.length)
+              toast.warning(
+                `Not resolved: ${linked.skipped.map((item) => `#${item.id} (${item.message})`).join(', ')}`,
+                { duration: 12000 },
+              )
+            return result
+          })
         return reopenTicket(ticket.id, reason.trim(), intake)
       }}
     >
@@ -166,6 +191,18 @@ export function TicketOperationForm({
                   onChange={(event) => setSummary(event.target.value)}
                 />
               </label>
+              {resolvable > 0 && (
+                <label className="checkbox-field">
+                  <input
+                    type="checkbox"
+                    aria-label="Also resolve affected tickets"
+                    checked={resolveLinked}
+                    onChange={(event) => setResolveLinked(event.target.checked)}
+                  />
+                  Also resolve the {resolvable} affected ticket{resolvable === 1 ? '' : 's'} still open, with this
+                  summary. Their requesters are told.
+                </label>
+              )}
               <p className="muted small">
                 Include the problem addressed, the confirmed cause if known,
                 the action taken, and how you verified the issue was fixed. If

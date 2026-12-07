@@ -129,7 +129,7 @@ export type WorkCycle = {
   endedBy: Person | null
   closedAt: string | null
   closedBy: Person | null
-  closeSource: 'MANUAL' | 'AUTO_TIMEOUT' | 'NO_RESPONSE' | null
+  closeSource: 'MANUAL' | 'AUTO_TIMEOUT' | 'NO_RESPONSE' | 'DUPLICATE' | null
   resolutionSummary: string | null
   ownership: Ownership & {
     basis: 'CURRENT' | 'END_OF_WORK' | 'RECORDED_AT_MIGRATION' | null

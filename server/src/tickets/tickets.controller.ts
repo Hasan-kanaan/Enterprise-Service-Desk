@@ -23,6 +23,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { UserRole } from '../users/user-role.enum';
 import { UserRole as PrismaUserRole } from '../../generated/prisma/client';
 import { TicketVisibilityService } from './ticket-visibility.service';
+import { TicketLinksService } from './links/ticket-links.service';
 import { TicketsService } from './tickets.service';
 import { AssignTicketDto } from './dto/assign-ticket.dto';
 import { UpdateTicketStatusDto } from './dto/update-ticket-status.dto';
@@ -57,6 +58,7 @@ export class TicketsController {
     private readonly ticketVisibilityService: TicketVisibilityService,
     private readonly ticketsService: TicketsService,
     private readonly uploads: AttachmentUploads,
+    private readonly ticketLinks: TicketLinksService,
   ) {}
 
   @Get()
@@ -181,20 +183,31 @@ export class TicketsController {
   }
 
   @Patch(':ticketId/status')
-  updateStatus(
+  async updateStatus(
     @Param('ticketId', ParseIntPipe) ticketId: number,
     @Body() dto: UpdateTicketStatusDto,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.ticketsService
-      .updateStatus(
+    const user = this.authenticatedUser(request);
+    const ticket = mapTicketMutation(
+      await this.ticketsService.updateStatus(
         ticketId,
-        this.authenticatedUser(request),
+        user,
         dto.status,
         dto.resolutionSummary,
         dto.expectedUpdatedAt,
-      )
-      .then(mapTicketMutation);
+      ),
+    );
+    if (dto.status !== 'RESOLVED' || !dto.resolveLinked) return ticket;
+    // The incident is resolved; its affected tickets follow, one by one.
+    return {
+      ...ticket,
+      linkedResolution: await this.ticketLinks.resolveAffected(
+        user,
+        ticketId,
+        dto.resolutionSummary!.trim(),
+      ),
+    };
   }
 
   @Get(':ticketId/history')

@@ -42,6 +42,8 @@ import {
 
 import { BulkTicketActionsController } from './bulk/bulk-ticket-actions.controller';
 import { BulkTicketActionsService } from './bulk/bulk-ticket-actions.service';
+import { TicketLinksController } from './links/ticket-links.controller';
+import { TicketLinksService } from './links/ticket-links.service';
 import { ReplyTemplatesController } from './templates/reply-templates.controller';
 import { ReplyTemplatesService } from './templates/reply-templates.service';
 import { SavedTicketViewsController } from './views/saved-ticket-views.controller';
@@ -57,6 +59,7 @@ import { TicketRatingService } from './ticket-rating.service';
     HelpModule,
   ],
   controllers: [
+    TicketLinksController,
     BulkTicketActionsController,
     ReplyTemplatesController,
     SavedTicketViewsController,
@@ -74,6 +77,7 @@ import { TicketRatingService } from './ticket-rating.service';
     TicketRatingController,
   ],
   providers: [
+    TicketLinksService,
     BulkTicketActionsService,
     ReplyTemplatesService,
     SavedTicketViewsService,

@@ -9,6 +9,7 @@ const requesterTypes: NotificationType[] = [
   NotificationType.WAITING_REMINDER,
   NotificationType.CLOSED_NO_RESPONSE,
   NotificationType.WATCHER_ADDED,
+  NotificationType.CLOSED_DUPLICATE,
 ];
 
 /** Notification types a person in this role can receive. */

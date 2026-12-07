@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEnum,
   IsISO8601,
   IsString,
@@ -22,4 +23,9 @@ export class UpdateTicketStatusDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsISO8601({ strict: true })
   expectedUpdatedAt?: string;
+
+  /** When resolving an incident: also resolve its affected open tickets. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  resolveLinked?: boolean;
 }

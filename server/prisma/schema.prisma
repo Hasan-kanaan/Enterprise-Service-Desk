@@ -35,6 +35,7 @@ enum TicketCloseSource {
   MANUAL
   AUTO_TIMEOUT
   NO_RESPONSE
+  DUPLICATE
 }
 
 enum CycleStartDisposition {
@@ -96,6 +97,7 @@ enum NotificationType {
   LOW_RATING
   CLOSED_NO_RESPONSE
   WATCHER_ADDED
+  CLOSED_DUPLICATE
 }
 
 enum NotificationEmailStatus {
@@ -285,6 +287,7 @@ model User {
   savedTicketViews                  SavedTicketView[]
   replyTemplates                    ReplyTemplate[]                      @relation("ReplyTemplateOwner")
   replyTemplatesEdited              ReplyTemplate[]                      @relation("ReplyTemplateEditor")
+  ticketLinksCreated                TicketLink[]
   watchersAdded                     TicketWatcher[]                      @relation("TicketWatcherAdder")
   announcementsUpdated              Announcement[]                       @relation("AnnouncementUpdater")
 
@@ -576,6 +579,8 @@ model Ticket {
   knowledgeSuggestions     TicketKnowledgeSuggestion[]
   helpArticles             HelpArticle[]
   formSubmissions          TicketFormSubmission[]
+  linksFrom                TicketLink[]                @relation("TicketLinkFrom")
+  linksTo                  TicketLink[]                @relation("TicketLinkTo")
 
   @@unique([requesterId, clientRequestId])
   @@index([currentDueAt, id])
@@ -1347,4 +1352,28 @@ model ReplyTemplate {
 
   @@index([ownerId, title])
   @@index([teamId, title])
+}
+
+enum TicketLinkType {
+  RELATED
+  DUPLICATE_OF
+  CAUSED_BY
+}
+
+/// fromTicket is related to / a duplicate of / caused by toTicket. One link
+/// per pair of tickets (enforced in SQL on the unordered pair); a ticket
+/// duplicates at most one ticket and belongs to at most one incident.
+model TicketLink {
+  id           Int            @id @default(autoincrement())
+  fromTicketId Int
+  toTicketId   Int
+  type         TicketLinkType
+  createdById  Int?
+  createdAt    DateTime       @default(now())
+  fromTicket   Ticket         @relation("TicketLinkFrom", fields: [fromTicketId], references: [id], onDelete: Cascade)
+  toTicket     Ticket         @relation("TicketLinkTo", fields: [toTicketId], references: [id], onDelete: Cascade)
+  createdBy    User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([fromTicketId])
+  @@index([toTicketId, type])
 }

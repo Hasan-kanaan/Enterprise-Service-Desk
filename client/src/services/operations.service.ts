@@ -1,3 +1,4 @@
+import type { LinkedResolution } from './ticketLinks.service'
 import api from './api'
 import type {
   AssignmentBoard,
@@ -56,12 +57,14 @@ export const transitionTicket = async (
   status: TicketStatus,
   resolutionSummary?: string,
   expectedUpdatedAt?: string,
+  resolveLinked?: boolean,
 ) =>
   (
-    await api.patch<TicketSummary>(`/tickets/${id}/status`, {
+    await api.patch<TicketSummary & { linkedResolution?: LinkedResolution }>(`/tickets/${id}/status`, {
       status,
       ...(resolutionSummary ? { resolutionSummary } : {}),
       ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+      ...(resolveLinked ? { resolveLinked: true } : {}),
     })
   ).data
 export const createSubtask = async (id: number, input: SubtaskInput) =>

@@ -10,7 +10,8 @@ WITH active AS MATERIALIZED (
   WHERE "createdAt" >= ${from} AND "createdAt" < ${to}
 ), resolved AS MATERIALIZED (
   SELECT "ticketId", "startedAt", "endedAt" FROM "TicketWorkCycle"
-  WHERE outcome IN ('RESOLVED','CLOSED') AND "closeSource" IS DISTINCT FROM 'NO_RESPONSE'
+  WHERE outcome IN ('RESOLVED','CLOSED')
+    AND ("closeSource" IS NULL OR "closeSource" NOT IN ('NO_RESPONSE','DUPLICATE'))
     AND "endedAt" >= ${from} AND "endedAt" < ${to}
 ), closed AS MATERIALIZED (
   SELECT "closedAt" FROM "TicketWorkCycle" WHERE "closedAt" >= ${from} AND "closedAt" < ${to}

@@ -16,6 +16,7 @@ export const notificationTypes = [
   'LOW_RATING',
   'CLOSED_NO_RESPONSE',
   'WATCHER_ADDED',
+  'CLOSED_DUPLICATE',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -45,6 +46,7 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   LOW_RATING: 'Low ratings',
   CLOSED_NO_RESPONSE: 'Closed with no reply',
   WATCHER_ADDED: 'Added as a watcher',
+  CLOSED_DUPLICATE: 'Closed as a duplicate',
 }
 
 const employeeTypes: NotificationType[] = [
@@ -56,6 +58,7 @@ const employeeTypes: NotificationType[] = [
   'WAITING_REMINDER',
   'CLOSED_NO_RESPONSE',
   'WATCHER_ADDED',
+  'CLOSED_DUPLICATE',
 ]
 export function notificationTypesFor(role: UserRole): NotificationType[] {
   if (role === 'EMPLOYEE') return employeeTypes
@@ -96,6 +99,7 @@ const requesterTicketTypes: NotificationType[] = [
   'AUTO_CLOSE_WARNING',
   'WAITING_REMINDER',
   'CLOSED_NO_RESPONSE',
+  'CLOSED_DUPLICATE',
 ]
 
 export function notificationDestination(record: Notification, role: UserRole) {
@@ -135,6 +139,8 @@ function watchingText(record: Notification) {
       return `${Ticket}, which you follow, was reopened.`
     case 'CLOSED_NO_RESPONSE':
       return `${Ticket}, which you follow, was closed because the requester didn't reply.`
+    case 'CLOSED_DUPLICATE':
+      return `${Ticket}, which you follow, was closed as a duplicate of another ticket.`
     default:
       return `There is an update on ${ticket}, which you follow.`
   }
@@ -177,6 +183,8 @@ export function notificationText(record: Notification) {
       return `Reminder: ticket #${record.ticketId} is still waiting for your response. If we don't hear back, it will close automatically.`
     case 'CLOSED_NO_RESPONSE':
       return `Ticket #${record.ticketId} was closed because we didn't hear back. Reply to reopen it.`
+    case 'CLOSED_DUPLICATE':
+      return `Ticket #${record.ticketId} was closed because the same issue is being handled in another ticket, which you now follow.`
     case 'MANAGER_TRANSFERRED':
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`
@@ -206,6 +214,7 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   LOW_RATING: 'A requester gives one of your tickets 1 or 2 stars.',
   CLOSED_NO_RESPONSE: "Your request closed because support didn't hear back.",
   WATCHER_ADDED: 'Someone added you as a watcher on their ticket. Updates on tickets you follow use the same types above.',
+  CLOSED_DUPLICATE: 'Your request is closed because the same issue is handled in another ticket.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

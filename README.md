@@ -59,6 +59,14 @@ Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is 
 - **More filters:** status and category, alongside priority, due time and rating.
 - **Saved views:** agents and managers save the current filters and sort under a name per work page ("My urgent ones", "Network, overdue") and apply them in one click, or update a view with what's on screen. Views are private (up to 20 per page) and stored server-side (`/ticket-views`), so they follow the person between browsers.
 
+## Linked tickets, duplicates and major incidents
+
+The "Linked tickets" panel on the support ticket page (`/tickets/:id/links`) links a ticket to another one by number. Only the ticket's assigned agent, team lead or responsible manager can link it, and only to tickets in their own support work. One link per pair of tickets.
+
+- **Related to:** a plain reference.
+- **Duplicate of:** closes the ticket without resolving it (close source `DUPLICATE`: not rated, not counted as resolved in analytics). Its requester gets a "closed as a duplicate" notification, follows the main ticket from then on (as a watcher, if there's room), and sees a link to it on their request. They can still reopen with a reason. A duplicate can't point at another duplicate, and removing the link doesn't reopen the ticket.
+- **Major incidents:** link affected tickets to one main ticket, from either side ("Affected by incident" / "Incident affecting"). A ticket belongs to at most one incident, and incidents don't nest. When the main ticket is resolved, the dialog offers "Also resolve the N affected tickets still open" (ticked by default). Each one is then resolved in its own transaction with the incident's resolution summary, and its requester and followers are notified. Affected tickets still waiting for a team are left open and listed.
+
 ## Bulk actions
 
 In My Work and the led-team queue, agents and managers can tick tickets (or "Select all shown", up to 50) and apply one change to all of them (`POST /tickets/bulk`):

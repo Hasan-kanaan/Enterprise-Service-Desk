@@ -75,6 +75,8 @@ const requests = []
 const savedViews = []
 const templates = []
 const bulkCalls = []
+const statusBodies = []
+const linkCalls = []
 let lastTicketList = null
 const mutations = []
 const help = helpFixture()
@@ -311,6 +313,20 @@ function response(request) {
       { ledTeams: leads(8) ? [{ id: 8, name: 'Network support' }] : [] },
     ]
   if (path === '/tickets/summary') return [200, { counts: [tickets.filter(t => visible(t) && !terminal(t)).length, 1, 1] }]
+  const linksPath = path.match(/^\/tickets\/(\d+)\/links$/)
+  if (linksPath) {
+    const id = Number(linksPath[1])
+    if (request.method === 'POST') {
+      linkCalls.push({ id, ...body })
+      return [201, { id: 900 + linkCalls.length }]
+    }
+    const incident = id === 142
+    return [200, {
+      links: incident ? [{ id: 1, kind: 'CAUSES', ticket: { id: 143, title: 'Affected printer', status: 'IN_PROGRESS' }, canRemove: true, createdAt: '2026-09-22T08:00:00.000Z' }] : [],
+      canLink: true,
+      incident: { affected: incident ? 1 : 0, resolvable: incident ? 1 : 0 },
+    }]
+  }
   if (path === '/tickets/bulk' && request.method === 'POST') {
     bulkCalls.push(body)
     const results = body.tickets.map((t, index) => index === 0 ? { id: t.id, ok: true } : { id: t.id, ok: false, message: 'You do not have permission to modify this ticket' })
@@ -483,6 +499,7 @@ function response(request) {
       t.assignedAgentId = body.agentId
       if (t.status === 'NEW') t.status = 'ASSIGNED'
     } else if (match[2] === 'status') {
+      statusBodies.push({ id: t.id, ...body })
       assert(p.statuses.includes(body.status))
       t.status = body.status
       if (terminal(t)) {
@@ -986,8 +1003,11 @@ try {
   assert(!(await button('Update subtask')))
   await navigate('/work/tickets/142')
   await waitText('VPN now owned')
+  await waitText('Major incident')
+  await waitText('Affected printer')
   await action('Change status')
   await fill('[aria-label="Next ticket status"]', 'RESOLVED')
+  await until(() => evaluate(`document.querySelector('[aria-label="Also resolve affected tickets"]')?.checked === true`), 'resolve affected tickets ticked by default')
   assert(
     await evaluate(
       `[...document.querySelectorAll('button')].find(el=>el.textContent.trim()==='Confirm').disabled`,
@@ -1007,6 +1027,8 @@ try {
   )
   await click('Confirm')
   await waitText('This ticket is read-only.')
+  assert.equal(statusBodies.at(-1).resolveLinked, true, 'incident resolution asks to resolve affected tickets')
+  console.log('PASS: major incident banner, affected tickets resolved with the incident by default')
   assert(!(await button('Edit details')))
   assert(!(await button('Change assignment')))
   assert(!(await button('Create subtask')))

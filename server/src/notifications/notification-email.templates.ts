@@ -22,6 +22,7 @@ export const REQUESTER_TICKET_TYPES: readonly NotificationType[] = [
   'WAITING_REMINDER',
   'CLOSED_NO_RESPONSE',
   'WATCHER_ADDED',
+  'CLOSED_DUPLICATE',
 ];
 
 /** Wording for someone following a ticket they did not request. */
@@ -45,6 +46,8 @@ function watchingSummary(n: EmailNotification) {
       return `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was reopened.`;
     case 'CLOSED_NO_RESPONSE':
       return `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was closed because the requester didn't reply.`;
+    case 'CLOSED_DUPLICATE':
+      return `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was closed as a duplicate of another ticket.`;
     default:
       return `There is an update on ${ticket}, which you follow.`;
   }
@@ -90,6 +93,8 @@ export function notificationSummary(n: EmailNotification) {
       return `Reminder: ticket #${n.ticketId} is still waiting for your response. If we don't hear back, it will close automatically.`;
     case 'CLOSED_NO_RESPONSE':
       return `Ticket #${n.ticketId} was closed because we didn't hear back. Reply to reopen it.`;
+    case 'CLOSED_DUPLICATE':
+      return `Ticket #${n.ticketId} was closed because the same issue is already being handled in another ticket. You now follow that ticket and will get its updates.`;
     case 'LOW_RATING':
       return actor
         ? `${actor} gave ${ticket} a low rating. It may need a follow-up.`

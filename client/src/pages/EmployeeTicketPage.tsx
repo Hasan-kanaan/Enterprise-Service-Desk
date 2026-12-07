@@ -31,6 +31,7 @@ import { TicketCommunication } from '@/components/TicketCommunication'
 import { Modal } from '@/components/Modal'
 import { TicketRatingPanel } from '@/components/TicketRatingPanel'
 import { TicketWatchers } from '@/components/TicketWatchers'
+import { DuplicateNotice } from '@/components/TicketLinks'
 import { ExpectedTimeNotice } from '@/components/ExpectedTime'
 import type { NamedOption, TicketInput } from '@/types/tickets'
 import { useTicketLive } from '@/hooks/useTicketLive'
@@ -329,6 +330,8 @@ function TicketContent({ id }: { id: number }) {
       {ticket.status === 'CLOSED' &&
         (ticket.currentCycle?.closeSource === 'NO_RESPONSE' ? (
           <ReplyToReopen ticketId={id} onReopened={reload} />
+        ) : ticket.currentCycle?.closeSource === 'DUPLICATE' ? (
+          <DuplicateNotice ticketId={id} liveKey={liveKey} />
         ) : (
           <div className="notice">
             This request is closed. If the issue returns, you can reopen it with a

@@ -4,6 +4,7 @@ import { AttachmentUploads } from './attachment-storage';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { UserRole } from '../users/user-role.enum';
 import { TicketsController } from './tickets.controller';
+import { TicketLinksService } from './links/ticket-links.service';
 
 describe('TicketsController', () => {
   const listVisible = jest.fn();
@@ -13,6 +14,7 @@ describe('TicketsController', () => {
     { listVisible, findVisibleById } as unknown as TicketVisibilityService,
     { assignManager } as unknown as TicketsService,
     {} as unknown as AttachmentUploads,
+    {} as unknown as TicketLinksService,
   );
 
   beforeEach(() => jest.clearAllMocks());

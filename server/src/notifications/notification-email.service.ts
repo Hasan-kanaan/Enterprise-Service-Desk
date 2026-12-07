@@ -24,7 +24,8 @@ function stillRelevant(n: { type: NotificationType; ticket: TicketState }) {
   if (n.type === 'AUTO_CLOSE_WARNING') return n.ticket?.status === 'RESOLVED';
   if (n.type === 'WAITING_REMINDER' || n.type === 'WAITING_FOR_EMPLOYEE')
     return n.ticket?.status === 'WAITING_FOR_EMPLOYEE';
-  if (n.type === 'CLOSED_NO_RESPONSE') return n.ticket?.status === 'CLOSED';
+  if (n.type === 'CLOSED_NO_RESPONSE' || n.type === 'CLOSED_DUPLICATE')
+    return n.ticket?.status === 'CLOSED';
   return true;
 }
 

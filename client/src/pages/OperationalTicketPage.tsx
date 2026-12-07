@@ -27,6 +27,7 @@ import { TicketForm } from '@/components/TicketForm'
 import { TicketAnswers } from '@/components/TicketAnswers'
 import { TicketSlaPanel } from '@/components/TicketSlaPanel'
 import { TicketWatchers } from '@/components/TicketWatchers'
+import { TicketLinksPanel } from '@/components/TicketLinks'
 import { TicketHistory } from '@/components/TicketHistory'
 import { TicketCommunication } from '@/components/TicketCommunication'
 import { CycleSubtasks } from '@/components/CycleSubtasks'
@@ -316,6 +317,7 @@ function OperationalTicket({ id }: { id: number }) {
             }
             onChanged={reload}
           />
+          <TicketLinksPanel ticketId={id} liveKey={live.liveKey} onChanged={reload} />
           <section className="panel detail-body">
             <h2>Request information</h2>
             <dl className="metadata-grid">

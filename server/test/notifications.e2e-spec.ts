@@ -693,11 +693,12 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
         'WAITING_REMINDER',
         'CLOSED_NO_RESPONSE',
         'WATCHER_ADDED',
+        'CLOSED_DUPLICATE',
       ].map((type) => ({ type, email: true })),
     );
     const agent = (await get('/notifications/preferences', 'agent').expect(200))
       .body.items;
-    expect(agent).toHaveLength(12);
+    expect(agent).toHaveLength(13);
 
     const put = (who: string, body: object) =>
       request(app.getHttpServer())
