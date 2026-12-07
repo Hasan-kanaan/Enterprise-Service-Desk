@@ -1,81 +1,48 @@
-import { TicketConfigurationPage } from '@/pages/TicketConfigurationPage'
-import { AnnouncementsPage } from '@/pages/AnnouncementsPage'
-import { AnalyticsPage } from '@/pages/AnalyticsPage'
-import { AccountSecurityPage } from '@/pages/AccountSecurityPage'
-import { WorkHistoryPage } from '@/pages/WorkHistoryPage'
-import { OperationalWorkspacePage } from '@/pages/OperationalWorkspacePage'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { lazy } from 'react'
+import { lazy, type ComponentType } from 'react'
 import { AppLayout } from '@/layouts/AppLayout'
 import { PublicLayout } from '@/layouts/PublicLayout'
 import { ProtectedRoute } from '@/routes/ProtectedRoute'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { NotificationsPage } from '@/pages/NotificationsPage'
-import { UnsubscribePage } from '@/pages/UnsubscribePage'
-import { ProfilePage } from '@/pages/ProfilePage'
-import { EmployeeTicketsPage } from '@/pages/EmployeeTicketsPage'
-import { HelpCenterPage } from '@/pages/HelpCenterPage'
-import { SystemSettingsPage } from '@/pages/SystemSettingsPage'
-import { HelpArticlePage } from '@/pages/HelpArticlePage'
-import { HelpArticleEditorPage } from '@/pages/HelpArticleEditorPage'
 
-const LoginPage = lazy(() =>
-  import('@/pages/LoginPage').then((module) => ({ default: module.LoginPage })),
-)
-const SetupPage = lazy(() =>
-  import('@/pages/SetupPage').then((module) => ({ default: module.SetupPage })),
-)
-const EmployeeTicketPage = lazy(() =>
-  import('@/pages/EmployeeTicketPage').then((module) => ({
-    default: module.EmployeeTicketPage,
-  })),
-)
-const CreateTicketPage = lazy(() =>
-  import('@/pages/CreateTicketPage').then((module) => ({
-    default: module.CreateTicketPage,
-  })),
-)
-const UsersPage = lazy(() =>
-  import('@/pages/UsersPage').then((module) => ({ default: module.UsersPage })),
-)
+/**
+ * Every page except the dashboard loads on first visit, so people download
+ * only the screens their role can open.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function page<P = any>(load: () => Promise<Record<string, unknown>>, name: string) {
+  return lazy(async () => ({
+    default: (await load())[name] as ComponentType<P>,
+  }))
+}
 
-const OperationalTicketPage = lazy(() =>
-  import('@/pages/OperationalTicketPage').then((module) => ({
-    default: module.OperationalTicketPage,
-  })),
-)
-const SubtaskPage = lazy(() =>
-  import('@/pages/SubtaskPage').then((module) => ({
-    default: module.SubtaskPage,
-  })),
-)
-
-const AdministrationPage = lazy(() =>
-  import('@/pages/AdministrationPage').then((module) => ({
-    default: module.AdministrationPage,
-  })),
-)
-const TicketRoutingPage = lazy(() =>
-  import('@/pages/TicketRoutingPage').then((module) => ({
-    default: module.TicketRoutingPage,
-  })),
-)
-const CompanyKnowledgeReviewPage = lazy(() =>
-  import('@/pages/CompanyKnowledgeReviewPage').then((module) => ({
-    default: module.CompanyKnowledgeReviewPage,
-  })),
-)
-const CompanyKnowledgePage = lazy(() =>
-  import('@/pages/CompanyKnowledgePage').then((module) => ({
-    default: module.CompanyKnowledgePage,
-  })),
-)
-const OrganizationPage = lazy(() =>
-  import('@/pages/OrganizationPage').then((module) => ({
-    default: module.OrganizationPage,
-  })),
-)
+const LoginPage = page(() => import('@/pages/LoginPage'), 'LoginPage')
+const SetupPage = page(() => import('@/pages/SetupPage'), 'SetupPage')
+const AccountSecurityPage = page(() => import('@/pages/AccountSecurityPage'), 'AccountSecurityPage')
+const UnsubscribePage = page(() => import('@/pages/UnsubscribePage'), 'UnsubscribePage')
+const EmployeeTicketPage = page(() => import('@/pages/EmployeeTicketPage'), 'EmployeeTicketPage')
+const CreateTicketPage = page(() => import('@/pages/CreateTicketPage'), 'CreateTicketPage')
+const EmployeeTicketsPage = page(() => import('@/pages/EmployeeTicketsPage'), 'EmployeeTicketsPage')
+const UsersPage = page(() => import('@/pages/UsersPage'), 'UsersPage')
+const OperationalTicketPage = page(() => import('@/pages/OperationalTicketPage'), 'OperationalTicketPage')
+const OperationalWorkspacePage = page(() => import('@/pages/OperationalWorkspacePage'), 'OperationalWorkspacePage')
+const SubtaskPage = page(() => import('@/pages/SubtaskPage'), 'SubtaskPage')
+const WorkHistoryPage = page(() => import('@/pages/WorkHistoryPage'), 'WorkHistoryPage')
+const AdministrationPage = page(() => import('@/pages/AdministrationPage'), 'AdministrationPage')
+const TicketConfigurationPage = page(() => import('@/pages/TicketConfigurationPage'), 'TicketConfigurationPage')
+const AnnouncementsPage = page(() => import('@/pages/AnnouncementsPage'), 'AnnouncementsPage')
+const OrganizationPage = page(() => import('@/pages/OrganizationPage'), 'OrganizationPage')
+const SystemSettingsPage = page(() => import('@/pages/SystemSettingsPage'), 'SystemSettingsPage')
+const TicketRoutingPage = page(() => import('@/pages/TicketRoutingPage'), 'TicketRoutingPage')
+const CompanyKnowledgePage = page(() => import('@/pages/CompanyKnowledgePage'), 'CompanyKnowledgePage')
+const CompanyKnowledgeReviewPage = page(() => import('@/pages/CompanyKnowledgeReviewPage'), 'CompanyKnowledgeReviewPage')
+const AnalyticsPage = page(() => import('@/pages/AnalyticsPage'), 'AnalyticsPage')
+const ProfilePage = page(() => import('@/pages/ProfilePage'), 'ProfilePage')
+const HelpCenterPage = page(() => import('@/pages/HelpCenterPage'), 'HelpCenterPage')
+const HelpArticlePage = page(() => import('@/pages/HelpArticlePage'), 'HelpArticlePage')
+const HelpArticleEditorPage = page(() => import('@/pages/HelpArticleEditorPage'), 'HelpArticleEditorPage')
+const NotificationsPage = page(() => import('@/pages/NotificationsPage'), 'NotificationsPage')
 
 export function AppRoutes() {
   return (
