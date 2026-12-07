@@ -25,13 +25,13 @@ Authorization is enforced by the backend against the current account, session, t
 
 Automatic ticket routing is configured only by `SUPER_ADMIN`. It supports equal round-robin assignment or least-active-ticket assignment, using explicit category-to-specialty mappings and qualifying TeamManager/TeamSpecialty relationships. Routing assigns only the responsible Manager; it does not assign a Team or Agent or advance the ticket lifecycle.
 
-Team Leads have a specific team relationship but remain Agents; that relationship does not grant general manager authority. See [the approved decisions](docs/decision.md) for complete visibility and mutation rules.
+Team Leads have a specific team relationship but remain Agents; that relationship does not grant general manager authority.
 
 ## Ticket lifecycle and work
 
 Tickets use the persisted statuses `NEW`, `ASSIGNED`, `IN_PROGRESS`, `WAITING_FOR_EMPLOYEE`, `BLOCKED`, `RESOLVED`, `CLOSED`, and `CANCELLED`. These are not one simple linear sequence: assignment and status changes are separate operations, and assignment alone does not imply work has started. First primary-team assignment moves a new ticket to `ASSIGNED`; an individual Agent can remain unassigned. Active work, employee responses, resolution, closure, and cancellation each follow distinct authorization and transition rules.
 
-Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is permanent. Resolution and closure are distinct actions. A resolved ticket can be closed explicitly, and eligible resolved or closed tickets can be reopened with a requester-visible reason. Reopening starts a new work cycle, preserves prior cycle history, and applies the approved ownership-validity rules; it is not a status value. Subtasks belong to a work cycle and do not change the parent ticket's status. See the lifecycle sections of [docs/decision.md](docs/decision.md).
+Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is permanent. Resolution and closure are distinct actions. A resolved ticket can be closed explicitly, and eligible resolved or closed tickets can be reopened with a requester-visible reason. Reopening starts a new work cycle, preserves prior cycle history, and applies the approved ownership-validity rules; it is not a status value. Subtasks belong to a work cycle and do not change the parent ticket's status.
 
 ## Notifications
 
@@ -76,11 +76,11 @@ Authorization is based on explicit role policies and ticket/team relationships, 
 
 ## Attachments and private storage
 
-Attachments are validated and stored through a backend storage adapter. Local filesystem storage is the default for development. The optional Google Cloud Storage adapter uses private objects; uploads, previews, and downloads pass through authenticated backend routes that recheck current ticket and attachment authorization. The application does not provide public object URLs. GCS requires bucket and runtime identity configuration; real cloud credentials and bucket access must be configured separately. The codebase documents a successful local GCS smoke probe, but a local probe is not evidence for another deployment's identity or bucket configuration. See [GCS storage documentation](docs/gcs-storage-verification.md).
+Attachments are validated and stored through a backend storage adapter. Local filesystem storage is the default for development. The optional Google Cloud Storage adapter uses private objects; uploads, previews, and downloads pass through authenticated backend routes that recheck current ticket and attachment authorization. The application does not provide public object URLs. GCS requires bucket and runtime identity configuration; real cloud credentials and bucket access must be configured separately. The codebase documents a successful local GCS smoke probe, but a local probe is not evidence for another deployment's identity or bucket configuration.
 
 ## Analytics and privacy
 
-Operational analytics are available to Managers as aggregate statistics. Responses contain bounded counts, catalog names, scope labels, and aggregate durations rather than ticket records, requester identities, or communications. The one per-person figure is each Agent's average requester rating (with its rating count); individual ratings and reviews stay on the tickets. Analytics access does not grant ticket-detail or employee-directory access. Time ranges and grouping semantics are documented in [service analytics](docs/service-analytics.md) and the [analytics privacy review](docs/analytics-privacy-review.md).
+Operational analytics are available to Managers as aggregate statistics. Responses contain bounded counts, catalog names, scope labels, and aggregate durations rather than ticket records, requester identities, or communications. The one per-person figure is each Agent's average requester rating (with its rating count); individual ratings and reviews stay on the tickets. Analytics access does not grant ticket-detail or employee-directory access.
 
 ## AI knowledge base (decided; implementation in progress)
 
@@ -140,7 +140,7 @@ The repository contains two independently installed pnpm applications, not a pnp
 ```text
 client/          React application, UI, API services, and browser checks
 server/          NestJS application, Prisma schema/migrations, and server tests
-docs/            Decisions, security, identity, AI, storage, analytics, and operations docs
+docs/            Older design notes; outdated and not maintained
 README.md         Project overview and local setup
 package.json      Root convenience scripts
 ```
@@ -203,7 +203,7 @@ $env:MANUAL_TEST_DATABASE_URL = 'postgresql://USER:PASSWORD@127.0.0.1:5432/enter
 pnpm manual-test:seed
 ```
 
-Restart the backend, then sign in at `http://localhost:3000/login` with one of the login-enabled synthetic accounts below. The fixture emails use the reserved `example.test` domain. This command is for a **fresh local evaluation database only**; it refuses to merge into an existing scenario. It never deletes data. A complete existing fixture set is a no-op, preserving account changes and manual progress; a partial set or other preexisting non-bootstrap data is rejected. It creates no tickets. See [manual testing](docs/manual-testing.md) for the full fixture setup, database safeguards, and scenarios.
+Restart the backend, then sign in at `http://localhost:3000/login` with one of the login-enabled synthetic accounts below. The fixture emails use the reserved `example.test` domain. This command is for a **fresh local evaluation database only**; it refuses to merge into an existing scenario. It never deletes data. A complete existing fixture set is a no-op, preserving account changes and manual progress; a partial set or other preexisting non-bootstrap data is rejected. It creates no tickets.
 
 #### LOCAL DEMO ACCOUNTS — local evaluation only
 
@@ -241,17 +241,4 @@ pnpm --dir client test:phone
 pnpm --dir client test:browser
 ```
 
-Server end-to-end tests require a separately configured isolated PostgreSQL test database (`TEST_DATABASE_URL`); read [manual testing](docs/manual-testing.md) for its safeguards and browser-test requirements before running them. Do not point tests at a development or production database. `pnpm --dir client test:browser` runs browser workflows and may require the documented local browser/API setup. `pnpm --dir server test:dependencies` is an offline compatibility check.
-
-## Technical documentation
-
-- [Approved architecture and business decisions](docs/decision.md)
-- [Security baseline](docs/security-baseline-audit.md) and [account security](docs/account-security.md)
-- [Identity model](docs/identity-model-verification.md) and [identity lifecycle](docs/identity-lifecycle-verification.md)
-- [Requester AI](docs/requester-ai-verification.md) and [manager AI routing](docs/ai-routing-verification.md)
-- [Private attachment storage](docs/gcs-storage-verification.md)
-- [Service analytics](docs/service-analytics.md) and [analytics privacy](docs/analytics-privacy-review.md)
-- [Local manual testing](docs/manual-testing.md)
-- [Deployment plan and constraints](docs/demo-deployment-plan.md)
-
-The deployment document describes a plan and constraints; it does not indicate that the application is publicly deployed.
+Server end-to-end tests require a separately configured isolated PostgreSQL test database (`TEST_DATABASE_URL`). Do not point tests at a development or production database. `pnpm --dir client test:browser` runs browser workflows and needs a running local API and a built client. `pnpm --dir server test:dependencies` is an offline compatibility check.
