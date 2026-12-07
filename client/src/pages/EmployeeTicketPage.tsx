@@ -31,6 +31,7 @@ import { TicketCommunication } from '@/components/TicketCommunication'
 import { Modal } from '@/components/Modal'
 import { TicketRatingPanel } from '@/components/TicketRatingPanel'
 import { TicketWatchers } from '@/components/TicketWatchers'
+import { ExpectedTimeNotice } from '@/components/ExpectedTime'
 import type { NamedOption, TicketInput } from '@/types/tickets'
 
 type Action = 'cancel' | 'close' | 'reopen'
@@ -324,27 +325,12 @@ function TicketContent({ id }: { id: number }) {
             reason.
           </div>
         ))}
-      {(() => {
-        // "We aim to …": the expected time, never the internal target names.
-        const sla = ticket.sla
-        if (!sla || ['RESOLVED', 'CLOSED', 'CANCELLED', 'WAITING_FOR_EMPLOYEE'].includes(ticket.status))
-          return null
-        const responding = !sla.firstResponse.respondedAt && sla.firstResponse.dueAt
-        const due = responding ? sla.firstResponse.dueAt : sla.resolution.dueAt
-        if (!due) return null
-        const late = sla.current.state === 'OVERDUE'
-        return (
-          <p className="notice expected-time" role="status">
-            {late
-              ? `This is taking longer than we aimed for. ${responding ? 'Someone will reply' : 'We are still working on it'} as soon as possible.`
-              : `We aim to ${responding ? 'respond' : 'resolve this'} by ${formatDate(due, true)}.`}
-          </p>
-        )
-      })()}
+      <ExpectedTimeNotice sla={ticket.sla?.current} status={ticket.status} />
       {ticket.status === 'WAITING_FOR_EMPLOYEE' && (
         <div className="notice warning" role="status">
           Support is waiting for your input. Send a new message in the
-          conversation below to resume work.
+          conversation below to resume work. Our time to resolve this is
+          paused until you reply.
           {ticket.waitingCloseAt && (
             <>
               {' '}If we don't hear back by{' '}

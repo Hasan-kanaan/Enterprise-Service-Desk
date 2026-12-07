@@ -532,6 +532,29 @@ try {
   await until(() => requests.some(path => /attachments\/\d+\/download/.test(path)), 'authenticated file download')
   assert(!await evaluate(`document.querySelector('[aria-label="Original request attachments"]').textContent.includes('Delete attachment')`))
   console.log('PASS: draft attachment removal, multipart ticket submission, immutable attachment display/download')
+  {
+    // Expected time: clock time with "Due soon" and paused labels, no countdown.
+    const due = '2026-12-14T12:00:00.000Z'
+    const current = { target: 'FIRST_RESPONSE', dueAt: due, state: 'DUE_SOON', outsideHours: true }
+    tickets[0].sla = { firstResponse: { dueAt: due, respondedAt: null, state: 'DUE_SOON' }, resolution: { dueAt: null, state: null }, current }
+    await navigate(`/tickets/${tickets[0].id}`)
+    await waitText('We aim to respond by')
+    const notice = await evaluate(`document.querySelector('.expected-time').textContent`)
+    assert.match(notice, /The clock is paused outside working hours./)
+    assert.match(notice, /Due soon/)
+    assert(!/left|remaining/i.test(notice), 'no countdown')
+    tickets[0].sla = { ...tickets[0].sla, current: { ...current, state: 'OVERDUE', outsideHours: false } }
+    await navigate(`/tickets/${tickets[0].id}`)
+    await waitText('This is taking longer than we aimed for. Someone will reply as soon as possible.')
+    tickets[0].sla = current
+    await navigate('/tickets')
+    await waitText('Reply expected by')
+    const line = await evaluate(`document.querySelector('.expected-line').textContent`)
+    assert.match(line, /Due soon/)
+    assert.match(line, /Paused outside working hours/)
+    delete tickets[0].sla
+    console.log('PASS: requester sees expected time with due-soon and paused labels on the ticket and in My Requests')
+  }
   await attachmentPreviews({ evaluate, navigate, waitText, until, tickets, requests, send })
   const supportNotice = notifications.add(10, 'SUPPORT_MESSAGE', 142)
   notifications.add(10, 'WAITING_FOR_EMPLOYEE', 142)

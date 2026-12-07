@@ -69,6 +69,8 @@ export type SlaCurrent = {
   target: 'FIRST_RESPONSE' | 'RESOLUTION'
   dueAt: string | null
   state: SlaState | null
+  /** A running clock standing still now, outside working hours. */
+  outsideHours?: boolean
 }
 export type SlaDetail = {
   firstResponse: { dueAt: string | null; respondedAt: string | null; state: SlaState | null }

@@ -135,6 +135,7 @@ describe('due times', () => {
 describe('summary', () => {
   const now = at('2026-12-07T12:00:00Z');
   const ticket = {
+    priority: 'MEDIUM' as const,
     status: 'IN_PROGRESS' as const,
     firstResponseDueAt: at('2026-12-07T13:00:00Z'),
     firstResponseWarnAt: at('2026-12-07T11:30:00Z'),
@@ -183,5 +184,36 @@ describe('summary', () => {
     expect(
       slaSummary({ ...ticket, status: 'CANCELLED' }).current.state,
     ).toBeNull();
+  });
+
+  it('says when a running clock stands still outside working hours', () => {
+    const settings: RuntimeSettings = { ...SETTINGS_DEFAULTS };
+    // Monday 12:00 UTC is inside 9:00–17:00.
+    expect(slaSummary(ticket, now, settings).current.outsideHours).toBe(false);
+    // Monday 20:00 and Saturday noon are outside.
+    expect(
+      slaSummary(ticket, at('2026-12-07T20:00:00Z'), settings).current
+        .outsideHours,
+    ).toBe(true);
+    expect(
+      slaSummary(ticket, at('2026-12-12T12:00:00Z'), settings).current
+        .outsideHours,
+    ).toBe(true);
+    // Critical runs around the clock by default.
+    expect(
+      slaSummary(
+        { ...ticket, priority: 'CRITICAL' },
+        at('2026-12-12T12:00:00Z'),
+        settings,
+      ).current.outsideHours,
+    ).toBe(false);
+    // Paused or finished clocks are not "outside hours".
+    expect(
+      slaSummary(
+        { ...ticket, firstRespondedAt: now, status: 'WAITING_FOR_EMPLOYEE' },
+        at('2026-12-12T12:00:00Z'),
+        settings,
+      ).current.outsideHours,
+    ).toBe(false);
   });
 });

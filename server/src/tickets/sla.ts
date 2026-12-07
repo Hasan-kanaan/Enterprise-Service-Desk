@@ -132,6 +132,12 @@ export function addBusinessMinutes(start: Date, minutes: number, s: Schedule) {
   throw new Error('Business hours schedule has no working time');
 }
 
+/** Whether a business-hours clock is counting at this moment. */
+export function inBusinessHours(at: Date, s: Schedule) {
+  const d = day(at, s);
+  return d.working && at >= d.start && at < d.end;
+}
+
 export function businessMinutesBetween(a: Date, b: Date, s: Schedule) {
   if (b <= a) return 0;
   let total = 0;
@@ -184,6 +190,8 @@ export function clock(priority: TicketPriority, settings = runtimeSettings()) {
       aroundClock
         ? Math.max(0, Math.round((b.getTime() - a.getTime()) / MINUTE))
         : businessMinutesBetween(a, b, schedule),
+    /** False outside working hours, when the clock stands still. */
+    counting: (at: Date) => aroundClock || inBusinessHours(at, schedule),
   };
 }
 
@@ -235,6 +243,7 @@ export type SlaState =
   'ON_TRACK' | 'DUE_SOON' | 'OVERDUE' | 'PAUSED' | 'MET' | 'MISSED';
 
 type StatusTicket = {
+  priority: TicketPriority;
   status: TicketStatus;
   firstResponseDueAt: Date | null;
   firstResponseWarnAt: Date | null;
@@ -260,7 +269,11 @@ function state(
 }
 
 /** What a ticket's clocks say right now, for lists and the ticket page. */
-export function slaSummary(ticket: StatusTicket, now = new Date()) {
+export function slaSummary(
+  ticket: StatusTicket,
+  now = new Date(),
+  settings = runtimeSettings(),
+) {
   const cancelled = ticket.status === 'CANCELLED';
   const firstResponse = {
     dueAt: ticket.firstResponseDueAt,
@@ -301,6 +314,11 @@ export function slaSummary(ticket: StatusTicket, now = new Date()) {
     !ticket.firstRespondedAt
       ? { target: 'FIRST_RESPONSE' as const, ...firstResponse }
       : { target: 'RESOLUTION' as const, ...resolution };
+  // A running clock that stands still now, outside working hours.
+  const running =
+    current.state === 'ON_TRACK' ||
+    current.state === 'DUE_SOON' ||
+    current.state === 'OVERDUE';
   return {
     firstResponse,
     resolution,
@@ -308,6 +326,7 @@ export function slaSummary(ticket: StatusTicket, now = new Date()) {
       target: current.target,
       dueAt: current.dueAt,
       state: current.state,
+      outsideHours: running && !clock(ticket.priority, settings).counting(now),
     },
   };
 }

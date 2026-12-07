@@ -1073,7 +1073,11 @@ button:disabled {
 .priority-control { display: flex; gap: .5rem; align-items: flex-end; flex-wrap: wrap; }
 .priority-control .field { margin: 0; flex: 1 1 10rem; }
 .priority-history { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .35rem; }
-.notice.expected-time { margin-bottom: 1rem; }
+.notice.expected-time { margin-bottom: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.expected-line { margin: .25rem 0 0; font-size: 12px; color: var(--muted-foreground); display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.expected-label { font-size: 11px; font-weight: 650; padding: .05rem .5rem; border-radius: 999px; border: 1px solid currentColor; color: var(--warning); white-space: nowrap; }
+.expected-paused { font-size: 11px; color: var(--muted-foreground); }
+.expected-paused::before { content: "·"; margin-right: .4rem; }
 .notice.draft-restored { align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 1rem; }
 
 /* Announcements banner (all signed-in pages) and its admin previews. */

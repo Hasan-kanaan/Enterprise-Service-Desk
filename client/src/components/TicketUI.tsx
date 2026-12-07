@@ -1,4 +1,5 @@
 import { SlaBadge } from './SlaBadge'
+import { ExpectedTimeLine } from './ExpectedTime'
 import { RatingStars } from '@/components/TicketRatingPanel'
 import { SkeletonState, type SkeletonVariant } from './Skeleton'
 import { AlertCircle, ArrowUpRight, Inbox } from 'lucide-react'
@@ -114,6 +115,9 @@ export function TicketRows({
                   </>
                 )}
               </p>
+              {basePath === '/tickets' && (
+                <ExpectedTimeLine sla={ticket.sla} status={ticket.status} />
+              )}
             </div>
           </div>
           <div className="ticket-row-end">
