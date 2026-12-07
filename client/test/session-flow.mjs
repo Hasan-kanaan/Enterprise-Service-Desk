@@ -314,6 +314,7 @@ try {
   )
   const putDraft = async page => page.evaluate(`import('/src/store/requestDraftSlice.ts').then(({saveRequestDraft}) => store.dispatch(saveRequestDraft({ownerId: 10, values: {title:'Sensitive draft',description:'Private',categoryId:4,priority:'HIGH',tagIds:[7],allRegions:true,allDepartments:true,affectedRegionIds:[],affectedDepartmentIds:[]}})))`)
   const draft = page => page.evaluate('store.getState().requestDraft.values')
+  const storedDraft = page => page.evaluate("sessionStorage.getItem('requestDraft')")
   await putDraft(a); await putDraft(b)
   await assertPrivateStorage(a.evaluate)
   await assertPrivateStorage(b.evaluate)
@@ -321,6 +322,7 @@ try {
   assert.equal((await draft(a)).title, 'Sensitive draft', 'same-user refresh preserves draft')
   await a.evaluate(`import('/src/store/authSlice.ts').then(({signedIn}) => { const auth=store.getState().auth; store.dispatch(signedIn({accessToken:auth.accessToken,user:{...auth.user,id:999}})); })`)
   assert.equal(await draft(a), null, 'another account cannot inherit draft')
+  assert(!String(await storedDraft(a)).includes('Sensitive draft'), 'stored draft dropped for another account')
   await refresh(a); await putDraft(a)
   await until(() => a.evaluate("document.body.innerText.includes('Your sessions') && document.body.innerText.includes('Other device')"), 'session management loaded').catch(async error => { console.error('Session diagnostics', await a.evaluate('document.body.innerText'), errors); throw error })
   if (process.argv.includes('--visual-stabilization')) await captureMatrix({ send: a.send, evaluate: a.evaluate }, 'profile-other-sessions')
@@ -361,6 +363,7 @@ try {
   await a.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Log out this device').click()")
   await until(async () => !(await state(a)).user && !(await state(b)).user, 'current-device UI logout clears siblings')
   assert.equal(await draft(a), null); assert.equal(await draft(b), null)
+  assert.equal(await storedDraft(a), null, 'logout removes the stored draft')
   await until(() => logouts === 1, 'current-device logout reaches server')
   logouts = 0
   await until(() => a.evaluate("document.body.innerText.includes('Welcome back')"), 'login page after current-device logout')

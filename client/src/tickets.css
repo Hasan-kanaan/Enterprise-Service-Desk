@@ -1074,6 +1074,7 @@ button:disabled {
 .priority-control .field { margin: 0; flex: 1 1 10rem; }
 .priority-history { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .35rem; }
 .notice.expected-time { margin-bottom: 1rem; }
+.notice.draft-restored { align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 1rem; }
 
 /* Announcements banner (all signed-in pages) and its admin previews. */
 .announcements { display: grid; gap: 0; }

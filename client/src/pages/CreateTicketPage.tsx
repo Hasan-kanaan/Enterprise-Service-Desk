@@ -20,6 +20,9 @@ export function CreateTicketPage() {
   const dispatch = useAppDispatch()
   const userId = useAppSelector((state) => state.auth.user?.id ?? 0)
   const draft = useAppSelector((state) => state.requestDraft.values)
+  const restored = useAppSelector((state) => state.requestDraft.restored)
+  // Bumped to remount the form empty when a restored draft is discarded.
+  const [formRound, setFormRound] = useState(0)
   const preserveDraft = useCallback(
     (values: TicketInput) => {
       dispatch(
@@ -44,6 +47,11 @@ export function CreateTicketPage() {
   }, [dispatch, navigate, userId])
   const options = useResource(getTicketOptions)
   const [error, setError] = useState<unknown>()
+  const discardDraft = () => {
+    dispatch(clearRequestDraft(userId))
+    requestKey.current = crypto.randomUUID()
+    setFormRound((round) => round + 1)
+  }
   const save = async (input: TicketInput, files: File[] = []) => {
     setError(undefined)
     dispatch(beginRequestAttempt({ ownerId: userId, key: requestKey.current }))
@@ -90,6 +98,21 @@ export function CreateTicketPage() {
                   administrator before submitting a request.
                 </div>
               )}
+              {restored && draft && (
+                <div className="notice draft-restored" role="status">
+                  <span>
+                    We restored your unsent draft. Attachments aren't kept, so
+                    add any files again.
+                  </span>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={discardDraft}
+                  >
+                    Discard draft
+                  </button>
+                </div>
+              )}
               {priorKey && !error && (
                 <p className="notice warning">
                   A submission was previously attempted. Retry with the same
@@ -103,7 +126,7 @@ export function CreateTicketPage() {
                 />
               )}
               <TicketForm
-                key={userId}
+                key={`${userId}-${formRound}`}
                 allowAiAssistance
                 suggestArticles
                 initial={

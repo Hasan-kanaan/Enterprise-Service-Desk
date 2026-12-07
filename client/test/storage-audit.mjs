@@ -16,14 +16,15 @@ export async function assertPrivateStorage(evaluate) {
     databases: indexedDB.databases ? (await indexedDB.databases()).map(db => db.name) : [],
     caches: await caches.keys()
   }))()`)
-  assert.deepEqual(storage.session, [])
+  // The only session key: the unsent new-request draft (gone with the tab).
+  for (const [key, value] of storage.session) assertRequestDraft(key, value)
   assert.deepEqual(storage.databases, [])
   assert.deepEqual(storage.caches, [])
   assert(!/refresh|access|opaque-/i.test(storage.cookie))
   for (const { key, value, session } of [
     ...storage.local.map(([key, value]) => ({ key, value })), ...storage.writes,
   ]) {
-    assert(!session, 'Application never writes sessionStorage')
+    if (session) { assertRequestDraft(key, value); continue }
     if (key === 'kino-theme') { assert(['light', 'dark'].includes(value)); continue }
     if (key === 'service-desk:auth:v1:probe') { assert.equal(value, '1'); continue }
     assert.equal(key, 'service-desk:auth:v1', 'No unapproved durable application keys')
@@ -33,4 +34,12 @@ export async function assertPrivateStorage(evaluate) {
     assert.deepEqual(Object.keys(fence).sort(), (fence.kind === 'network' ? ['id', 'kind', 'until'] : ['id', 'kind']))
     if (fence.kind === 'network') assert(Number.isSafeInteger(fence.until))
   }
+}
+
+function assertRequestDraft(key, value) {
+  assert.equal(key, 'requestDraft', 'Only the request draft may use sessionStorage')
+  const draft = JSON.parse(value)
+  assert.deepEqual(Object.keys(draft).sort(), ['ownerId', 'requestKey', 'values'])
+  assert(Number.isSafeInteger(draft.ownerId))
+  assert(!/refresh|access-|opaque-|password/i.test(value), 'No credentials in the draft')
 }
