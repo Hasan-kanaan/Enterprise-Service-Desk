@@ -8,6 +8,7 @@ Enterprise Service Desk is a full-stack IT service management application for or
 - Route work through managers, teams, and agents, with optional rule-based automatic Manager assignment for new tickets, collaborative subtasks, and separate requester conversations and private internal notes.
 - Preserve ticket work cycles, resolution and closure facts, reopen reasons, and paginated communication and work history.
 - Manage identities, activation and recovery workflows, teams, coverage, specialties, and service catalogs.
+- Keep ticket pages live: changes appear without a refresh, and support staff see who else is viewing or typing a reply.
 - Notify people in the app, live and with optional email, and provide manager-only operational analytics.
 - Offer optional AI drafting assistance to requesters and recommendation assistance to managers.
 
@@ -27,6 +28,8 @@ Automatic ticket routing is configured only by `SUPER_ADMIN`. It supports equal 
 
 Team Leads have a specific team relationship but remain Agents; that relationship does not grant general manager authority.
 
+For a feature-by-feature list of what each role can do, and what is planned but not built yet, see [docs/role-features.md](docs/role-features.md).
+
 ## Ticket lifecycle and work
 
 Tickets use the persisted statuses `NEW`, `ASSIGNED`, `IN_PROGRESS`, `WAITING_FOR_EMPLOYEE`, `BLOCKED`, `RESOLVED`, `CLOSED`, and `CANCELLED`. These are not one simple linear sequence: assignment and status changes are separate operations, and assignment alone does not imply work has started. First primary-team assignment moves a new ticket to `ASSIGNED`; an individual Agent can remain unassigned. Active work, employee responses, resolution, closure, and cancellation each follow distinct authorization and transition rules.
@@ -41,6 +44,13 @@ Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is 
 - **Unsubscribe:** every email has one-click unsubscribe without signing in. Mail apps get RFC 8058 `List-Unsubscribe` headers (a direct POST when `API_PUBLIC_URL` is set), and the footer links to a `/unsubscribe` page with one button and a "stop all" option.
 - **Scheduled:** requesters are warned once before a resolved ticket closes automatically (default 24 hours before; resolved tickets close after 72 hours). They're reminded while a ticket waits on them (every 48 hours, up to 2 times; 0 turns reminders off). All of these are system settings.
 - **Closed for no reply:** a ticket waiting on the requester closes automatically after 168 hours (7 days) by default, a system setting; 0 turns it off. The requester is told "Closed because we didn't hear back. Reply to reopen." and the ticket page shows a reply box that reopens the ticket and posts the reply. While waiting, the page shows when the ticket will close. This closure isn't a resolution: it isn't rated and isn't counted as resolved in analytics.
+
+## Live ticket pages
+
+- **Live updates:** an open ticket page (employee or support) picks up new messages, notes, status changes, reassignments, subtasks, attachments, watchers and ratings without a refresh. A database trigger (`TicketLiveSignal`) queues a Postgres `NOTIFY` with only the ticket id whenever any of those rows change, so it fires once per committed save, whatever code made the change, and never on rollback. Each API instance listens and signals the pages watching that ticket over the `/tickets` socket.io namespace. Pages refetch through the normal REST checks, quietly, without interrupting someone typing.
+- **Who may watch:** a page joins a ticket only after the server checks the person can read it. On every change the server rechecks; someone who lost access gets one last signal, their refetch is refused, and they stop receiving updates.
+- **Presence:** agents and managers working a ticket see "Sara is viewing" and "Sara is typing a reply", so two people don't answer the same employee at once. Employees and read-only watchers never see presence and never appear in it. Instances share presence over Postgres `NOTIFY` (refreshed every 15 seconds, dropped after 40 seconds of silence), so it works with several API instances.
+- **Conflicts:** if a new message arrives while someone is writing a reply, the composer says so and they can read it first. Sending still works. Ticket edits, status changes and reassignment carry the version the person started from (`expectedUpdatedAt`), and the server refuses a stale save with 409 "This ticket changed while you were working on it. Reload it and try again."
 
 ## Ticket ratings
 
@@ -140,7 +150,7 @@ The repository contains two independently installed pnpm applications, not a pnp
 ```text
 client/          React application, UI, API services, and browser checks
 server/          NestJS application, Prisma schema/migrations, and server tests
-docs/            Older design notes; outdated and not maintained
+docs/            Older design notes (outdated), except role-features.md, which is kept current
 README.md         Project overview and local setup
 package.json      Root convenience scripts
 ```
