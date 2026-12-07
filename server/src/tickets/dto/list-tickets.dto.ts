@@ -1,6 +1,7 @@
 import { IsIn, ValidateIf, IsOptional, IsInt, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ListQuery } from '../../common/list-query';
+import { ticketSorts, type TicketSort } from '../ticket-list-order';
 
 export class ListTicketsDto extends ListQuery {
   @IsOptional()
@@ -40,6 +41,21 @@ export class ListTicketsDto extends ListQuery {
   @IsOptional()
   @IsIn(['overdue', 'due_soon'])
   sla?: string;
+
+  /**
+   * urgent = the deadline that matters now first, then priority (default on
+   * support work queues); newest (default elsewhere), oldest, activity =
+   * most recent activity first, quiet = longest without activity first,
+   * priority = highest first.
+   */
+  @IsOptional()
+  @IsIn(ticketSorts)
+  sort?: TicketSort;
+
+  /** true = active tickets with no activity for the configured number of days. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(['true'])
+  stale?: string;
 }
 
 export class ListSubtasksDto extends ListQuery {

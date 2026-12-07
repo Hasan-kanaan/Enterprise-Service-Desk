@@ -1,5 +1,19 @@
 import { MultiSelectFilter } from '@/components/MultiSelectFilter'
-import { ticketPriorities, type TicketPriority } from '@/types/tickets'
+import { ticketPriorities, ticketStatuses, type TicketPriority, type TicketStatus } from '@/types/tickets'
+import { statusLabels } from '@/types/ticketPresentation'
+import { SavedViews } from '@/components/SavedViews'
+import type { SavedViewFilters, TicketSort } from '@/services/ticketViews.service'
+
+/** URL params that make up a saved view. */
+const VIEW_PARAMS = ['all', 'queue', 'status', 'priority', 'category', 'sla', 'rating', 'stale', 'sort', 'search']
+const sortLabels: Record<TicketSort, string> = {
+  urgent: 'Most urgent first',
+  newest: 'Newest first',
+  oldest: 'Oldest first',
+  activity: 'Recently active first',
+  quiet: 'Longest without activity first',
+  priority: 'Highest priority first',
+}
 import { SkeletonState } from '@/components/Skeleton'
 import { RefreshSurface } from '@/components/RefreshSurface'
 import { useCallback } from 'react'
@@ -36,6 +50,34 @@ export function OperationalWorkspacePage({
   const rating = view === 'intake' || view === 'subtasks' ? '' : filters.get('rating')
   const priorities = view === 'subtasks' ? [] : (filters.getMany('priority') as TicketPriority[])
   const sla = view === 'subtasks' ? '' : filters.get('sla')
+  const ticketsView = view !== 'subtasks' && !overview
+  const sort = ticketsView ? (filters.get('sort') as TicketSort | '') : ''
+  const stale = ticketsView && filters.get('stale') === 'true'
+  const statuses = ticketsView ? (filters.getMany('status') as TicketStatus[]) : []
+  const category = ticketsView ? Number(filters.get('category')) || undefined : undefined
+  const currentView: SavedViewFilters = {
+    ...(all ? { all: true } : {}),
+    ...(filters.get('queue') ? { queue: filters.get('queue') as SavedViewFilters['queue'] } : {}),
+    ...(statuses.length ? { statuses } : {}),
+    ...(priorities.length ? { priorities } : {}),
+    ...(category ? { categoryId: category } : {}),
+    ...(sla ? { sla: sla as SavedViewFilters['sla'] } : {}),
+    ...(rating ? { rating: rating as SavedViewFilters['rating'] } : {}),
+    ...(stale ? { stale: true } : {}),
+    ...(sort ? { sort } : {}),
+  }
+  const applyView = (saved: SavedViewFilters) =>
+    filters.replace(VIEW_PARAMS, {
+      all: saved.all ? 'true' : undefined,
+      queue: saved.queue,
+      status: saved.statuses,
+      priority: saved.priorities,
+      category: saved.categoryId ? String(saved.categoryId) : undefined,
+      sla: saved.sla,
+      rating: saved.rating,
+      stale: saved.stale ? 'true' : undefined,
+      sort: saved.sort,
+    })
   const workspace = useResource(getWorkspace)
   const options = useResource(
     useCallback(
@@ -60,11 +102,15 @@ export function OperationalWorkspacePage({
           : view === 'team'
             ? 'team'
             : filters.get('queue') || 'mine',
-      active: all || rating ? undefined : 'true',
+      active: all || rating || statuses.length ? undefined : 'true',
       search: search || undefined,
       rating: rating || undefined,
       priorities: priorities.length ? priorities.join(',') : undefined,
       sla: sla || undefined,
+      sort: sort || undefined,
+      stale: stale ? 'true' : undefined,
+      statuses: statuses.length ? statuses.join(',') : undefined,
+      categoryId: category,
     },
   )
   const tasks = usePagedList<Subtask>(
@@ -163,6 +209,13 @@ export function OperationalWorkspacePage({
             </label>
           )}
         </div>
+        {ticketsView && (
+          <SavedViews
+            page={view === 'intake' ? 'intake' : view === 'team' ? 'team' : 'mine'}
+            current={currentView}
+            onApply={applyView}
+          />
+        )}
         {
           <div className="list-filters">
             <label className="search-field">
@@ -195,6 +248,60 @@ export function OperationalWorkspacePage({
                 <option value="">Any due time</option>
                 <option value="overdue">Overdue</option>
                 <option value="due_soon">Due soon</option>
+              </select>
+            )}
+            {ticketsView && (
+              <MultiSelectFilter
+                label="Filter by status"
+                allLabel={all ? 'All statuses' : 'Active statuses'}
+                selected={statuses}
+                onChange={(values) => filters.setMany('status', values)}
+                options={ticketStatuses.map((value) => ({
+                  value,
+                  label: statusLabels[value],
+                }))}
+              />
+            )}
+            {ticketsView && (
+              <select
+                aria-label="Filter by category"
+                value={category ?? ''}
+                onChange={(event) => filters.set('category', event.target.value)}
+              >
+                <option value="">All categories</option>
+                {(options.data?.categories ?? []).map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {ticketsView && (
+              <label className="check-option">
+                <input
+                  type="checkbox"
+                  checked={stale}
+                  onChange={(event) =>
+                    filters.set('stale', event.target.checked ? 'true' : '')
+                  }
+                />
+                No recent activity
+              </label>
+            )}
+            {ticketsView && (
+              <select
+                aria-label="Sort tickets"
+                value={sort}
+                onChange={(event) => filters.set('sort', event.target.value)}
+              >
+                <option value="">{sortLabels.urgent}</option>
+                {(Object.keys(sortLabels) as TicketSort[])
+                  .filter((key) => key !== 'urgent')
+                  .map((key) => (
+                    <option key={key} value={key}>
+                      {sortLabels[key]}
+                    </option>
+                  ))}
               </select>
             )}
             {view !== 'intake' && view !== 'subtasks' && !overview && (

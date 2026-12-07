@@ -224,6 +224,7 @@ describe('TicketVisibilityService', () => {
                 {},
                 {},
                 {},
+                {},
               ],
             },
             {},

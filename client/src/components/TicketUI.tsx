@@ -2,13 +2,27 @@ import { SlaBadge } from './SlaBadge'
 import { ExpectedTimeLine } from './ExpectedTime'
 import { RatingStars } from '@/components/TicketRatingPanel'
 import { SkeletonState, type SkeletonVariant } from './Skeleton'
-import { AlertCircle, ArrowUpRight, Inbox } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, Hourglass, Inbox } from 'lucide-react'
+import { useResource } from '@/hooks/useResource'
+import { getFeatures } from '@/services/settings.service'
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import type { WorkOrigin } from '@/types/workNavigation'
 import { getApiStatus, getApiErrorMessage } from '@/services/api'
 import type { TicketStatus, TicketSummary, NamedOption } from '@/types/tickets'
 import { formatDate, statusLabels } from '@/types/ticketPresentation'
+
+/** "No activity in 3+ days": on time, maybe, but nobody has touched it. */
+export function StaleBadge() {
+  const features = useResource(getFeatures)
+  const days = features.data?.staleTicketDays
+  return (
+    <span className="stale-badge" title="Nobody has posted, changed or worked on this ticket recently">
+      <Hourglass size={13} aria-hidden="true" />
+      {days ? `No activity in ${days}+ day${days === 1 ? '' : 's'}` : 'No recent activity'}
+    </span>
+  )
+}
 
 export function StatusBadge({ status, requester = false }: { status: TicketStatus; requester?: boolean }) {
   return (
@@ -98,7 +112,7 @@ export function TicketRows({
                 {categories?.find((item) => item.id === ticket.categoryId)
                   ?.name ?? 'Category unavailable'}{' '}
                 <span aria-hidden="true">&#183;</span> Updated{' '}
-                {formatDate(ticket.updatedAt)}{' '}
+                {formatDate(ticket.lastActivityAt ?? ticket.updatedAt)}{' '}
                 <span aria-hidden="true">&#183;</span>{' '}
                 {ticket.priority.toLowerCase()} priority
                 {basePath === '/work/tickets' && (
@@ -122,6 +136,7 @@ export function TicketRows({
           </div>
           <div className="ticket-row-end">
             {basePath === '/work/tickets' && <SlaBadge sla={ticket.sla} />}
+            {basePath === '/work/tickets' && ticket.stale && <StaleBadge />}
             {ticket.rating != null && (
               <span className="ticket-row-rating">
                 <RatingStars score={ticket.rating} size={14} />

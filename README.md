@@ -52,6 +52,13 @@ Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is 
 - **Presence:** agents and managers working a ticket see "Sara is viewing" and "Sara is typing a reply", so two people don't answer the same employee at once. Employees and read-only watchers never see presence and never appear in it. Instances share presence over Postgres `NOTIFY` (refreshed every 15 seconds, dropped after 40 seconds of silence), so it works with several API instances.
 - **Conflicts:** if a new message arrives while someone is writing a reply, the composer says so and they can read it first. Sending still works. Ticket edits, status changes and reassignment carry the version the person started from (`expectedUpdatedAt`), and the server refuses a stale save with 409 "This ticket changed while you were working on it. Reload it and try again."
 
+## Work queues
+
+- **Sorting:** support work lists (intake, my work, led-team tickets) open **most urgent first**: the deadline that matters now (first response until support replies, then resolution) earliest first, so overdue tickets lead, then due soon; same deadline, higher priority first. Tickets waiting on the requester, finished tickets and tickets without a target come last. The deadline is a PostgreSQL generated column (`currentDueAt`), so paging stays correct. Other sorts: newest, oldest, recently active, longest without activity, highest priority. The employee's own list stays newest first.
+- **Stale flag:** an active ticket waiting on support with no activity for a number of days (default 3, a system setting; 0 turns it off) shows "No activity in 3+ days", even if it is on time, and lists can filter to just those. Activity means a message, internal note, subtask change, or a change of status, priority, ownership or details; triggers keep `lastActivityAt` up to date, and scheduler bookkeeping doesn't count.
+- **More filters:** status and category, alongside priority, due time and rating.
+- **Saved views:** agents and managers save the current filters and sort under a name per work page ("My urgent ones", "Network, overdue") and apply them in one click, or update a view with what's on screen. Views are private (up to 20 per page) and stored server-side (`/ticket-views`), so they follow the person between browsers.
+
 ## Ticket ratings
 
 - **Who rates:** only the requester, once a ticket is resolved or closed. It's optional: 1–5 stars and an optional review (up to 2,000 characters). The requester can change it at any time with no deadline. The resolved notification and email ask them to rate.

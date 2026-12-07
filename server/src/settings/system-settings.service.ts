@@ -77,6 +77,7 @@ export class SystemSettingsService implements OnModuleInit, OnModuleDestroy {
       aiRoutingSuggestions: settings.aiRoutingSuggestions,
       aiKnowledgeSuggestions: settings.aiKnowledgeSuggestions,
       helpSearchMode: settings.helpSearchMode,
+      staleTicketDays: settings.staleTicketDays,
     };
   }
 

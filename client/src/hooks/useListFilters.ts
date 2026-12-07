@@ -21,5 +21,16 @@ export function useListFilters() {
       values.forEach(value => next.append(name, value))
       return next
     })
-  return { get, set, getMany, setMany }
+  /** Replaces the listed params in one navigation (e.g. applying a saved view). */
+  const replace = (names: string[], values: Record<string, string | string[] | undefined>) =>
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      names.forEach(name => next.delete(name))
+      for (const [name, value] of Object.entries(values)) {
+        if (Array.isArray(value)) value.forEach(item => next.append(name, item))
+        else if (value) next.set(name, value)
+      }
+      return next
+    })
+  return { get, set, getMany, setMany, replace }
 }

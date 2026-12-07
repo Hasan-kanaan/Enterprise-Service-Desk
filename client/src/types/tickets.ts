@@ -109,6 +109,10 @@ export type TicketSummary = {
   rating?: number | null
   /** Response target that matters now (lists). */
   sla?: SlaCurrent
+  /** Last real work on the ticket (support lists). */
+  lastActivityAt?: string
+  /** No activity for the configured number of days (support lists). */
+  stale?: boolean
 }
 export type WorkCycle = {
   id: number

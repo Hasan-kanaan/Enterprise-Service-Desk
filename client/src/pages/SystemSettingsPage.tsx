@@ -33,6 +33,7 @@ const ticketTimings: NumberField[] = [
   { key: 'waitingReminderAfterHours', label: '"Waiting on you" reminder every', unit: 'hours', min: 1, max: 8760, help: 'Reminds the requester that a ticket needs their reply.' },
   { key: 'waitingReminderMax', label: 'Reminders per wait', unit: 'reminders', min: 0, max: 10, help: '0 turns reminders off.' },
   { key: 'notificationEmailDelaySeconds', label: 'Email notifications after', unit: 'seconds', min: 0, max: 86400, help: 'Grace period: notifications already read in the app are not emailed.' },
+  { key: 'staleTicketDays', label: 'Flag tickets with no activity after', unit: 'days', min: 0, max: 365, help: 'Support work lists mark active tickets nobody has worked on for this long, even if they are on time. Waiting on the requester does not count. 0 turns this off.' },
 ]
 const searchLimits: NumberField[] = [
   { key: 'helpSearchHourlyLimit', label: 'New AI searches per person', unit: 'per hour', min: 0, max: 1000, help: 'Text already searched (by anyone) is cached and does not count. Past the limit, suggestions use keywords.' },

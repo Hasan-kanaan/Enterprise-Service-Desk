@@ -7,8 +7,10 @@ export type FeatureSettings = {
   aiRoutingSuggestions: boolean
   aiKnowledgeSuggestions: boolean
   helpSearchMode: HelpSearchMode
+  /** Active tickets with no activity for this many days are flagged; 0 = off. */
+  staleTicketDays: number
 }
-export type FeatureKey = Exclude<keyof FeatureSettings, 'helpSearchMode'>
+export type FeatureKey = Exclude<keyof FeatureSettings, 'helpSearchMode' | 'staleTicketDays'>
 /** Everything the super admin can change. */
 export type SystemSettings = FeatureSettings & {
   autoCloseAfterHours: number

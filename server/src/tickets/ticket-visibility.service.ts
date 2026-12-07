@@ -14,6 +14,17 @@ import { cycleInclude, mapCycle, mapTicket } from './ticket-response.mapper';
 import { ratingVisibleWhere } from './ticket-rating.service';
 import { presentSubmission, submissionInclude } from './category-forms';
 import { slaSummary } from './sla';
+import {
+  OPERATIONAL_QUEUES,
+  afterWhere,
+  decodeCursor,
+  encodeCursor,
+  isStale,
+  orderFor,
+  staleCutoff,
+  staleWhere,
+  type TicketSort,
+} from './ticket-list-order';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type TicketVisibilityUser = {
@@ -227,7 +238,7 @@ export class TicketVisibilityService {
     user: TicketVisibilityUser,
     query: ListTicketsDto,
   ): Prisma.TicketWhereInput {
-    const { search } = listWindow(query);
+    const { search } = listWindow({ ...query, cursor: undefined });
     const reference = Number(query.search?.trim().replace(/^#/, ''));
     return {
       AND: [
@@ -251,6 +262,7 @@ export class TicketVisibilityService {
           ? { priority: { in: parsePriorityFilters(query.priorities) } }
           : {},
         slaFilter(query.sla),
+        query.stale === 'true' ? staleWhere() : {},
         ratingFilter(user, query.rating),
         search
           ? {
@@ -268,15 +280,46 @@ export class TicketVisibilityService {
     };
   }
 
+  /** Support work queues open most urgent first; other lists newest first. */
+  private sortFor(
+    user: TicketVisibilityUser,
+    query: ListTicketsDto,
+  ): TicketSort {
+    if (query.sort) return query.sort;
+    return (user.role === UserRole.AGENT || user.role === UserRole.MANAGER) &&
+      OPERATIONAL_QUEUES.includes(query.queue ?? '')
+      ? 'urgent'
+      : 'newest';
+  }
+
   async listVisible(user: TicketVisibilityUser, query: ListTicketsDto = {}) {
-    const { limit, position } = listWindow(query);
-    const where = { AND: [this.listWhere(user, query), after(position)] };
+    const sort = this.sortFor(user, query);
+    // Newest first keeps the original cursor format; other sorts carry their keys.
+    const { limit, position } = listWindow(
+      sort === 'newest' ? query : { ...query, cursor: undefined },
+    );
+    const where = {
+      AND: [
+        this.listWhere(user, query),
+        sort === 'newest'
+          ? after(position)
+          : afterWhere(sort, decodeCursor(sort, query.cursor)),
+      ],
+    };
+    const support =
+      (user.role === UserRole.AGENT || user.role === UserRole.MANAGER) &&
+      query.queue !== 'requests' &&
+      query.queue !== 'watching';
+    const cutoff = support ? staleCutoff() : null;
     return this.prisma.$transaction(
       async (db) => {
         const rows = await db.ticket.findMany({
           where,
           take: limit + 1,
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          orderBy:
+            sort === 'newest'
+              ? [{ createdAt: 'desc' }, { id: 'desc' }]
+              : orderFor(sort),
           include: {
             assignedTeam: { select: { teamLeadId: true } },
             ratings: {
@@ -298,7 +341,7 @@ export class TicketVisibilityService {
               })
             : [];
         const ids = new Set(collaborations.map((row) => row.ticketId));
-        return listPage(
+        const page = listPage(
           rows.map((ticket) => {
             return {
               id: ticket.id,
@@ -319,6 +362,8 @@ export class TicketVisibilityService {
               updatedAt: ticket.updatedAt,
               rating: this.ratingFor(user, ticket),
               sla: slaSummary(ticket).current,
+              lastActivityAt: ticket.lastActivityAt,
+              ...(support ? { stale: isStale(ticket, cutoff) } : {}),
               ...(user.role === UserRole.AGENT
                 ? {
                     isCurrentCollaborator:
@@ -332,6 +377,9 @@ export class TicketVisibilityService {
           }),
           limit,
         );
+        if (sort === 'newest' || !page.hasMore) return page;
+        const last = rows[limit - 1];
+        return { ...page, nextCursor: encodeCursor(sort, last) };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );

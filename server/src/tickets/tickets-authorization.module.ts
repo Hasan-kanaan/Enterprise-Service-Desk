@@ -40,6 +40,8 @@ import {
   GeminiRecommendationProvider,
 } from '../ai/gemini.provider';
 
+import { SavedTicketViewsController } from './views/saved-ticket-views.controller';
+import { SavedTicketViewsService } from './views/saved-ticket-views.service';
 import { TicketLiveGateway } from './live/ticket-live.gateway';
 import { TicketLiveListener } from './live/ticket-live.listener';
 import { TicketRatingController } from './ticket-rating.controller';
@@ -51,6 +53,7 @@ import { TicketRatingService } from './ticket-rating.service';
     HelpModule,
   ],
   controllers: [
+    SavedTicketViewsController,
     TicketWatchersController,
     TicketAssistanceController,
     AiRecommendationsController,
@@ -65,6 +68,7 @@ import { TicketRatingService } from './ticket-rating.service';
     TicketRatingController,
   ],
   providers: [
+    SavedTicketViewsService,
     TicketLiveGateway,
     TicketLiveListener,
     TicketWatchersService,

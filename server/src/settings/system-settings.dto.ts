@@ -169,4 +169,10 @@ export class UpdateSystemSettingsDto {
   @Min(1)
   @Max(1440)
   businessDayEndMinute?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  staleTicketDays?: number;
 }

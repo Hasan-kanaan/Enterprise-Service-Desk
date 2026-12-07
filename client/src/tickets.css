@@ -1152,3 +1152,69 @@ button:disabled {
 .live-arrival p {
   margin: 0;
 }
+
+/* Work queue: tickets nobody has touched for a while. */
+.stale-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+
+/* Saved work-list views. */
+.saved-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+.saved-view {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  font-size: 0.85rem;
+}
+.saved-view button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.saved-view-apply {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.4rem 0.25rem 0.7rem;
+}
+.saved-view-remove {
+  padding: 0.25rem 0.5rem;
+  color: var(--muted-foreground);
+}
+.saved-view.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.saved-view.active .saved-view-remove {
+  color: inherit;
+}
+.saved-view-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.saved-view-replace {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--muted-foreground);
+}

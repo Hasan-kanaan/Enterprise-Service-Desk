@@ -201,6 +201,8 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         assignedAgentId: users.otherAgent.id,
       },
     });
+    // A new subtask counts as activity on its ticket: snapshot after it.
+    owned = await db.ticket.findUniqueOrThrow({ where: { id: owned.id } });
   });
 
   afterEach(async () => {

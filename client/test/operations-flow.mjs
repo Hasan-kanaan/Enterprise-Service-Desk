@@ -72,6 +72,8 @@ let serial = 0
 const pending = new Map()
 const browserErrors = []
 const requests = []
+const savedViews = []
+let lastTicketList = null
 const mutations = []
 const help = helpFixture()
 let user = {
@@ -307,9 +309,23 @@ function response(request) {
       { ledTeams: leads(8) ? [{ id: 8, name: 'Network support' }] : [] },
     ]
   if (path === '/tickets/summary') return [200, { counts: [tickets.filter(t => visible(t) && !terminal(t)).length, 1, 1] }]
+  if (path === '/ticket-views') {
+    if (request.method === 'GET') return [200, savedViews.filter(v => v.page === url.searchParams.get('page'))]
+    const view = { id: 9000 + savedViews.length, ...body, updatedAt: '2026-09-22T08:00:00.000Z' }
+    savedViews.push(view)
+    return [201, view]
+  }
+  if (/^\/ticket-views\/\d+$/.test(path)) {
+    const index = savedViews.findIndex(v => v.id === Number(path.split('/')[2]))
+    if (index < 0) return [404, {}]
+    if (request.method === 'DELETE') return [200, savedViews.splice(index, 1)[0]]
+    Object.assign(savedViews[index], body)
+    return [200, savedViews[index]]
+  }
   if (path === '/tickets' && request.method === 'GET') {
+    lastTicketList = url.searchParams
     const queue = url.searchParams.get('queue')
-    const rows = tickets.filter(visible).map(t => ({ ...t, isCurrentCollaborator: user.role === 'AGENT' && !terminal(t) && subtasks.some(s => s.ticketId === t.id && s.assignedAgentId === user.id && s.createdInCycleId === history[t.id][0].id) }))
+    const rows = tickets.filter(visible).map(t => ({ ...t, stale: !terminal(t), isCurrentCollaborator: user.role === 'AGENT' && !terminal(t) && subtasks.some(s => s.ticketId === t.id && s.assignedAgentId === user.id && s.createdInCycleId === history[t.id][0].id) }))
     return [200, pageFixture(rows.filter(t => queue === 'intake' ? t.status === 'NEW' && t.assignedManagerId === null : queue === 'team' ? leads(t.assignedTeamId) : queue === 'primary' ? t.assignedAgentId === user.id : queue === 'collaboration' ? t.isCurrentCollaborator : user.role === 'MANAGER' ? owned(t) : t.assignedAgentId === user.id || t.isCurrentCollaborator), url)]
   }
   if (path === '/tickets/subtasks') return [200, pageFixture(subtasks.filter(s => taskVisible(s) && (!url.searchParams.has('currentWork') || (['TODO', 'IN_PROGRESS'].includes(s.status) && s.createdInCycleId === history[s.ticketId][0].id && !terminal(tickets.find(t => t.id === s.ticketId))))), url)]
@@ -1079,6 +1095,27 @@ try {
   await waitText('Collaborator internal finding')
   assert(!(await button('Reopen ticket')))
   console.log('PASS: completed current-cycle collaborator reads parent and participates without primary-agent authority')
+  await navigate('/work/tickets')
+  await waitText('Save current view')
+  assert.equal(lastTicketList.get('sort'), null, 'support queues default to the server most-urgent order')
+  await until(() => evaluate(`!!document.querySelector('.stale-badge')`), 'stale badge on quiet active tickets')
+  await fill('[aria-label="Sort tickets"]', 'oldest')
+  await until(() => lastTicketList.get('sort') === 'oldest', 'sort sent to the list')
+  await fill('[aria-label="Filter by response target"]', 'overdue')
+  await until(() => lastTicketList.get('sla') === 'overdue', 'filter sent to the list')
+  await click('Save current view')
+  await fill('[aria-label="View name"]', 'Old overdue')
+  await click('Save')
+  await waitText('Old overdue')
+  assert.deepEqual(savedViews.at(-1), { id: savedViews.at(-1).id, page: 'mine', name: 'Old overdue', filters: { sla: 'overdue', sort: 'oldest' }, updatedAt: savedViews.at(-1).updatedAt })
+  assert(!(await button('Save current view')), 'a view matching the filters is shown as active instead')
+  await navigate('/work/tickets')
+  await waitText('Old overdue')
+  await until(() => lastTicketList && !lastTicketList.get('sort'), 'plain list')
+  await click('Old overdue')
+  await until(() => lastTicketList.get('sort') === 'oldest' && lastTicketList.get('sla') === 'overdue', 'saved view applied')
+  assert(await evaluate(`location.search.includes('sort=oldest') && location.search.includes('sla=overdue')`))
+  console.log('PASS: work queue sorting, stale badge, saving and applying a personal view')
   console.log(
     'PASS: agent current assignments, lifecycle work, filtered history, subtask-only work without parent requests',
   )

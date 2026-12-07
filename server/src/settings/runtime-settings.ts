@@ -32,6 +32,7 @@ export type RuntimeSettings = {
   businessDays: number[];
   businessDayStartMinute: number;
   businessDayEndMinute: number;
+  staleTicketDays: number;
 };
 
 export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
@@ -64,6 +65,8 @@ export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
   businessDays: [1, 2, 3, 4, 5],
   businessDayStartMinute: 540,
   businessDayEndMinute: 1020,
+  // Active tickets with no activity for this many days are flagged; 0 = off.
+  staleTicketDays: 3,
 });
 
 let current: RuntimeSettings = { ...SETTINGS_DEFAULTS };
