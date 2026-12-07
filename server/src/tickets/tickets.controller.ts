@@ -192,6 +192,7 @@ export class TicketsController {
         this.authenticatedUser(request),
         dto.status,
         dto.resolutionSummary,
+        dto.expectedUpdatedAt,
       )
       .then(mapTicketMutation);
   }

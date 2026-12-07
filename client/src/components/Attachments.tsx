@@ -189,7 +189,7 @@ export function AttachmentList({
     </>
   )
 }
-export function TicketAttachments({ ticketId, refreshKey = 0 }: { ticketId: number; refreshKey?: number }) {
+export function TicketAttachments({ ticketId, refreshKey = 0, liveKey = 0 }: { ticketId: number; refreshKey?: number; liveKey?: number }) {
   const resource = useResource(
     useCallback(
       async (signal: AbortSignal) =>
@@ -201,6 +201,7 @@ export function TicketAttachments({ ticketId, refreshKey = 0 }: { ticketId: numb
       [ticketId],
     ),
     refreshKey,
+    liveKey,
   )
   return (
     <section

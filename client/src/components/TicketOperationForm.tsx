@@ -43,6 +43,10 @@ export function TicketOperationForm({
     updateAgent(agentId)
     setAgentTeam(teamId)
   }
+  // The ticket as it was when this dialog opened: if a colleague changes it
+  // meanwhile (the page updates live), the save is refused instead of
+  // silently overriding their change.
+  const [version] = useState(ticket.updatedAt)
   const [manager, setManager] = useState<number | null>(null)
   const [status, setStatus] = useState<TicketStatus | ''>('')
   const [reason, setReason] = useState('')
@@ -77,12 +81,13 @@ export function TicketOperationForm({
         if (action === 'take') return assignManager(ticket.id, userId)
         if (action === 'transfer') return assignManager(ticket.id, manager!)
         if (action === 'assignment')
-          return assignTicket(ticket.id, team!, agent)
+          return assignTicket(ticket.id, team!, agent, version)
         if (action === 'status')
           return transitionTicket(
             ticket.id,
             status as TicketStatus,
             status === 'RESOLVED' ? summary.trim() : undefined,
+            version,
           )
         return reopenTicket(ticket.id, reason.trim(), intake)
       }}

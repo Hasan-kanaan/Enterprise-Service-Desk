@@ -46,12 +46,21 @@ export function TicketCommunication({
   cycles,
   onChanged,
   refreshKey = 0,
+  liveKey = 0,
+  onTyping,
+  colleaguesTyping = [],
 }: {
   ticketId: number
   requesterId: number
   cycles: WorkCycle[]
   onChanged: () => void
   refreshKey?: number
+  /** Changes after each live update; data refetches silently. */
+  liveKey?: number
+  /** Reports whether this person has an unsent reply in progress. */
+  onTyping?: (typing: boolean) => void
+  /** Names of colleagues currently typing a reply on this ticket. */
+  colleaguesTyping?: string[]
 }) {
   const [notesAllowed, setNotesAllowed] = useState(false)
   return (
@@ -59,16 +68,20 @@ export function TicketCommunication({
       <CommunicationStream
         ticketId={ticketId}
         refreshKey={refreshKey}
+        liveKey={liveKey}
         requesterId={requesterId}
         cycles={cycles}
         onChanged={onChanged}
         kind="messages"
         onAccess={setNotesAllowed}
+        onTyping={onTyping}
+        colleaguesTyping={colleaguesTyping}
       />
       {notesAllowed && (
         <CommunicationStream
           ticketId={ticketId}
           refreshKey={refreshKey}
+          liveKey={liveKey}
           requesterId={requesterId}
           cycles={cycles}
           onChanged={onChanged}
@@ -86,7 +99,10 @@ function CommunicationStream({
   kind,
   onChanged,
   refreshKey = 0,
+  liveKey = 0,
   onAccess,
+  onTyping,
+  colleaguesTyping = [],
 }: {
   ticketId: number
   requesterId: number
@@ -94,7 +110,10 @@ function CommunicationStream({
   kind: 'messages' | 'internal-notes'
   onChanged: () => void
   refreshKey?: number
+  liveKey?: number
   onAccess?: (allowed: boolean) => void
+  onTyping?: (typing: boolean) => void
+  colleaguesTyping?: string[]
 }) {
   const path = `/tickets/${ticketId}/${kind}`
   const resource = useResource(
@@ -116,12 +135,16 @@ function CommunicationStream({
       [path, onAccess],
     ),
     refreshKey,
+    liveKey,
   )
   const role = useAppSelector((state) => state.auth.user?.role)
+  const myId = useAppSelector((state) => state.auth.user?.id)
   const support = kind === 'messages' && (role === 'AGENT' || role === 'MANAGER')
   const [draft, setDraft] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [draftCycle, setDraftCycle] = useState<number | null>(null)
+  /** Newest record id already on screen when the current draft began. */
+  const [seenUpTo, setSeenUpTo] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
@@ -133,26 +156,60 @@ function CommunicationStream({
   } | null>(null)
   const notes = kind === 'internal-notes'
   const title = notes ? 'Internal notes — support only' : 'Conversation'
-  const pages = useOlderPages(resource.data, (current, older) => ({
-    ...older,
+  const combine = (base: Stream, current: Stream, older: Stream): Stream => ({
+    ...base,
     records: uniqueById([...older.records, ...current.records])
       .map((record) => ({
         ...record,
         canEdit:
           record.canEdit &&
-          older.canPost &&
-          record.createdInCycleId === older.currentCycleId,
+          base.canPost &&
+          record.createdInCycleId === base.currentCycleId,
         canDelete:
           record.canDelete &&
-          older.canPost &&
-          record.createdInCycleId === older.currentCycleId,
+          base.canPost &&
+          record.createdInCycleId === base.currentCycleId,
       }))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id),
     cycles: uniqueById([...current.cycles, ...older.cycles]).sort(
       (a, b) => b.sequenceNumber - a.sequenceNumber,
     ),
-  }))
+  })
+  const pages = useOlderPages(
+    resource.data,
+    (current, older) => combine(older, current, older),
+    // A live update brings a fresh first page: keep the older pages already
+    // open and their cursor, but take permissions from the fresh page.
+    (fresh, open) => ({
+      ...combine(fresh, fresh, open),
+      hasMore: open.hasMore,
+      nextCursor: open.nextCursor,
+    }),
+    // Only silent live updates keep older pages; a visible reload starts over.
+    `${refreshKey}:${resource.revision}`,
+  )
   const data = pages.data
+  const newestId = () =>
+    Math.max(0, ...(data?.records.map((record) => record.id) ?? []))
+  const startDraft = () => {
+    if (draftCycle === null) setDraftCycle(data?.currentCycleId ?? null)
+    if (seenUpTo === null) setSeenUpTo(newestId())
+  }
+  const clearDraftState = () => {
+    setDraftCycle(null)
+    setSeenUpTo(null)
+    onTyping?.(false)
+  }
+  // Posted by someone else while this person was writing: worth reading first.
+  const arrivedMeanwhile =
+    seenUpTo === null
+      ? []
+      : (data?.records ?? []).filter(
+          (record) =>
+            record.id > seenUpTo &&
+            record.author.id !== myId &&
+            !record.deletedAt,
+        )
   const integrate = (entry: Entry) =>
     pages.update((current) => ({
       ...current,
@@ -222,7 +279,7 @@ function CommunicationStream({
       toast.success(editing !== null ? (notes ? 'Note updated' : 'Message updated') : (notes ? 'Note added' : 'Message sent'))
       setDraft('')
       setFiles([])
-      setDraftCycle(null)
+      clearDraftState()
       setEditing(null)
       request.current = null
       integrate(saved)
@@ -253,7 +310,7 @@ function CommunicationStream({
       if (editing === record.id && !file) {
         setEditing(null)
         setDraft('')
-        setDraftCycle(null)
+        clearDraftState()
       }
       if (file)
         pages.update((current) => ({
@@ -405,6 +462,7 @@ function CommunicationStream({
                                 setEditing(record.id)
                                 setDraft(record.content ?? '')
                                 setDraftCycle(record.createdInCycleId)
+                                setSeenUpTo(newestId())
                                 setError(undefined)
                               }}
                             >
@@ -428,6 +486,11 @@ function CommunicationStream({
                     void submit()
                   }}
                 >
+                  {colleaguesTyping.length > 0 && (
+                    <p className="small live-typing" role="status">
+                      {typingSentence(colleaguesTyping)}
+                    </p>
+                  )}
                   <label className="field">
                     {editing !== null ? 'Edit your' : 'New'}{' '}
                     {notes ? 'internal note' : 'message'}
@@ -441,8 +504,8 @@ function CommunicationStream({
                       disabled={busy}
                       onChange={(event) => {
                         setDraft(event.target.value)
-                        if (draftCycle === null)
-                          setDraftCycle(data.currentCycleId)
+                        startDraft()
+                        onTyping?.(event.target.value.trim() !== '')
                       }}
                     />
                   </label>
@@ -459,8 +522,7 @@ function CommunicationStream({
 
 ` : '') + line,
                         )
-                        if (draftCycle === null)
-                          setDraftCycle(data.currentCycleId)
+                        startDraft()
                       }}
                     />
                   )}
@@ -470,10 +532,28 @@ function CommunicationStream({
                       disabled={busy}
                       onChange={(next) => {
                         setFiles(next)
-                        if (draftCycle === null)
-                          setDraftCycle(data.currentCycleId)
+                        startDraft()
                       }}
                     />
+                  )}
+                  {arrivedMeanwhile.length > 0 && (
+                    <div className="notice warning live-arrival" role="status">
+                      <p>
+                        {arrivedMeanwhile.length === 1
+                          ? `New ${notes ? 'note' : 'message'} from ${arrivedMeanwhile[0].author.displayName}`
+                          : `${arrivedMeanwhile.length} new ${notes ? 'notes' : 'messages'}`}{' '}
+                        arrived while you were writing. Read{' '}
+                        {arrivedMeanwhile.length === 1 ? 'it' : 'them'} before
+                        sending; you can still send as is.
+                      </p>
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => setSeenUpTo(newestId())}
+                      >
+                        Got it
+                      </button>
+                    </div>
                   )}
                   {stale && (
                     <p className="notice warning">
@@ -522,7 +602,7 @@ function CommunicationStream({
                         onClick={() => {
                           setDraft('')
                           setFiles([])
-                          setDraftCycle(null)
+                          clearDraftState()
                           setEditing(null)
                           setError(undefined)
                           request.current = null
@@ -540,4 +620,10 @@ function CommunicationStream({
       </section></RefreshSurface>
     </>
   )
+}
+
+function typingSentence(names: string[]) {
+  if (names.length === 1) return `${names[0]} is typing a reply…`
+  if (names.length === 2) return `${names[0]} and ${names[1]} are typing replies…`
+  return `${names[0]} and ${names.length - 1} others are typing replies…`
 }

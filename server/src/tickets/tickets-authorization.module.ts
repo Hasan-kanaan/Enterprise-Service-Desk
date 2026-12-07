@@ -40,6 +40,8 @@ import {
   GeminiRecommendationProvider,
 } from '../ai/gemini.provider';
 
+import { TicketLiveGateway } from './live/ticket-live.gateway';
+import { TicketLiveListener } from './live/ticket-live.listener';
 import { TicketRatingController } from './ticket-rating.controller';
 import { TicketRatingService } from './ticket-rating.service';
 @Module({
@@ -63,6 +65,8 @@ import { TicketRatingService } from './ticket-rating.service';
     TicketRatingController,
   ],
   providers: [
+    TicketLiveGateway,
+    TicketLiveListener,
     TicketWatchersService,
     TicketAssistanceService,
     AiRecommendationsService,

@@ -1119,3 +1119,36 @@ button:disabled {
 .watcher-candidates button { width: 100%; text-align: left; background: none; border: 0; padding: .5rem .75rem; cursor: pointer; color: inherit; font: inherit; }
 .watcher-candidates button:hover, .watcher-candidates button:focus-visible { background: color-mix(in srgb, var(--primary) 10%, transparent); }
 .watcher-candidates .muted { padding: .5rem .75rem; display: block; }
+
+/* Live ticket screens: colleagues on the ticket and replies in progress. */
+.ticket-presence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.ticket-presence span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ticket-presence-typing,
+.live-typing {
+  color: var(--primary);
+  font-weight: 500;
+}
+.live-typing {
+  margin: 0 0 0.5rem;
+}
+.live-arrival {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.live-arrival p {
+  margin: 0;
+}

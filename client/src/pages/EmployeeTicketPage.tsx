@@ -33,6 +33,7 @@ import { TicketRatingPanel } from '@/components/TicketRatingPanel'
 import { TicketWatchers } from '@/components/TicketWatchers'
 import { ExpectedTimeNotice } from '@/components/ExpectedTime'
 import type { NamedOption, TicketInput } from '@/types/tickets'
+import { useTicketLive } from '@/hooks/useTicketLive'
 
 type Action = 'cancel' | 'close' | 'reopen'
 
@@ -93,14 +94,22 @@ export function EmployeeTicketPage() {
 }
 function TicketContent({ id }: { id: number }) {
   const user = useAppSelector((state) => state.auth.user)
+  // Employees get live updates but never see who on support is viewing.
+  const { liveKey } = useTicketLive(id)
   const ticketResource = useResource(
     useCallback((signal: AbortSignal) => getTicket(id, signal), [id]),
+    0,
+    liveKey,
   )
   const history = useResource(
     useCallback((signal: AbortSignal) => getTicketHistory(id, signal), [id]),
+    0,
+    liveKey,
   )
   const options = useResource(getTicketOptions)
   const [editing, setEditing] = useState(false)
+  /** The ticket version the open edit form started from. */
+  const [editVersion, setEditVersion] = useState<string>()
   const [action, setAction] = useState<Action | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -121,7 +130,7 @@ function TicketContent({ id }: { id: number }) {
     setError(undefined)
     setBusy(true)
     try {
-      await updateTicket(id, input)
+      await updateTicket(id, { ...input, expectedUpdatedAt: editVersion })
       toast.success('Ticket updated')
       reload()
     } catch (failure) {
@@ -217,13 +226,14 @@ function TicketContent({ id }: { id: number }) {
             {history.data && (
               <TicketCommunication
                 refreshKey={ticketResource.revision}
+                liveKey={liveKey}
                 ticketId={id}
                 requesterId={ticket.requesterId}
                 cycles={history.data.cycles}
                 onChanged={() => void ticketResource.refresh()}
               />
             )}
-            <TicketAttachments ticketId={id} refreshKey={ticketResource.revision} />
+            <TicketAttachments ticketId={id} refreshKey={ticketResource.revision} liveKey={liveKey} />
           </div>
           <aside className="detail-aside">
             <section className="panel detail-body">
@@ -353,7 +363,10 @@ function TicketContent({ id }: { id: number }) {
                 <button
                   className="text-button"
                   disabled={!options.data}
-                  onClick={() => setEditing(true)}
+                  onClick={() => {
+                    setEditVersion(ticket.updatedAt)
+                    setEditing(true)
+                  }}
                 >
                   <Pencil size={15} />
                   Edit details
@@ -399,18 +412,19 @@ function TicketContent({ id }: { id: number }) {
             )}
           </section>
           {(ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') && (
-            <TicketRatingPanel ticketId={id} refreshKey={ticketResource.revision} />
+            <TicketRatingPanel ticketId={id} refreshKey={ticketResource.revision} liveKey={liveKey} />
           )}
           {history.data && (
             <TicketCommunication
               refreshKey={ticketResource.revision}
+              liveKey={liveKey}
               ticketId={id}
               requesterId={ticket.requesterId}
               cycles={history.data.cycles}
               onChanged={() => void ticketResource.refresh()}
             />
           )}
-          <TicketAttachments ticketId={id} refreshKey={ticketResource.revision} />
+          <TicketAttachments ticketId={id} refreshKey={ticketResource.revision} liveKey={liveKey} />
           <section className="panel">
             <div className="list-heading">
               <h2>Work history</h2>

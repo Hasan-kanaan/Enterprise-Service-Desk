@@ -55,11 +55,13 @@ export const transitionTicket = async (
   id: number,
   status: TicketStatus,
   resolutionSummary?: string,
+  expectedUpdatedAt?: string,
 ) =>
   (
     await api.patch<TicketSummary>(`/tickets/${id}/status`, {
       status,
       ...(resolutionSummary ? { resolutionSummary } : {}),
+      ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
     })
   ).data
 export const createSubtask = async (id: number, input: SubtaskInput) =>

@@ -518,8 +518,10 @@ export class TicketsService {
     user: TicketAuthorizationUser,
     status: TicketStatus,
     resolutionSummary?: string,
+    expectedUpdatedAt?: string,
   ) {
     return this.withTicket(ticketId, user, async (db, ticket) => {
+      this.assertExpectedVersion(ticket, expectedUpdatedAt);
       this.authorization.assertCanTransitionStatus(user, ticket, status);
       if (status === TicketStatus.RESOLVED) {
         resolutionSummary = resolutionSummary?.trim();
@@ -706,7 +708,7 @@ export class TicketsService {
       ticket.updatedAt.getTime() !== Date.parse(expected)
     )
       throw new ConflictException(
-        'Ticket changed. Reload and regenerate AI suggestions.',
+        'This ticket changed while you were working on it. Reload it and try again.',
       );
   }
 

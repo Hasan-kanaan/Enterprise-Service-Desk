@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useRevalidation } from './useRevalidation'
 
+/**
+ * Loads data for a component. `refreshKey` reloads visibly (the page shows
+ * "Refreshing…"); `liveKey` refetches silently in place, for live updates
+ * that must not interrupt someone typing.
+ */
 export function useResource<T>(
   loader: (signal: AbortSignal) => Promise<T>,
   refreshKey = 0,
+  liveKey = 0,
 ) {
   const refreshVersion = useRef(0)
   const [attempt, setAttempt] = useState(0)
@@ -30,6 +36,30 @@ export function useResource<T>(
   }, [loader, attempt, refreshKey])
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
   useRevalidation(reload, state.loading || state.attempt !== attempt)
+  const refresh = async () => {
+    const version = ++refreshVersion.current
+    const controller = new AbortController()
+    try {
+      const data = await loader(controller.signal)
+      setState((previous) =>
+        version === refreshVersion.current &&
+        previous.loader === loader &&
+        previous.attempt === attempt &&
+        previous.refreshKey === refreshKey
+          ? { ...previous, data, error: undefined }
+          : previous,
+      )
+    } catch {
+      if (version === refreshVersion.current) reload()
+    }
+  }
+  const liveRefresh = useEffectEvent(() => {
+    // A visible load in flight already fetches fresh data.
+    if (!state.loading && state.attempt === attempt) void refresh()
+  })
+  useEffect(() => {
+    if (liveKey) liveRefresh()
+  }, [liveKey])
   return {
     ...(state.loader === loader &&
     state.attempt === attempt &&
@@ -42,22 +72,6 @@ export function useResource<T>(
         }),
     reload,
     revision: attempt,
-    refresh: async () => {
-      const version = ++refreshVersion.current
-      const controller = new AbortController()
-      try {
-        const data = await loader(controller.signal)
-        setState((previous) =>
-          version === refreshVersion.current &&
-          previous.loader === loader &&
-          previous.attempt === attempt &&
-          previous.refreshKey === refreshKey
-            ? { ...previous, data }
-            : previous,
-        )
-      } catch {
-        if (version === refreshVersion.current) reload()
-      }
-    },
+    refresh,
   }
 }

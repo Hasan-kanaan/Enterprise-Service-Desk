@@ -1,5 +1,6 @@
 import {
   IsEnum,
+  IsISO8601,
   IsString,
   MaxLength,
   MinLength,
@@ -16,4 +17,9 @@ export class UpdateTicketStatusDto {
   @MinLength(1)
   @MaxLength(4000)
   resolutionSummary?: string;
+
+  /** The ticket version the change was made against; stale saves get 409. */
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsISO8601({ strict: true })
+  expectedUpdatedAt?: string;
 }

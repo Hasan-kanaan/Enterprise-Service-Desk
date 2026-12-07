@@ -37,6 +37,8 @@ import {
   type TicketAction,
 } from '@/components/TicketOperationForm'
 import { ErrorState, LoadingState, StatusBadge } from '@/components/TicketUI'
+import { TicketPresenceBar } from '@/components/TicketPresenceBar'
+import { useTicketLive, useTypingSignal } from '@/hooks/useTicketLive'
 export function OperationalTicketPage() {
   const id = Number(useParams().ticketId)
   if (!Number.isSafeInteger(id) || id <= 0) return <p>Ticket not found.</p>
@@ -47,6 +49,8 @@ function OperationalTicket({ id }: { id: number }) {
   const navigate = useNavigate()
   const location = useLocation()
   const origin = workOrigin(location.state)
+  const live = useTicketLive(id)
+  const signalTyping = useTypingSignal(id)
   const resource = useResource(
     useCallback(
       async (signal: AbortSignal) => {
@@ -60,8 +64,12 @@ function OperationalTicket({ id }: { id: number }) {
       },
       [id],
     ),
+    0,
+    live.liveKey,
   )
   const [editing, setEditing] = useState(false)
+  /** The ticket version the open edit form started from. */
+  const [editVersion, setEditVersion] = useState<string>()
   const [action, setAction] = useState<TicketAction | null>(null)
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -122,6 +130,7 @@ function OperationalTicket({ id }: { id: number }) {
           </div>
         </div>
       </header>
+      <TicketPresenceBar viewers={live.viewers} />
       {p.take && (
         <div className="notice warning responsibility-banner">
           <p>Shared intake. Take responsibility before editing, routing, or creating subtasks.</p>
@@ -152,7 +161,10 @@ function OperationalTicket({ id }: { id: number }) {
               {p.edit && !editing && (
                 <button
                   className="text-button"
-                  onClick={() => setEditing(true)}
+                  onClick={() => {
+                    setEditVersion(ticket.updatedAt)
+                    setEditing(true)
+                  }}
                 >
                   Edit details
                 </button>
@@ -187,7 +199,7 @@ function OperationalTicket({ id }: { id: number }) {
                   setBusy(true)
                   setError(undefined)
                   try {
-                    await updateTicket(id, input)
+                    await updateTicket(id, { ...input, expectedUpdatedAt: editVersion })
                     toast.success('Ticket updated')
                     reload()
                   } catch (failure) {
@@ -245,7 +257,7 @@ function OperationalTicket({ id }: { id: number }) {
             )}
           </section>
           {(ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') && (
-            <TicketRatingPanel ticketId={id} refreshKey={resource.revision} />
+            <TicketRatingPanel ticketId={id} refreshKey={resource.revision} liveKey={live.liveKey} />
           )}
           {(ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') &&
             knowledgeAssignee && (
@@ -264,13 +276,18 @@ function OperationalTicket({ id }: { id: number }) {
               </section>
             )}
           <TicketCommunication
-              refreshKey={resource.revision}
+            refreshKey={resource.revision}
+            liveKey={live.liveKey}
+            onTyping={signalTyping}
+            colleaguesTyping={live.viewers
+              .filter((viewer) => viewer.typing)
+              .map((viewer) => viewer.displayName)}
             ticketId={id}
             requesterId={ticket.requesterId}
             cycles={history.cycles}
             onChanged={reload}
           />
-          <TicketAttachments ticketId={id} refreshKey={resource.revision} />
+          <TicketAttachments ticketId={id} refreshKey={resource.revision} liveKey={live.liveKey} />
           <section className="panel">
             <div className="list-heading">
               <h2>Work history</h2>

@@ -23,10 +23,11 @@ export function RatingStars({ score, size = 16 }: { score: number; size?: number
  * and can change it at any time; the primary agent, team lead and
  * responsible manager see it read-only. Renders nothing for anyone else.
  */
-export function TicketRatingPanel({ ticketId, refreshKey = 0 }: { ticketId: number; refreshKey?: number }) {
+export function TicketRatingPanel({ ticketId, refreshKey = 0, liveKey = 0 }: { ticketId: number; refreshKey?: number; liveKey?: number }) {
   const resource = useResource(
     useCallback((signal: AbortSignal) => getTicketRating(ticketId, signal), [ticketId]),
     refreshKey,
+    liveKey,
   )
   const [editing, setEditing] = useState(false)
   const [score, setScore] = useState(0)
