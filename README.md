@@ -28,7 +28,7 @@ Automatic ticket routing is configured only by `SUPER_ADMIN`. It supports equal 
 
 Team Leads have a specific team relationship but remain Agents; that relationship does not grant general manager authority.
 
-For a feature-by-feature list of what each role can do, and what is planned but not built yet, see [docs/role-features.md](docs/role-features.md).
+A feature-by-feature list of what each role can do, and what is planned but not built yet, is kept locally in `docs/role-features.md` (not committed).
 
 ## Ticket lifecycle and work
 
@@ -163,7 +163,7 @@ The repository contains two independently installed pnpm applications, not a pnp
 ```text
 client/          React application, UI, API services, and browser checks
 server/          NestJS application, Prisma schema/migrations, and server tests
-docs/            Older design notes (outdated), except role-features.md, which is kept current
+docs/            Local only (gitignored): older design notes, and role-features.md, the current feature tracker
 README.md         Project overview and local setup
 package.json      Root convenience scripts
 ```
