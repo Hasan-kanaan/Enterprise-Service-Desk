@@ -10,7 +10,6 @@ describe('CompanyKnowledgeController authorization', () => {
 
   it.each([
     'retry',
-    'extractedText',
     'resolveUnknownDoclingAttempt',
     'saveRevision',
     'setFigureReviewed',
@@ -22,7 +21,6 @@ describe('CompanyKnowledgeController authorization', () => {
       CompanyKnowledgeController.prototype[
         methodName as
           | 'retry'
-          | 'extractedText'
           | 'resolveUnknownDoclingAttempt'
           | 'saveRevision'
           | 'setFigureReviewed'
@@ -36,6 +34,18 @@ describe('CompanyKnowledgeController authorization', () => {
         CompanyKnowledgeController,
       ]),
     ).toEqual([UserRole.SUPER_ADMIN]);
+  });
+
+  it('lets admins read extracted text, read-only', () => {
+    expect(
+      reflector.getAllAndOverride<string[]>(ROLES_KEY, [
+        Object.getOwnPropertyDescriptor(
+          CompanyKnowledgeController.prototype,
+          'extractedText',
+        )!.value as () => unknown,
+        CompanyKnowledgeController,
+      ]),
+    ).toEqual([UserRole.ADMIN, UserRole.SUPER_ADMIN]);
   });
 
   it('keeps authentication and role guards on the controller', () => {

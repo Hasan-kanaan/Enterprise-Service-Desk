@@ -81,13 +81,8 @@ describe('TicketRoutingService', () => {
     db.ticketCategorySpecialty.createMany.mockResolvedValue({ count: 0 });
   });
 
-  it('only lets SUPER_ADMIN read or change routing configuration', async () => {
-    for (const role of [
-      UserRole.ADMIN,
-      UserRole.MANAGER,
-      UserRole.AGENT,
-      UserRole.EMPLOYEE,
-    ]) {
+  it('only lets administrators read or change routing configuration', async () => {
+    for (const role of [UserRole.MANAGER, UserRole.AGENT, UserRole.EMPLOYEE]) {
       await expect(
         service.configuration({ id: 2, role }),
       ).rejects.toBeInstanceOf(ForbiddenException);
@@ -103,6 +98,17 @@ describe('TicketRoutingService', () => {
       enabled: true,
       strategy: TicketRoutingStrategy.EQUAL_ROUND_ROBIN,
     });
+    // Routing rules belong with categories and teams, so admins own them too.
+    db.user.findUnique.mockResolvedValueOnce({
+      id: 3,
+      role: UserRole.ADMIN,
+      status: 'ACTIVE',
+      activatedAt: new Date(),
+      sessionVersion: 0,
+    });
+    await expect(
+      service.configuration({ id: 3, role: UserRole.ADMIN }),
+    ).resolves.toMatchObject({ enabled: true });
   });
 
   it('persists routing settings through the database row', async () => {
