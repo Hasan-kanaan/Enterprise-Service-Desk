@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { AutoCloseService } from './auto-close.service';
+import { trackWorkerRun } from '../observability/worker-runs';
 
 export const AUTO_CLOSE_SWEEP_INTERVAL_MS = 10 * 60 * 1000;
 
@@ -26,15 +27,18 @@ export class AutoCloseScheduler implements OnModuleInit, OnModuleDestroy {
   trigger() {
     if (this.running) return this.running;
     const now = new Date();
-    this.running = this.autoClose
-      .runSweep(now)
+    this.running = trackWorkerRun('autoClose', () =>
+      this.autoClose.runSweep(now),
+    )
       .then(({ closed }) => {
         if (closed) this.logger.log(`Automatically closed ${closed} tickets`);
       })
       .catch((error: unknown) => {
         this.logger.error('Auto-close sweep failed', error);
       })
-      .then(() => this.autoClose.runWaitingSweep(now))
+      .then(() =>
+        trackWorkerRun('autoClose', () => this.autoClose.runWaitingSweep(now)),
+      )
       .then(({ closed }) => {
         if (closed)
           this.logger.log(`Closed ${closed} tickets with no requester reply`);

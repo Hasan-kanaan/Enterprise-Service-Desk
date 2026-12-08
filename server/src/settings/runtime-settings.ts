@@ -33,6 +33,7 @@ export type RuntimeSettings = {
   businessDayStartMinute: number;
   businessDayEndMinute: number;
   staleTicketDays: number;
+  slaManagerEscalationHours: number;
 };
 
 export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
@@ -67,6 +68,8 @@ export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
   businessDayEndMinute: 1020,
   // Active tickets with no activity for this many days are flagged; 0 = off.
   staleTicketDays: 3,
+  // An overdue ticket's team lead is told at once, its manager this much later.
+  slaManagerEscalationHours: 4,
 });
 
 let current: RuntimeSettings = { ...SETTINGS_DEFAULTS };

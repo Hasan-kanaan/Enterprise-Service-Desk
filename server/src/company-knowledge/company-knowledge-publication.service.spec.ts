@@ -88,6 +88,10 @@ function makeService(
       create: runCreate,
     },
     companyKnowledgeChunk: { createMany: chunkCreate },
+    companyKnowledgeDocument: {
+      findUnique: jest.fn().mockResolvedValue({ title: 'Handbook' }),
+    },
+    auditEvent: { create: jest.fn() },
   };
   const emitStatus = jest.fn().mockResolvedValue(undefined);
   const service = new CompanyKnowledgeService(

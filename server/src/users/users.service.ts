@@ -19,6 +19,35 @@ import { ListUsersDto } from './dto/list-users.dto';
 import { UpdateUserMetadataDto } from './dto/update-user-metadata.dto';
 import * as bcrypt from 'bcryptjs';
 import { assertPassword } from '../auth/password';
+import { recordAudit } from '../audit/audit';
+import { peopleReportingTo } from './line-managers.service';
+
+/** Audit rows show only the end of a phone number. */
+const maskedPhone = (phone: string | null | undefined) =>
+  phone ? `•••${phone.slice(-3)}` : null;
+type AccountSnapshot = {
+  displayName: string;
+  jobTitle: string | null;
+  phoneNumber: string | null;
+  region: { name: string } | null;
+  department: { name: string } | null;
+};
+const accountSnapshot = (user: AccountSnapshot) => ({
+  displayName: user.displayName,
+  jobTitle: user.jobTitle,
+  phone: maskedPhone(user.phoneNumber),
+  region: user.region?.name ?? null,
+  department: user.department?.name ?? null,
+});
+/** Active people with at least one deactivated line manager. */
+const lineManagerInactiveWhere: Prisma.UserWhereInput = {
+  status: 'ACTIVE',
+  lineManagers: { some: { manager: { status: 'INACTIVE' } } },
+};
+const names = {
+  region: { select: { name: true } },
+  department: { select: { name: true } },
+} as const;
 import {
   lockUser,
   operationalStatuses,
@@ -99,7 +128,10 @@ export class UsersService {
           throw new UnauthorizedException(
             'Account or session is no longer active',
           );
-        const target = await db.user.findUnique({ where: { id: targetId } });
+        const target = await db.user.findUnique({
+          where: { id: targetId },
+          include: names,
+        });
         if (!target) throw new NotFoundException('User not found');
         const allowed = manageableRoles(actor.role);
         if (!allowed.includes(target.role))
@@ -164,9 +196,22 @@ export class UsersService {
           region: { select: { id: true, name: true, archivedAt: true } },
           department: { select: { id: true, name: true, archivedAt: true } },
         } satisfies Prisma.UserSelect;
-        return Object.keys(data).length
-          ? db.user.update({ where: { id: targetId }, data, select })
-          : db.user.findUniqueOrThrow({ where: { id: targetId }, select });
+        if (!Object.keys(data).length)
+          return db.user.findUniqueOrThrow({ where: { id: targetId }, select });
+        const updated = await db.user.update({
+          where: { id: targetId },
+          data,
+          select,
+        });
+        await recordAudit(db, {
+          action: 'account.updated',
+          entityType: 'User',
+          entityId: targetId,
+          entityLabel: updated.displayName,
+          before: accountSnapshot(target),
+          after: accountSnapshot(updated),
+        });
+        return updated;
       });
     } catch (error) {
       if (
@@ -237,8 +282,25 @@ export class UsersService {
         data.phoneVerifiedAt = null;
       }
       if (change.regionId !== undefined) data.regionId = change.regionId;
-      if (Object.keys(data).length)
-        await db.user.update({ where: { id: actor.id }, data });
+      if (Object.keys(data).length) {
+        const before = await db.user.findUniqueOrThrow({
+          where: { id: actor.id },
+          include: names,
+        });
+        const after = await db.user.update({
+          where: { id: actor.id },
+          data,
+          include: names,
+        });
+        await recordAudit(db, {
+          action: 'profile.updated',
+          entityType: 'User',
+          entityId: actor.id,
+          entityLabel: after.displayName,
+          before: accountSnapshot(before),
+          after: accountSnapshot(after),
+        });
+      }
     });
     return { message: 'Profile updated' };
   }
@@ -289,6 +351,13 @@ export class UsersService {
       await db.accountActionToken.updateMany({
         where: { userId: targetId, usedAt: null, revokedAt: null },
         data: { revokedAt: new Date() },
+      });
+      await recordAudit(db, {
+        action: 'password.changed',
+        entityType: 'User',
+        entityId: targetId,
+        entityLabel: target.displayName,
+        details: { allSessionsSignedOut: true },
       });
       return { message: 'Password updated. Sign in again.' };
     });
@@ -458,6 +527,20 @@ export class UsersService {
         data: { role, sessionVersion: { increment: 1 } },
       });
       await this.revokeAuthorization(db, targetId);
+      await recordAudit(db, {
+        action: 'account.role_changed',
+        entityType: 'User',
+        entityId: targetId,
+        entityLabel: target.displayName,
+        before: { role: target.role },
+        after: { role },
+        details: {
+          allSessionsSignedOut: true,
+          ...(managerlessTeams.length
+            ? { teamsLeftWithoutManager: managerlessTeams.map((t) => t.name) }
+            : {}),
+        },
+      });
       return { id: targetId, role, managerlessTeams, changed: true };
     });
   }
@@ -483,7 +566,12 @@ export class UsersService {
       if (!allowed.includes(target.role))
         throw new ForbiddenException('No lifecycle authority for this account');
       if (target.status === status)
-        return { id: target.id, status: target.status, managerlessTeams: [] };
+        return {
+          id: target.id,
+          status: target.status,
+          managerlessTeams: [],
+          peopleWithInactiveLineManager: { count: 0, people: [] },
+        };
       const managerlessTeams =
         status === 'INACTIVE'
           ? await this.reconcileResponsibilities(db, targetId)
@@ -499,7 +587,27 @@ export class UsersService {
         },
         select: { id: true, status: true },
       });
-      return { ...updated, managerlessTeams };
+      await recordAudit(db, {
+        action:
+          status === 'INACTIVE' ? 'account.deactivated' : 'account.reactivated',
+        entityType: 'User',
+        entityId: targetId,
+        entityLabel: target.displayName,
+        before: { status: target.status },
+        after: { status },
+        details: {
+          ...(status === 'INACTIVE' ? { allSessionsSignedOut: true } : {}),
+          ...(managerlessTeams.length
+            ? { teamsLeftWithoutManager: managerlessTeams.map((t) => t.name) }
+            : {}),
+        },
+      });
+      // Their reports keep the link; an administrator decides what changes.
+      const peopleWithInactiveLineManager =
+        status === 'INACTIVE'
+          ? await peopleReportingTo(db, targetId)
+          : { count: 0, people: [] };
+      return { ...updated, managerlessTeams, peopleWithInactiveLineManager };
     });
   }
 
@@ -554,11 +662,39 @@ export class UsersService {
       } else {
         sid = (await db.userSession.create({ data: { userId, deviceLabel } }))
           .id;
+        await recordAudit(db, {
+          action: 'auth.sign_in',
+          entityType: 'User',
+          entityId: userId,
+          entityLabel: user.displayName,
+          actor: {
+            id: user.id,
+            displayName: user.displayName,
+            role: user.role,
+            sessionId: sid,
+          },
+          details: deviceLabel ? { device: deviceLabel } : undefined,
+        });
       }
       await db.refreshToken.create({
         data: { userId, tokenHash, expiresAt, sessionId: sid },
       });
       return { ...user, sid };
+    });
+  }
+
+  /** A sign-in that was refused. Nothing changed, so there is no transaction. */
+  async recordFailedSignIn(
+    user: { id: number; displayName: string } | null,
+    reason: string,
+  ) {
+    await recordAudit(this.prisma, {
+      action: 'auth.sign_in_failed',
+      entityType: 'User',
+      entityId: user?.id ?? null,
+      entityLabel: user?.displayName ?? null,
+      actor: null,
+      details: { reason },
     });
   }
 
@@ -609,6 +745,7 @@ export class UsersService {
                 ],
               }
             : {},
+          query.lineManagerInactive ? lineManagerInactiveWhere : {},
         ],
       },
       orderBy: { id: 'desc' },
@@ -625,10 +762,23 @@ export class UsersService {
         phoneNumber: true,
         region: { select: { id: true, name: true, archivedAt: true } },
         department: { select: { id: true, name: true, archivedAt: true } },
+        lineManagers: {
+          where: { manager: { status: 'INACTIVE' } },
+          select: { id: true },
+          take: 1,
+        },
       },
     });
 
-    return listPage(users, limit, false);
+    return listPage(
+      users.map(({ lineManagers, ...user }) => ({
+        ...user,
+        lineManagerInactive:
+          user.status === 'ACTIVE' && lineManagers.length > 0,
+      })),
+      limit,
+      false,
+    );
   }
 
   async findByEmail(email: string): Promise<UserRecord | null> {
@@ -666,25 +816,40 @@ export class UsersService {
     }
 
     try {
-      return await this.prisma.user
-        .create({
-          data: {
-            displayName: data.displayName.trim(),
-            jobTitle: data.jobTitle.trim(),
-            email: normalizedEmail,
-            phoneNumber: data.phoneNumber,
-            role: data.role,
-          },
-          select: {
-            id: true,
-            displayName: true,
-            jobTitle: true,
-            email: true,
-            role: true,
-            status: true,
-            sessionVersion: true,
-            activatedAt: true,
-          },
+      return await this.prisma
+        .$transaction(async (db) => {
+          const user = await db.user.create({
+            data: {
+              displayName: data.displayName.trim(),
+              jobTitle: data.jobTitle.trim(),
+              email: normalizedEmail,
+              phoneNumber: data.phoneNumber,
+              role: data.role,
+            },
+            select: {
+              id: true,
+              displayName: true,
+              jobTitle: true,
+              email: true,
+              role: true,
+              status: true,
+              sessionVersion: true,
+              activatedAt: true,
+            },
+          });
+          await recordAudit(db, {
+            action: 'account.created',
+            entityType: 'User',
+            entityId: user.id,
+            entityLabel: user.displayName,
+            after: {
+              displayName: user.displayName,
+              jobTitle: user.jobTitle,
+              email: user.email,
+              role: user.role,
+            },
+          });
+          return user;
         })
         .then((user) => ({ ...user, role: user.role as UserRole }));
     } catch (error) {
@@ -723,7 +888,13 @@ export class UsersService {
       where: { tokenHash },
     });
     if (!token?.sessionId) return false;
-    await this.revokeSessions(token.userId, token.sessionId);
+    await this.revokeSessions(
+      token.userId,
+      token.sessionId,
+      false,
+      undefined,
+      'auth.sign_out',
+    );
     return true;
   }
 
@@ -755,9 +926,10 @@ export class UsersService {
     sid: string,
     others = false,
     currentSid?: string,
+    action: 'session.revoked' | 'auth.sign_out' = 'session.revoked',
   ) {
     return serializable(this.prisma, async (db) => {
-      await lockUser(db, userId);
+      const owner = await lockUser(db, userId);
       if (
         currentSid &&
         !(await db.userSession.findFirst({
@@ -768,7 +940,7 @@ export class UsersService {
       const where = { userId, id: others ? { not: sid } : sid };
       if (!others && !(await db.userSession.findFirst({ where })))
         throw new NotFoundException('Session not found');
-      await db.userSession.updateMany({
+      const revoked = await db.userSession.updateMany({
         where: { ...where, revokedAt: null },
         data: { revokedAt: new Date() },
       });
@@ -776,6 +948,27 @@ export class UsersService {
         where: { userId, session: where, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      if (revoked.count && owner)
+        await recordAudit(db, {
+          action,
+          entityType: 'Session',
+          entityId: others ? null : sid,
+          entityLabel: owner.displayName,
+          // Signing out happens without an access token: the owner did it.
+          ...(action === 'auth.sign_out'
+            ? {
+                actor: {
+                  id: owner.id,
+                  displayName: owner.displayName,
+                  role: owner.role,
+                  sessionId: sid,
+                },
+              }
+            : {}),
+          details: others
+            ? { otherSessions: revoked.count, userId }
+            : { userId },
+        });
       return { message: 'Sessions revoked' };
     });
   }

@@ -34,6 +34,8 @@ const AdministrationPage = page(() => import('@/pages/AdministrationPage'), 'Adm
 const TicketConfigurationPage = page(() => import('@/pages/TicketConfigurationPage'), 'TicketConfigurationPage')
 const AnnouncementsPage = page(() => import('@/pages/AnnouncementsPage'), 'AnnouncementsPage')
 const OrganizationPage = page(() => import('@/pages/OrganizationPage'), 'OrganizationPage')
+const AuditLogPage = page(() => import('@/pages/AuditLogPage'), 'AuditLogPage')
+const SystemHealthPage = page(() => import('@/pages/SystemHealthPage'), 'SystemHealthPage')
 const SystemSettingsPage = page(() => import('@/pages/SystemSettingsPage'), 'SystemSettingsPage')
 const TicketRoutingPage = page(() => import('@/pages/TicketRoutingPage'), 'TicketRoutingPage')
 const CompanyKnowledgePage = page(() => import('@/pages/CompanyKnowledgePage'), 'CompanyKnowledgePage')
@@ -91,11 +93,13 @@ export function AppRoutes() {
                 path="/admin/company-knowledge"
                 element={<CompanyKnowledgePage />}
               />
+              <Route path="/admin/audit-log" element={<AuditLogPage />} />
               <Route element={<ProtectedRoute roles={['SUPER_ADMIN']} />}>
                 <Route
                   path="/admin/company-knowledge/versions/:versionId/review"
                   element={<CompanyKnowledgeReviewPage />}
                 />
+                <Route path="/admin/system-health" element={<SystemHealthPage />} />
               </Route>
             </Route>
             <Route path="/profile" element={<ProfilePage />} />

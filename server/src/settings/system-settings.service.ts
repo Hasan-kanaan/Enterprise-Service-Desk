@@ -11,6 +11,7 @@ import { requireActiveActor } from '../prisma/transactions';
 import { UpdateSystemSettingsDto } from './system-settings.dto';
 import type { UserRole } from '../../generated/prisma/client';
 import { validTimezone } from '../tickets/sla';
+import { recordAudit } from '../audit/audit';
 import {
   RuntimeSettings,
   SETTINGS_DEFAULTS,
@@ -121,11 +122,39 @@ export class SystemSettingsService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException('The working day must end after it starts');
     await this.prisma.$transaction(async (db) => {
       await requireActiveActor(db, actor);
+      const before = { ...SETTINGS_DEFAULTS };
+      const row = await db.systemSettings.findUnique({ where: { id: 1 } });
+      if (row)
+        for (const key of SETTING_KEYS)
+          (before as Record<string, unknown>)[key] = row[key];
       await db.systemSettings.upsert({
         where: { id: 1 },
         create: { id: 1, ...dto, updatedById: actor.id },
         update: { ...dto, updatedById: actor.id },
       });
+      // The validated DTO carries every field, unset ones as undefined.
+      const after = { ...before };
+      for (const [key, value] of Object.entries(dto))
+        if (value !== undefined)
+          (after as Record<string, unknown>)[key] = value;
+      // Technical changes are for the super admin's eyes only.
+      for (const technical of [false, true]) {
+        const keys = SETTING_KEYS.filter(
+          (key) =>
+            (TECHNICAL_SETTING_KEYS as readonly string[]).includes(key) ===
+            technical,
+        );
+        const pick = (values: RuntimeSettings) =>
+          Object.fromEntries(keys.map((key) => [key, values[key]]));
+        await recordAudit(db, {
+          action: 'settings.updated',
+          entityType: 'Settings',
+          entityLabel: technical ? 'Technical settings' : 'Business settings',
+          scope: technical ? 'TECHNICAL' : 'BUSINESS',
+          before: pick(before),
+          after: pick(after),
+        });
+      }
     });
     return this.get();
   }

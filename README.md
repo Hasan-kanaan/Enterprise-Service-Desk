@@ -28,6 +28,18 @@ Automatic ticket routing is configured by `ADMIN` and `SUPER_ADMIN`, alongside t
 
 Team Leads have a specific team relationship but remain Agents; that relationship does not grant general manager authority.
 
+## Line managers
+
+A role says what someone can do in the app; a **line manager** says who they report to in the company. It's a relationship between two accounts, not a role, and it is separate from the support structure (team managers and team leads stay as they are). The app always says "line manager", because "Manager" already means the support role.
+
+- **Primary and additional.** A person has at most one primary line manager and up to five additional ones, of any role. Having none is a valid state; nothing is filled in for them. One person can't be both the primary and an additional line manager of the same person, and nobody is their own line manager. The database enforces all three (a unique pair, a partial unique index on the primary, a check constraint).
+- **No loops.** Following primary line managers upward never comes back to the same person; the server checks the chain with a recursive query and refuses a loop with 409, naming the chain. Additional line managers don't count, so a matrix setup (Omar is Sara's primary, Sara is one of Omar's additional line managers for a project) is allowed. All changes to reporting lines take one PostgreSQL advisory lock, so two administrators can't each add half of a loop at once.
+- **Who edits.** `ADMIN` and `SUPER_ADMIN` set them from the accounts page (`PUT /users/:id/line-managers` replaces the whole set). An `ADMIN` can't change the line managers of `ADMIN` or `SUPER_ADMIN` accounts (they see them read-only) but may pick any active account, admins included, as someone's line manager. New links must point to an active account. Every change is audited and the person gets an in-app notification (never emailed).
+- **Deactivation.** Deactivating someone never reassigns the people who report to them. The deactivate result lists those people, and the accounts page flags and filters "Line manager inactive" until an administrator changes the link or reactivates the line manager.
+- **Who sees it.** Everyone sees their own line managers on their profile (`GET /users/profile/line-managers`), and nobody else's.
+- **No ticket access.** A line manager sees a ticket only when they are added as a watcher. On their own ticket the requester gets an "Add my line manager" quick pick (additional line managers are offered too). Admin accounts can't follow tickets, so an admin line manager is shown but can't be picked.
+- **History.** Users are never hard-deleted by the application. Reporting lines change over time, so anything that needs history later (such as approval decisions) stores its own record instead of reading these links.
+
 A feature-by-feature list of what each role can do, and what is planned but not built yet, is kept locally in `docs/role-features.md` (not committed).
 
 ## Ticket lifecycle and work
@@ -88,6 +100,7 @@ Each ticket goes through the same checks, version check and notifications as the
 - **Reopening:** a reopen clears the current rating (kept in the database for history), and the next resolution asks again.
 - **Who sees it:** the requester, the ticket's primary Agent, the assigned team's lead, and the responsible Manager. Subtask collaborators and other roles don't.
 - **Low ratings:** a rating of 1–2 stars notifies the responsible Manager (`LOW_RATING`, in-app and email) so they can follow up. It fires again only if the rating rises above 2 and drops back.
+- **Overdue escalation:** when a ticket misses its current response target, its team lead is notified (`SLA_BREACHED`); if it is still overdue after the configured delay (`/admin/settings`, default 4 hours, 0 = at once), its responsible manager is notified too (`SLA_ESCALATED`). Teams without a lead go straight to the manager. Each missed deadline escalates once; a new deadline (reopen, priority change) can escalate again.
 - **Lists and analytics:** support work lists show the stars and can filter by rating (low, okay, high, resolved but not rated). Analytics shows the rating count, average, distribution, and averages per Team, category and Agent, credited to the owners at resolution.
 
 ## AI assistance
@@ -117,6 +130,14 @@ Self-service is measured without a row per view. Article opens are daily counter
 The application manages authentication with JWT access tokens and rotating refresh sessions in Secure/HttpOnly cookies according to deployment configuration. Tokens remain in memory on the client and in the refresh cookie; server guards and services check current account/session authority. The backend also applies request validation, rate limits, security headers, CORS restrictions, bounded request bodies, and safe error handling. Initial administrator setup uses a separately configured secret.
 
 Authorization is based on explicit role policies and ticket/team relationships, not possession of an identifier or organization membership alone. Keep server secrets out of client `VITE_` variables. Use synthetic data for local evaluation.
+
+## Audit log, logs and monitoring
+
+**Audit log (business history).** Every change to accounts, roles, teams, organization records, categories, tags, routing, settings, announcements, published help articles and company documents is written to the `AuditEvent` table, together with sign-ins, failed sign-ins, sign-outs, session revocations and password changes. Each row records who did it, the action, the record, only the fields that changed (before and after), the time, the session and the request ID. The row is written in the same database transaction as the change: if either fails, both roll back. A database trigger refuses updates, deletes and truncation, the application included. Passwords, tokens and email bodies are never stored. Admins read business history at `/admin/audit-log`; the super admin also sees security events and technical setting changes. Ticket changes stay in each ticket's own history.
+
+**Application logs.** The server writes one JSON object per line with a request ID (also returned as the `X-Request-Id` header, and kept from the request when the caller sends a valid one) and the signed-in user's ID, so all the lines one request produced can be found together. Every request gets an access log line with its route pattern, status and duration; requests over 2 seconds are logged as warnings. Emails, phone numbers, tokens, passwords and other secrets are removed before anything is written. `LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, `error`) sets the minimum level; `LOG_FORMAT=pretty` switches back to Nest's coloured output for local work.
+
+**Health checks.** `GET /health/live` answers while the process is up. `GET /health/ready` returns 503 unless the database answers and the mail and Docling settings are valid. Neither needs a sign-in or reveals details. The super admin's **System health** page (`/admin/system-health`) shows each background worker (email queue, auto-close, reminders, help and company knowledge embeddings, document processing) with its last successful run and recent failures, flags workers that have stopped, shows queue backlogs such as waiting and failed emails, and checks whether Docling and Gemini answer.
 
 ## Attachments and private storage
 
@@ -212,7 +233,7 @@ This invokes the root script to install the server and client independently usin
 
 Copy `server/.env.example` to `server/.env` and `client/.env.example` to `client/.env`. Configure local values in those ignored files. The backend uses `DATABASE_URL` for PostgreSQL and requires `INITIAL_SETUP_SECRET`; configure `JWT_SECRET`, `ALLOWED_ORIGINS`, and other values as appropriate for your environment. `start:dev` loads `server/.env`. The client-side `VITE_API_URL` is public configuration and must not contain secrets.
 
-Optional integration variables are listed by name in the examples: `GEMINI_API_KEY`, `AI_MODEL`, `MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_PUBLIC_URL`, `API_PUBLIC_URL`, `HELP_SEARCH_MIN_SIMILARITY`, `STORAGE_PROVIDER`, `ATTACHMENT_STORAGE_DIR`, `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `COMPANY_KNOWLEDGE_DOCLING_ENABLED`, `COMPANY_KNOWLEDGE_DOCLING_BASE_URL`, `COMPANY_KNOWLEDGE_DOCLING_API_KEY`, `COMPANY_KNOWLEDGE_DOCLING_SUBMISSION_TIMEOUT_MS`, `COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS`, and `COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS`. GCS uses standard Google Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS` is optional); do not commit credential files. Review all options and security constraints in the [server environment example](server/.env.example) and [client environment example](client/.env.example).
+Optional integration variables are listed by name in the examples: `GEMINI_API_KEY`, `AI_MODEL`, `MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_PUBLIC_URL`, `API_PUBLIC_URL`, `HELP_SEARCH_MIN_SIMILARITY`, `STORAGE_PROVIDER`, `ATTACHMENT_STORAGE_DIR`, `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `COMPANY_KNOWLEDGE_DOCLING_ENABLED`, `COMPANY_KNOWLEDGE_DOCLING_BASE_URL`, `COMPANY_KNOWLEDGE_DOCLING_API_KEY`, `COMPANY_KNOWLEDGE_DOCLING_SUBMISSION_TIMEOUT_MS`, `COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS`, and `COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS`, `LOG_LEVEL` and `LOG_FORMAT`. GCS uses standard Google Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS` is optional); do not commit credential files. Review all options and security constraints in the [server environment example](server/.env.example) and [client environment example](client/.env.example).
 
 ### Prepare the database
 

@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { recordAudit } from '../audit/audit';
 import { randomUUID } from 'node:crypto';
 import {
   Prisma,
@@ -70,6 +71,14 @@ type UploadActor = { id: number };
 type ResolutionActor = { id: number; role: UserRole; sessionVersion?: number };
 const RESOLVED_DOCLING_SUBMISSION_ERROR =
   'Docling submission was resolved. Explicitly retry to process this document.';
+
+async function documentTitle(db: Prisma.TransactionClient, documentId: number) {
+  const document = await db.companyKnowledgeDocument.findUnique({
+    where: { id: documentId },
+    select: { title: true },
+  });
+  return document?.title ?? `Document ${documentId}`;
+}
 
 @Injectable()
 export class CompanyKnowledgeService {
@@ -618,6 +627,18 @@ export class CompanyKnowledgeService {
       });
 
       const chunkCount = await this.ensureChunks(db, latest.id, chunks);
+      await recordAudit(db, {
+        action: 'knowledge.published',
+        entityType: 'KnowledgeDocument',
+        entityId: version.documentId,
+        entityLabel: await documentTitle(db, version.documentId),
+        before: { status: 'READY_FOR_REVIEW' },
+        after: { status: 'PUBLISHED' },
+        details: {
+          version: version.versionNumber,
+          ...(replaced.length ? { replacedVersions: replaced.length } : {}),
+        },
+      });
       return {
         documentId: version.documentId,
         revisionId: latest.id,
@@ -663,7 +684,11 @@ export class CompanyKnowledgeService {
   async reject(versionId: number, reason: string, actor: ResolutionActor) {
     await this.prisma.$transaction(async (db) => {
       await requireActiveActor(db, actor);
-      await this.lockReviewableVersion(db, versionId, 'rejected');
+      const version = await this.lockReviewableVersion(
+        db,
+        versionId,
+        'rejected',
+      );
       const latest = await db.companyKnowledgeExtractionRevision.findFirst({
         where: { versionId },
         orderBy: { revisionNumber: 'desc' },
@@ -685,6 +710,15 @@ export class CompanyKnowledgeService {
           action: 'REJECT',
           evidence: reason,
         },
+      });
+      await recordAudit(db, {
+        action: 'knowledge.rejected',
+        entityType: 'KnowledgeDocument',
+        entityId: version.documentId,
+        entityLabel: await documentTitle(db, version.documentId),
+        before: { status: 'READY_FOR_REVIEW' },
+        after: { status: 'REJECTED' },
+        details: { version: version.versionNumber, reason },
       });
     });
     await this.emitVersionStatus(versionId);

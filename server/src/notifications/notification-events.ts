@@ -7,11 +7,17 @@ import {
 } from '../../generated/prisma/client';
 
 type Database = Prisma.TransactionClient;
+
+/** Account-level notices: shown in the app, never emailed, no ticket. */
+export const IN_APP_ONLY_TYPES: readonly NotificationType[] = [
+  NotificationType.LINE_MANAGERS_CHANGED,
+];
 type Event = {
   type: NotificationType;
   /** null for system-generated notifications such as reminders. */
   actorUserId: number | null;
-  ticketId: number;
+  /** Absent only for account-level, in-app-only types. */
+  ticketId?: number;
   subtaskId?: number;
   /** Sent to followers of the ticket; worded for someone who is not the requester. */
   watching?: boolean;
@@ -57,7 +63,9 @@ export async function notify(
       })
     ).map(({ userId }) => userId),
   );
-  const emailed = created.filter((n) => !optedOut.has(n.recipientUserId));
+  const emailed = IN_APP_ONLY_TYPES.includes(event.type)
+    ? []
+    : created.filter((n) => !optedOut.has(n.recipientUserId));
   if (emailed.length) {
     const nextAttemptAt = new Date(Date.now() + notificationEmailDelayMs());
     await db.notificationEmail.createMany({
@@ -77,7 +85,10 @@ export async function notify(
  */
 export async function notifyWatchers(
   db: Database,
-  event: Omit<Event, 'watching'> & { requesterId: number },
+  event: Omit<Event, 'watching' | 'ticketId'> & {
+    ticketId: number;
+    requesterId: number;
+  },
 ) {
   const { requesterId, ...rest } = event;
   const watchers = await db.ticketWatcher.findMany({

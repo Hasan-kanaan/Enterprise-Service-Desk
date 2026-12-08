@@ -1,4 +1,5 @@
 import { NotificationType, UserRole } from '../../generated/prisma/client';
+import { IN_APP_ONLY_TYPES } from './notification-events';
 
 const requesterTypes: NotificationType[] = [
   NotificationType.SUPPORT_MESSAGE,
@@ -12,11 +13,18 @@ const requesterTypes: NotificationType[] = [
   NotificationType.CLOSED_DUPLICATE,
 ];
 
-/** Notification types a person in this role can receive. */
+const managerTypes: NotificationType[] = [
+  NotificationType.LOW_RATING,
+  NotificationType.SLA_ESCALATED,
+];
+
+/** Notification types a person in this role can switch email on or off for. */
 export function notificationTypesForRole(role: UserRole): NotificationType[] {
   if (role === UserRole.EMPLOYEE) return requesterTypes;
   return Object.values(NotificationType).filter(
-    (type) => type !== NotificationType.LOW_RATING || role === UserRole.MANAGER,
+    (type) =>
+      !IN_APP_ONLY_TYPES.includes(type) &&
+      (!managerTypes.includes(type) || role === UserRole.MANAGER),
   );
 }
 

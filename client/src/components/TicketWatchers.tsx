@@ -6,6 +6,11 @@ import { useAppSelector } from '@/hooks/storeHooks'
 import { useResource } from '@/hooks/useResource'
 import { useDebouncedValue } from '@/hooks/usePagedList'
 import type { TicketDetail } from '@/types/tickets'
+import {
+  canFollowTickets,
+  getOwnLineManagers,
+  type LineManager,
+} from '@/services/lineManagers.service'
 
 const LIMIT = 10
 type Candidate = { id: number; displayName: string; department: string | null }
@@ -30,6 +35,22 @@ export function TicketWatchers({
   const [busy, setBusy] = useState(false)
   const search = useDebouncedValue(text)
   const open = !['CLOSED', 'CANCELLED'].includes(ticket.status)
+  const requester = me === ticket.requesterId
+  const offerLineManagers = canManage && open && requester && watchers.length < LIMIT
+  const lineManagers = useResource(
+    useCallback(
+      async (signal: AbortSignal) =>
+        offerLineManagers ? getOwnLineManagers(signal) : null,
+      [offerLineManagers],
+    ),
+  )
+  const watching = new Set(watchers.map((w) => w.user.id))
+  const quickPicks: { person: LineManager; primary: boolean }[] = lineManagers.data
+    ? [
+        ...(lineManagers.data.primary ? [{ person: lineManagers.data.primary, primary: true }] : []),
+        ...lineManagers.data.secondary.map((person) => ({ person, primary: false })),
+      ].filter(({ person }) => !watching.has(person.id) && person.status === 'ACTIVE')
+    : []
   const candidates = useResource(
     useCallback(
       async (signal: AbortSignal) => {
@@ -56,7 +77,7 @@ export function TicketWatchers({
       setBusy(false)
     }
   }
-  const add = (person: Candidate) =>
+  const add = (person: Pick<Candidate, 'id' | 'displayName'>) =>
     run(async () => {
       await api.post(`/tickets/${ticket.id}/watchers`, { userId: person.id })
       setText('')
@@ -105,6 +126,26 @@ export function TicketWatchers({
         </ul>
       ) : (
         <p className="muted">No one else follows this ticket yet. Add your manager or a colleague so they can see its progress.</p>
+      )}
+      {offerLineManagers && !!quickPicks.length && (
+        <div className="line-manager-quick-pick" aria-label="Your line managers">
+          {quickPicks.map(({ person, primary }) => {
+            const allowed = canFollowTickets(person)
+            return (
+              <button
+                key={person.id}
+                type="button"
+                className="button secondary"
+                disabled={busy || !allowed}
+                title={allowed ? undefined : "Admins can't follow tickets"}
+                onClick={() => void add(person)}
+              >
+                <UserPlus size={16} aria-hidden="true" />
+                {primary ? 'Add my line manager' : 'Add'}: {person.displayName}
+              </button>
+            )
+          })}
+        </div>
       )}
       {canManage && open && watchers.length < LIMIT && (
         adding ? (

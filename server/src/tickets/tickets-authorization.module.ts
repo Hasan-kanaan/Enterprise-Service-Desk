@@ -24,6 +24,7 @@ import { AutoCloseService } from './auto-close.service';
 import { AutoCloseScheduler } from './auto-close.scheduler';
 import { TicketRemindersService } from './ticket-reminders.service';
 import { TicketRemindersScheduler } from './ticket-reminders.scheduler';
+import { SlaEscalationService } from './sla-escalation.service';
 import { AiRecommendationsController } from '../ai/ai-recommendations.controller';
 import { AiRecommendationsService } from '../ai/ai-recommendations.service';
 import { AiRateLimiter } from '../ai/ai-rate-limiter';
@@ -96,6 +97,7 @@ import { TicketRatingService } from './ticket-rating.service';
     AutoCloseScheduler,
     TicketRemindersService,
     TicketRemindersScheduler,
+    SlaEscalationService,
     TicketRatingService,
     WorkHistoryService,
     { provide: AttachmentStorage, useFactory: () => createAttachmentStorage() },

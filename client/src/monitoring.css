@@ -1,0 +1,147 @@
+/* Audit log and system health pages. */
+.audit-filters {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.audit-filters .search-field {
+  min-width: 220px;
+}
+.audit-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.audit-date input {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  background: var(--card);
+  color: var(--foreground);
+}
+.audit-pinned {
+  padding: 0 20px 8px;
+}
+.audit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.audit-row {
+  display: grid;
+  gap: 6px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+}
+.audit-row-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: baseline;
+}
+.audit-row-head time {
+  white-space: nowrap;
+}
+.audit-sentence {
+  margin: 0;
+  font-weight: 600;
+}
+.audit-changes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.audit-changes del {
+  color: var(--muted-foreground);
+}
+.audit-changes ins {
+  text-decoration: none;
+  font-weight: 600;
+}
+.audit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+  margin: 0;
+}
+.audit-meta .text-button,
+.audit-pinned .text-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font-size: 12px;
+}
+.audit-scope,
+.health-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.audit-scope-security,
+.health-bad {
+  background: color-mix(in srgb, var(--danger) 12%, var(--card));
+  color: var(--danger);
+}
+.audit-scope-technical,
+.health-warn {
+  background: color-mix(in srgb, var(--warning) 14%, var(--card));
+  color: var(--warning);
+}
+.health-good {
+  background: color-mix(in srgb, var(--success) 12%, var(--card));
+  color: var(--success);
+}
+.health-summary {
+  display: grid;
+  gap: 4px;
+  padding: 14px 20px;
+}
+.health-summary.health-good strong {
+  color: var(--success);
+}
+.health-summary.health-bad strong {
+  color: var(--danger);
+}
+.health-summary .muted {
+  color: var(--muted-foreground);
+}
+.health-title {
+  margin: 0;
+  padding: 16px 20px 0;
+  font-size: 15px;
+}
+.health-queues {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  padding: 16px 20px 20px;
+}
+.health-queues .stat-card p {
+  /* Stat cards elsewhere hide their notes; here they carry the failures. */
+  display: block;
+  margin: 6px 0 0;
+}
+.health-queues .stat-card p.health-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+.health-workers {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.health-workers .admin-row {
+  align-items: center;
+}
+.health-error {
+  color: var(--danger);
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}

@@ -13,6 +13,8 @@ import { CompanyKnowledgeModule } from './company-knowledge/company-knowledge.mo
 import { HelpModule } from './help/help.module';
 import { SettingsModule } from './settings/settings.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
+import { AuditModule } from './audit/audit.module';
+import { MonitoringModule } from './monitoring/monitoring.module';
 @Module({
   imports: [
     AnalyticsModule,
@@ -26,6 +28,8 @@ import { AnnouncementsModule } from './announcements/announcements.module';
     HelpModule,
     SettingsModule,
     AnnouncementsModule,
+    AuditModule,
+    MonitoringModule,
   ],
   controllers: [AppController],
   providers: [AppService],

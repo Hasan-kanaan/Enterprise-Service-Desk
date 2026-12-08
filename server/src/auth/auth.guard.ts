@@ -9,6 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { jwtConstants } from './auth.constants';
+import { setContextActor } from '../observability/request-context';
 
 export type AuthenticatedRequest = Request & {
   user?: {
@@ -106,6 +107,12 @@ export class AuthGuard implements CanActivate {
         sessionVersion: user.sessionVersion,
         passwordChangeRequired: user.passwordChangeRequired,
       };
+      setContextActor({
+        id: user.id,
+        displayName: user.displayName,
+        role: user.role,
+        sessionId: session.id,
+      });
       const path = request.path?.toLowerCase().replace(/\/+$/, '');
       if (
         user.passwordChangeRequired &&

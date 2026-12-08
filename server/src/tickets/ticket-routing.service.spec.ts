@@ -28,6 +28,7 @@ describe('TicketRoutingService', () => {
     },
     user: { findMany: jest.fn(), findUnique: jest.fn() },
     ticket: { groupBy: jest.fn() },
+    auditEvent: { create: jest.fn() },
   };
   const transaction = jest.fn();
   const service = new TicketRoutingService({

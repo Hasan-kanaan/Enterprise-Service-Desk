@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   HttpException,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -27,6 +28,7 @@ const dummyPasswordHash = bcrypt.hashSync(
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly loginLimiter = new RateLimiter(
     positiveInteger(process.env, 'RATE_LIMIT_MAX_KEYS', 10000),
   );
@@ -136,6 +138,19 @@ export class AuthService {
       !user.password ||
       !passwordMatches
     ) {
+      const reason = !user
+        ? 'unknown account'
+        : user.status !== 'ACTIVE'
+          ? 'account deactivated'
+          : !user.activatedAt || !user.password
+            ? 'account not activated'
+            : 'wrong password';
+      // Recording it must never change the answer the caller gets.
+      try {
+        await this.usersService.recordFailedSignIn(user, reason);
+      } catch (error: unknown) {
+        this.logger.warn({ msg: 'Could not record failed sign-in', error });
+      }
       throw new UnauthorizedException('Invalid credentials');
     }
 

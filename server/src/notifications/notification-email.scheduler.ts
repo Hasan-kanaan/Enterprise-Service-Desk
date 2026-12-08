@@ -12,6 +12,7 @@ import {
 
 const MAX_BATCHES_PER_SWEEP = 8;
 import { NotificationEmailService } from './notification-email.service';
+import { trackWorkerRun } from '../observability/worker-runs';
 
 @Injectable()
 export class NotificationEmailScheduler
@@ -33,7 +34,7 @@ export class NotificationEmailScheduler
 
   trigger() {
     if (this.running) return this.running;
-    this.running = this.sweep()
+    this.running = trackWorkerRun('notificationEmails', () => this.sweep())
       .then((sent) => {
         if (sent) this.logger.log(`Sent ${sent} notification emails`);
       })

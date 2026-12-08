@@ -13,6 +13,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { ratingVisibleWhere } from '../tickets/ticket-rating.service';
 import { requireActiveActor, serializable } from '../prisma/transactions';
+import { recordAudit } from '../audit/audit';
 import { listPage, listWindow, after } from '../common/list-query';
 import {
   CreateHelpArticleDto,
@@ -328,6 +329,7 @@ export class HelpArticlesService {
       });
       // The stored embedding is for the old text; the worker recomputes it.
       await db.helpArticleEmbedding.deleteMany({ where: { articleId: id } });
+      await auditArticle(db, article, 'article.published', 'PUBLISHED');
     });
   }
 
@@ -352,6 +354,7 @@ export class HelpArticlesService {
         where: { id },
         data: { status: 'ARCHIVED', archivedAt: new Date() },
       });
+      await auditArticle(db, article, 'article.archived', 'ARCHIVED');
     });
   }
 
@@ -367,6 +370,12 @@ export class HelpArticlesService {
         where: { id },
         data: { status: live ? 'PUBLISHED' : 'DRAFT', archivedAt: null },
       });
+      await auditArticle(
+        db,
+        article,
+        'article.restored',
+        live ? 'PUBLISHED' : 'DRAFT',
+      );
     });
   }
 
@@ -517,4 +526,28 @@ export class HelpArticlesService {
     if (user.role !== UserRole.MANAGER)
       throw new ForbiddenException('Only managers can review and publish');
   }
+}
+
+/** Publishing, archiving and restoring change what employees can read. */
+async function auditArticle(
+  db: Db,
+  article: { id: number; status: string; currentVersionId: number | null },
+  action: string,
+  status: string,
+) {
+  const version = article.currentVersionId
+    ? await db.helpArticleVersion.findUnique({
+        where: { id: article.currentVersionId },
+        select: { title: true, versionNumber: true },
+      })
+    : null;
+  await recordAudit(db, {
+    action,
+    entityType: 'HelpArticle',
+    entityId: article.id,
+    entityLabel: version?.title ?? `Article ${article.id}`,
+    before: { status: article.status },
+    after: { status },
+    details: version ? { version: version.versionNumber } : undefined,
+  });
 }

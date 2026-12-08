@@ -1119,6 +1119,10 @@ button:disabled {
 .watcher-candidates button { width: 100%; text-align: left; background: none; border: 0; padding: .5rem .75rem; cursor: pointer; color: inherit; font: inherit; }
 .watcher-candidates button:hover, .watcher-candidates button:focus-visible { background: color-mix(in srgb, var(--primary) 10%, transparent); }
 .watcher-candidates .muted { padding: .5rem .75rem; display: block; }
+.watcher-candidates .line-manager-candidate { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .4rem .75rem; flex-wrap: wrap; }
+.watcher-candidates .line-manager-candidate button { width: auto; padding: .25rem .4rem; color: var(--primary); }
+.line-manager-quick-pick { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.account-flag { display: inline-block; margin-top: .2rem; padding: .05rem .45rem; border-radius: 999px; font-size: .75rem; background: color-mix(in srgb, var(--warning, #b45309) 15%, transparent); color: var(--warning, #b45309); }
 
 /* Live ticket screens: colleagues on the ticket and replies in progress. */
 .ticket-presence {

@@ -17,6 +17,7 @@ import {
   requireActiveActor,
   serializable,
 } from '../prisma/transactions';
+import { recordAudit } from '../audit/audit';
 
 type Actor = { id: number; role: UserRole; sessionVersion?: number };
 type Database = Prisma.TransactionClient;
@@ -72,11 +73,23 @@ export class TicketRoutingService {
     return serializable(this.prisma, async (db) => {
       await requireActiveActor(db, actor);
       await this.lockConfiguration(db);
-      return db.ticketRoutingConfiguration.update({
+      const before = await db.ticketRoutingConfiguration.findUnique({
+        where: { id: 1 },
+        select: { enabled: true, strategy: true },
+      });
+      const after = await db.ticketRoutingConfiguration.update({
         where: { id: 1 },
         data: { enabled: change.enabled, strategy: change.strategy },
         select: { enabled: true, strategy: true },
       });
+      await recordAudit(db, {
+        action: 'routing.updated',
+        entityType: 'Routing',
+        entityLabel: 'Automatic manager assignment',
+        before,
+        after,
+      });
+      return after;
     });
   }
 
@@ -94,7 +107,7 @@ export class TicketRoutingService {
       await db.$queryRaw`SELECT id FROM "TicketCategory" WHERE id = ${categoryId} FOR UPDATE`;
       const category = await db.ticketCategory.findUnique({
         where: { id: categoryId },
-        select: { id: true, archivedAt: true },
+        select: { id: true, name: true, archivedAt: true },
       });
       if (!category) throw new NotFoundException('Ticket category not found');
       if (category.archivedAt)
@@ -139,6 +152,24 @@ export class TicketRoutingService {
           data: ids.map((specialtyId) => ({ categoryId, specialtyId })),
           skipDuplicates: true,
         });
+      const named = await db.specialty.findMany({
+        where: {
+          id: { in: [...ids, ...existing.map((row) => row.specialtyId)] },
+        },
+        select: { id: true, name: true },
+      });
+      const nameOf = (id: number) =>
+        named.find((row) => row.id === id)?.name ?? `#${id}`;
+      await recordAudit(db, {
+        action: 'routing.category_specialties_changed',
+        entityType: 'Category',
+        entityId: categoryId,
+        entityLabel: category.name,
+        before: {
+          specialties: existing.map((row) => nameOf(row.specialtyId)).sort(),
+        },
+        after: { specialties: ids.map(nameOf).sort() },
+      });
       return { message: 'Category specialty mappings updated' };
     });
   }

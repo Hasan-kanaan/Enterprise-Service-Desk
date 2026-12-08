@@ -48,6 +48,22 @@ export function AdministrationPage() {
         : 'Response targets, business hours, default priority and ticket timing',
       to: '/admin/settings',
     },
+    {
+      title: 'Audit log',
+      description: superAdmin
+        ? 'Who changed what and when, including sign-ins and technical settings'
+        : 'Who changed accounts, teams, settings and other records, and when',
+      to: '/admin/audit-log',
+    },
+    ...(superAdmin
+      ? [
+          {
+            title: 'System health',
+            description: 'Background workers, email backlog, Docling and Gemini',
+            to: '/admin/system-health',
+          },
+        ]
+      : []),
   ]
   return (
     <div className="ticket-workspace">

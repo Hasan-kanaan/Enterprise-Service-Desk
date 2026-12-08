@@ -9,6 +9,7 @@ import {
   Req,
   Body,
   Query,
+  Put,
 } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -18,11 +19,53 @@ import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import { UserRole as PrismaUserRole } from '../../generated/prisma/client';
 import { UsersService } from './users.service';
 import { ListUsersDto } from './dto/list-users.dto';
+import { UpdateLineManagersDto } from './dto/update-line-managers.dto';
+import { LineManagersService } from './line-managers.service';
 import { UpdateUserMetadataDto } from './dto/update-user-metadata.dto';
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly lineManagers: LineManagersService,
+  ) {}
+
+  /** Your own line managers, for the profile and the watcher quick pick. */
+  @Get('profile/line-managers')
+  @UseGuards(AuthGuard)
+  ownLineManagers(@Req() request: { user: { sub: number } }) {
+    return this.lineManagers.own(request.user.sub);
+  }
+
+  @Get(':userId/line-managers')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  lineManagersOf(@Param('userId', ParseIntPipe) id: number) {
+    return this.lineManagers.forUser(id);
+  }
+
+  @Put(':userId/line-managers')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  replaceLineManagers(
+    @Param('userId', ParseIntPipe) id: number,
+    @Body() dto: UpdateLineManagersDto,
+    @Req()
+    request: {
+      user: {
+        sub: number;
+        role: PrismaUserRole;
+        sessionVersion: number;
+        sid: string;
+      };
+    },
+  ) {
+    return this.lineManagers.replace(
+      { ...request.user, id: request.user.sub },
+      id,
+      dto,
+    );
+  }
 
   @Patch('profile')
   @UseGuards(AuthGuard)

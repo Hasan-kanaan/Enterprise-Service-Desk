@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { trackWorkerRun } from '../observability/worker-runs';
 import {
   CompanyKnowledgeEmbeddingError,
   CompanyKnowledgeEmbeddingProvider,
@@ -167,7 +168,9 @@ export class CompanyKnowledgeEmbeddingWorker
 
   trigger() {
     if (this.stopping || this.running) return this.running;
-    this.running = this.processNext()
+    this.running = trackWorkerRun('knowledgeEmbeddings', () =>
+      this.processNext(),
+    )
       .catch((error: unknown) => {
         this.logger.error('Company Knowledge embedding failed', error);
       })

@@ -103,6 +103,10 @@ export function notificationSummary(n: EmailNotification) {
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`
         : `Responsibility for ${ticket} was transferred to you.`;
+    case 'SLA_BREACHED':
+      return `Ticket #${n.ticketId} missed its response target. Check in with whoever is working on it.`;
+    case 'SLA_ESCALATED':
+      return `Ticket #${n.ticketId} is still past its response target and was escalated to you.`;
     default:
       return 'You have a new service desk update.';
   }

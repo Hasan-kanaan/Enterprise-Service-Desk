@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { TICKET_REMINDER_SWEEP_INTERVAL_MS } from './ticket-reminders.config';
 import { TicketRemindersService } from './ticket-reminders.service';
+import { SlaEscalationService } from './sla-escalation.service';
+import { trackWorkerRun } from '../observability/worker-runs';
 
 @Injectable()
 export class TicketRemindersScheduler implements OnModuleInit, OnModuleDestroy {
@@ -13,7 +15,10 @@ export class TicketRemindersScheduler implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private running?: Promise<void>;
 
-  constructor(private readonly reminders: TicketRemindersService) {}
+  constructor(
+    private readonly reminders: TicketRemindersService,
+    private readonly escalations: SlaEscalationService,
+  ) {}
 
   onModuleInit() {
     this.timer = setInterval(() => {
@@ -24,12 +29,21 @@ export class TicketRemindersScheduler implements OnModuleInit, OnModuleDestroy {
 
   trigger() {
     if (this.running) return this.running;
-    this.running = this.reminders
-      .runSweep(new Date())
-      .then(({ warnings, reminders }) => {
+    this.running = trackWorkerRun('ticketReminders', async () => {
+      const now = new Date();
+      return {
+        ...(await this.reminders.runSweep(now)),
+        ...(await this.escalations.runSweep(now)),
+      };
+    })
+      .then(({ warnings, reminders, leads, managers }) => {
         if (warnings || reminders)
           this.logger.log(
             `Sent ${warnings} auto-close warnings and ${reminders} waiting reminders`,
+          );
+        if (leads || managers)
+          this.logger.log(
+            `Escalated overdue tickets: ${leads} to team leads, ${managers} to managers`,
           );
       })
       .catch((error: unknown) => {

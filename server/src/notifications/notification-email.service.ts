@@ -17,10 +17,20 @@ import type {
   TicketStatus,
 } from '../../generated/prisma/client';
 
-type TicketState = { status: TicketStatus; resolvedAt: Date | null } | null;
+type TicketState = {
+  status: TicketStatus;
+  resolvedAt: Date | null;
+  currentDueAt: Date | null;
+} | null;
 
 /** Time-sensitive emails are pointless once the ticket has moved on. */
-function stillRelevant(n: { type: NotificationType; ticket: TicketState }) {
+function stillRelevant(
+  n: { type: NotificationType; ticket: TicketState },
+  now: Date,
+) {
+  // Someone replied, resolved it or it waits on the requester: no longer late.
+  if (n.type === 'SLA_BREACHED' || n.type === 'SLA_ESCALATED')
+    return !!n.ticket?.currentDueAt && n.ticket.currentDueAt <= now;
   if (n.type === 'AUTO_CLOSE_WARNING') return n.ticket?.status === 'RESOLVED';
   if (n.type === 'WAITING_REMINDER' || n.type === 'WAITING_FOR_EMPLOYEE')
     return n.ticket?.status === 'WAITING_FOR_EMPLOYEE';
@@ -118,7 +128,9 @@ export class NotificationEmailService {
             subtaskId: true,
             readAt: true,
             watching: true,
-            ticket: { select: { status: true, resolvedAt: true } },
+            ticket: {
+              select: { status: true, resolvedAt: true, currentDueAt: true },
+            },
             actor: { select: { displayName: true } },
             recipient: {
               select: {
@@ -144,7 +156,7 @@ export class NotificationEmailService {
     });
     if (
       notification.readAt ||
-      stillRelevant(notification) === false ||
+      stillRelevant(notification, now) === false ||
       recipient.status !== 'ACTIVE' ||
       !recipient.activatedAt ||
       preference?.email === false

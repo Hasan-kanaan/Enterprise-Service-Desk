@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CompanyKnowledgeEmbeddingProvider } from '../company-knowledge/company-knowledge-embedding.provider';
+import { trackWorkerRun } from '../observability/worker-runs';
 
 export const HELP_EMBEDDING_INTERVAL_MS = 30 * 1000;
 const BATCH = 20;
@@ -48,7 +49,7 @@ export class HelpEmbeddingWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   trigger() {
-    this.running ??= this.runOnce()
+    this.running ??= trackWorkerRun('helpEmbeddings', () => this.runOnce())
       .then(() => undefined)
       .catch((error: unknown) => {
         this.logger.warn(

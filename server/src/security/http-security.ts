@@ -11,6 +11,12 @@ import cookieParser from 'cookie-parser';
 import type { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
 import { RateLimiter } from './rate-limiter';
+import { redact } from '../observability/redact';
+import {
+  resumeRequest,
+  routeOf,
+  startRequest,
+} from '../observability/request-logging';
 import { securityConfig } from './security.config';
 import {
   AiUnavailableException,
@@ -52,11 +58,17 @@ export class SafeHttpErrors implements ExceptionFilter {
       });
     } else if (status >= 500) {
       const req = host.switchToHttp().getRequest<Request>();
-      const route = (req.route as { path?: unknown } | undefined)?.path;
+      const route = routeOf(req);
       const errorType =
         error instanceof Error ? error.constructor.name : typeof error;
       this.logger.error(
-        `Unhandled server request failure: ${req.method} ${typeof route === 'string' ? route : '(unmatched route)'} (${errorType})`,
+        {
+          msg: `Unhandled server request failure: ${req.method} ${route} (${errorType})`,
+          method: req.method,
+          route,
+          error: redact(error),
+        },
+        error instanceof Error ? error.stack : undefined,
       );
       response
         .status(500)
@@ -93,6 +105,7 @@ export function configureHttpSecurity(
 ) {
   const config = securityConfig(env);
   app.set('trust proxy', config.trustProxy);
+  app.use(startRequest);
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -129,7 +142,7 @@ export function configureHttpSecurity(
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-    exposedHeaders: ['Retry-After'],
+    exposedHeaders: ['Retry-After', 'X-Request-Id'],
   });
   const limiter = new RateLimiter(config.maxKeys);
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -232,6 +245,7 @@ export function configureHttpSecurity(
     },
   );
   app.use(cookieParser());
+  app.use(resumeRequest);
   app.useGlobalFilters(new SafeHttpErrors());
   app.useGlobalPipes(
     new ValidationPipe({

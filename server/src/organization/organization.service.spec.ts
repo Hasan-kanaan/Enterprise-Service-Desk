@@ -30,10 +30,15 @@ describe('Organization responsibility removal', () => {
       teamManager: {
         findUnique: jest.fn().mockImplementation(() => {
           events.push('read manager');
-          return Promise.resolve({ teamId: 7, managerId: 16 });
+          return Promise.resolve({
+            teamId: 7,
+            managerId: 16,
+            manager: { displayName: 'Manager' },
+          });
         }),
         delete: jest.fn().mockResolvedValue({ teamId: 7, managerId: 16 }),
       },
+      auditEvent: { create: jest.fn() },
     };
     const transaction = jest.fn((action: (tx: typeof db) => Promise<unknown>) =>
       action(db),

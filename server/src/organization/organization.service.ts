@@ -27,6 +27,18 @@ function parseFilterIds(value?: string) {
   return [...new Set(ids)];
 }
 
+import { recordAudit, type AuditEntityType } from '../audit/audit';
+
+const AUDIT_TYPES: Record<
+  'region' | 'department' | 'specialty' | 'team',
+  AuditEntityType
+> = {
+  region: 'Region',
+  department: 'Department',
+  specialty: 'Specialty',
+  team: 'Team',
+};
+
 @Injectable()
 export class OrganizationService {
   constructor(private readonly prisma: PrismaService) {}
@@ -221,15 +233,29 @@ export class OrganizationService {
 
     try {
       return await serializable(this.prisma, async (db) => {
-        if (data.regionId !== undefined)
-          await this.requireRegion(data.regionId, db);
-        return db.team.create({
+        const region =
+          data.regionId !== undefined
+            ? await this.requireRegion(data.regionId, db)
+            : null;
+        const team = await db.team.create({
           data: {
             name: data.name.trim(),
             scope: data.scope,
             regionId: data.regionId,
           },
         });
+        await recordAudit(db, {
+          action: 'team.created',
+          entityType: 'Team',
+          entityId: team.id,
+          entityLabel: team.name,
+          after: {
+            name: team.name,
+            scope: team.scope,
+            region: region?.name ?? null,
+          },
+        });
+        return team;
       });
     } catch (error) {
       this.throwConflict(
@@ -273,8 +299,15 @@ export class OrganizationService {
         const team = await db.team.findUnique({ where: { id } });
         if (!team) throw new NotFoundException('Team not found');
         const regionId = change.scope === 'REGION' ? change.regionId! : null;
-        if (regionId !== null) await this.requireRegion(regionId, db);
-        return db.team.update({
+        const region =
+          regionId !== null ? await this.requireRegion(regionId, db) : null;
+        const previousRegion = team.regionId
+          ? await db.region.findUnique({
+              where: { id: team.regionId },
+              select: { name: true },
+            })
+          : null;
+        const updated = await db.team.update({
           where: { id },
           data: { scope: change.scope, regionId },
           select: {
@@ -285,6 +318,15 @@ export class OrganizationService {
             archivedAt: true,
           },
         });
+        await recordAudit(db, {
+          action: 'team.coverage_changed',
+          entityType: 'Team',
+          entityId: id,
+          entityLabel: team.name,
+          before: { scope: team.scope, region: previousRegion?.name ?? null },
+          after: { scope: updated.scope, region: region?.name ?? null },
+        });
+        return updated;
       });
     } catch (error) {
       this.throwConflict(
@@ -302,10 +344,18 @@ export class OrganizationService {
   ) {
     return serializable(this.prisma, async (db) => {
       await requireActiveActor(db, actor);
-      await this.requireActiveUser(db, userId, UserRole.AGENT);
-      await this.requireActiveTeam(db, teamId);
+      const user = await this.requireActiveUser(db, userId, UserRole.AGENT);
+      const team = await this.requireActiveTeam(db, teamId);
       try {
-        return await db.teamMember.create({ data: { teamId, userId } });
+        const member = await db.teamMember.create({ data: { teamId, userId } });
+        await recordAudit(db, {
+          action: 'team.member_added',
+          entityType: 'Team',
+          entityId: teamId,
+          entityLabel: team.name,
+          details: { member: user.displayName, memberId: userId },
+        });
+        return member;
       } catch (error) {
         this.throwConflict(error, 'Agent is already a team member');
         throw error;
@@ -320,7 +370,7 @@ export class OrganizationService {
   ) {
     return serializable(this.prisma, async (db) => {
       await requireActiveActor(db, actor);
-      await lockUser(db, userId);
+      const user = await lockUser(db, userId);
       await db.$queryRaw`SELECT id FROM "Team" WHERE id = ${teamId} FOR UPDATE`;
       await db.$queryRaw`SELECT "teamId" FROM "TeamMember" WHERE "teamId" = ${teamId} AND "userId" = ${userId} FOR UPDATE`;
       const team = await db.team.findUnique({ where: { id: teamId } });
@@ -336,6 +386,13 @@ export class OrganizationService {
       await this.reconcileMember(db, teamId, userId);
       await db.teamMember.delete({
         where: { teamId_userId: { teamId, userId } },
+      });
+      await recordAudit(db, {
+        action: 'team.member_removed',
+        entityType: 'Team',
+        entityId: teamId,
+        entityLabel: team.name,
+        details: { member: user?.displayName ?? null, memberId: userId },
       });
       return { message: 'Team member removed' };
     });
@@ -424,9 +481,11 @@ export class OrganizationService {
     try {
       return await serializable(this.prisma, async (db) => {
         await requireActiveActor(db, actor);
+        let label: string;
         if (kind === 'agents') {
           const user = await lockUser(db, id);
           if (!user) throw new NotFoundException('User not found');
+          label = user.displayName;
           if (!manageableRoles(actor.role).includes(user.role))
             throw new ForbiddenException(
               'No specialty authority for this account',
@@ -441,6 +500,7 @@ export class OrganizationService {
           if (!team) throw new NotFoundException('Team not found');
           if (add && team.archivedAt)
             throw new ConflictException('Team is archived');
+          label = team.name;
         }
         await db.$queryRaw`SELECT id FROM "Specialty" WHERE id = ${specialtyId} FOR SHARE`;
         const specialty = await db.specialty.findUnique({
@@ -470,6 +530,13 @@ export class OrganizationService {
           if (!result.count)
             throw new NotFoundException('Specialty relationship not found');
         }
+        await recordAudit(db, {
+          action: add ? 'specialty.linked' : 'specialty.unlinked',
+          entityType: kind === 'agents' ? 'User' : 'Team',
+          entityId: id,
+          entityLabel: label,
+          details: { specialty: specialty.name, specialtyId },
+        });
         return { message: add ? 'Specialty linked' : 'Specialty link removed' };
       });
     } catch (error) {
@@ -485,10 +552,25 @@ export class OrganizationService {
   ) {
     return serializable(this.prisma, async (db) => {
       await requireActiveActor(db, actor);
-      await this.requireActiveUser(db, managerId, UserRole.MANAGER);
-      await this.requireActiveTeam(db, teamId);
+      const manager = await this.requireActiveUser(
+        db,
+        managerId,
+        UserRole.MANAGER,
+      );
+      const team = await this.requireActiveTeam(db, teamId);
       try {
-        return await db.teamManager.create({ data: { teamId, managerId } });
+        const link = await db.teamManager.create({
+          data: { teamId, managerId },
+        });
+        await recordAudit(db, {
+          action: 'team.manager_assigned',
+          entityType: 'Team',
+          entityId: teamId,
+          entityLabel: team.name,
+          after: { manager: manager.displayName },
+          details: { managerId },
+        });
+        return link;
       } catch (error) {
         this.throwConflict(error, 'This team already has a manager');
         throw error;
@@ -505,10 +587,22 @@ export class OrganizationService {
       await db.$queryRaw`SELECT id FROM "Team" WHERE id = ${teamId} FOR UPDATE`;
       const team = await db.team.findUnique({ where: { id: teamId } });
       if (!team) throw new NotFoundException('Team not found');
-      const manager = await db.teamManager.findUnique({ where: { teamId } });
+      const manager = await db.teamManager.findUnique({
+        where: { teamId },
+        include: { manager: { select: { displayName: true } } },
+      });
       if (!manager) throw new NotFoundException('Team manager not found');
       await db.teamManager.delete({
         where: { teamId_managerId: { teamId, managerId: manager.managerId } },
+      });
+      await recordAudit(db, {
+        action: 'team.manager_removed',
+        entityType: 'Team',
+        entityId: teamId,
+        entityLabel: team.name,
+        before: { manager: manager.manager.displayName },
+        after: { manager: null },
+        details: { managerId: manager.managerId },
       });
       return { message: 'Team manager removed' };
     });
@@ -521,18 +615,34 @@ export class OrganizationService {
   ) {
     return serializable(this.prisma, async (db) => {
       await requireActiveActor(db, actor);
-      await this.requireActiveUser(db, userId, UserRole.AGENT);
-      await this.requireActiveTeam(db, teamId);
+      const lead = await this.requireActiveUser(db, userId, UserRole.AGENT);
+      const team = await this.requireActiveTeam(db, teamId);
       const membership = await db.teamMember.findUnique({
         where: { teamId_userId: { teamId, userId } },
       });
       if (!membership)
         throw new BadRequestException('Team Lead must be a member of the team');
       try {
-        return await db.team.update({
+        const previous = team.teamLeadId
+          ? await db.user.findUnique({
+              where: { id: team.teamLeadId },
+              select: { displayName: true },
+            })
+          : null;
+        const updated = await db.team.update({
           where: { id: teamId },
           data: { teamLeadId: userId },
         });
+        await recordAudit(db, {
+          action: 'team.lead_assigned',
+          entityType: 'Team',
+          entityId: teamId,
+          entityLabel: team.name,
+          before: { teamLead: previous?.displayName ?? null },
+          after: { teamLead: lead.displayName },
+          details: { teamLeadId: userId },
+        });
+        return updated;
       } catch (error) {
         this.throwConflict(
           error,
@@ -562,12 +672,25 @@ export class OrganizationService {
     return serializable(this.prisma, async (db) => {
       await requireActiveActor(db, actor);
       await db.$queryRaw`SELECT id FROM "Team" WHERE id = ${teamId} FOR UPDATE`;
-      const team = await db.team.findUnique({ where: { id: teamId } });
+      const team = await db.team.findUnique({
+        where: { id: teamId },
+        include: { teamLead: { select: { displayName: true } } },
+      });
       if (!team) throw new NotFoundException('Team not found');
-      return db.team.update({
+      const updated = await db.team.update({
         where: { id: teamId },
         data: { teamLeadId: null },
       });
+      if (team.teamLead)
+        await recordAudit(db, {
+          action: 'team.lead_removed',
+          entityType: 'Team',
+          entityId: teamId,
+          entityLabel: team.name,
+          before: { teamLead: team.teamLead.displayName },
+          after: { teamLead: null },
+        });
+      return updated;
     });
   }
 
@@ -577,15 +700,22 @@ export class OrganizationService {
   ) {
     try {
       const data = { name: name.trim() };
-
-      switch (model) {
-        case 'region':
-          return await this.prisma.region.create({ data });
-        case 'department':
-          return await this.prisma.department.create({ data });
-        case 'specialty':
-          return await this.prisma.specialty.create({ data });
-      }
+      return await this.prisma.$transaction(async (db) => {
+        const record =
+          model === 'region'
+            ? await db.region.create({ data })
+            : model === 'department'
+              ? await db.department.create({ data })
+              : await db.specialty.create({ data });
+        await recordAudit(db, {
+          action: `${model}.created`,
+          entityType: AUDIT_TYPES[model],
+          entityId: record.id,
+          entityLabel: record.name,
+          after: { name: record.name },
+        });
+        return record;
+      });
     } catch (error) {
       this.throwConflict(error, `A ${model} with this name already exists`);
       throw error;
@@ -677,16 +807,34 @@ export class OrganizationService {
           data.archivedAt = change.archived ? new Date() : null;
         }
         const select = { id: true, name: true, archivedAt: true } as const;
-        switch (model) {
-          case 'team':
-            return db.team.update({ where: { id }, data, select });
-          case 'region':
-            return db.region.update({ where: { id }, data, select });
-          case 'department':
-            return db.department.update({ where: { id }, data, select });
-          case 'specialty':
-            return db.specialty.update({ where: { id }, data, select });
-        }
+        const updated =
+          model === 'team'
+            ? await db.team.update({ where: { id }, data, select })
+            : model === 'region'
+              ? await db.region.update({ where: { id }, data, select })
+              : model === 'department'
+                ? await db.department.update({ where: { id }, data, select })
+                : await db.specialty.update({ where: { id }, data, select });
+        await recordAudit(db, {
+          action:
+            'name' in change
+              ? `${model}.renamed`
+              : change.archived
+                ? `${model}.archived`
+                : `${model}.reactivated`,
+          entityType: AUDIT_TYPES[model],
+          entityId: id,
+          entityLabel: updated.name,
+          before:
+            'name' in change
+              ? { name: record.name }
+              : { archived: Boolean(record.archivedAt) },
+          after:
+            'name' in change
+              ? { name: updated.name }
+              : { archived: Boolean(updated.archivedAt) },
+        });
+        return updated;
       });
     } catch (error) {
       this.throwConflict(error, `A ${model} with this name already exists`);

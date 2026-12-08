@@ -13,6 +13,7 @@ import {
   normalizeFields,
   storedFields,
 } from '../tickets/category-forms';
+import { recordAudit } from '../audit/audit';
 export type ConfigurationKind = 'categories' | 'tags';
 type Actor = { id: number; role: UserRole; sessionVersion?: number };
 const select = { id: true, name: true, archivedAt: true } as const;
@@ -65,6 +66,8 @@ export class TicketConfigurationService {
         where: { id },
         select: {
           id: true,
+          name: true,
+          hint: true,
           formVersions: {
             orderBy: { version: 'desc' },
             take: 1,
@@ -91,6 +94,23 @@ export class TicketConfigurationService {
             createdById: actor.id,
           },
         });
+      await recordAudit(db, {
+        action: 'category.form_changed',
+        entityType: 'Category',
+        entityId: id,
+        entityLabel: category.name,
+        before: {
+          hint: category.hint,
+          formVersion: latest?.version ?? null,
+        },
+        after: {
+          hint: hint === undefined ? category.hint : hint,
+          formVersion: unchanged
+            ? (latest?.version ?? null)
+            : (latest?.version ?? 0) + 1,
+        },
+        ...(unchanged ? {} : { details: { questions: fields.length } }),
+      });
     });
     return (await this.list('categories')).find((c) => c.id === id);
   }
@@ -103,6 +123,8 @@ export class TicketConfigurationService {
     if (actor.role !== 'ADMIN' && actor.role !== 'SUPER_ADMIN')
       throw new ForbiddenException('Configuration administration required');
     try {
+      const noun = kind === 'categories' ? 'category' : 'tag';
+      const entityType = kind === 'categories' ? 'Category' : 'Tag';
       return await serializable(this.prisma, async (db) => {
         await requireActiveActor(db, actor);
         const data: { name?: string; archivedAt?: Date | null } = {};
@@ -114,9 +136,18 @@ export class TicketConfigurationService {
         if (id === null) {
           if (!data.name) throw new BadRequestException('Name required');
           const args = { data: { name: data.name }, select };
-          return kind === 'categories'
-            ? db.ticketCategory.create(args)
-            : db.ticketTag.create(args);
+          const created =
+            kind === 'categories'
+              ? await db.ticketCategory.create(args)
+              : await db.ticketTag.create(args);
+          await recordAudit(db, {
+            action: `${noun}.created`,
+            entityType,
+            entityId: created.id,
+            entityLabel: created.name,
+            after: { name: created.name },
+          });
+          return created;
         }
         const table = kind === 'categories' ? 'TicketCategory' : 'TicketTag';
         await db.$queryRaw(
@@ -133,9 +164,24 @@ export class TicketConfigurationService {
             ? (record.archivedAt ?? new Date())
             : null;
         const args = { where: { id }, data, select };
-        return kind === 'categories'
-          ? db.ticketCategory.update(args)
-          : db.ticketTag.update(args);
+        const updated =
+          kind === 'categories'
+            ? await db.ticketCategory.update(args)
+            : await db.ticketTag.update(args);
+        await recordAudit(db, {
+          action:
+            'name' in change
+              ? `${noun}.renamed`
+              : change.archived
+                ? `${noun}.archived`
+                : `${noun}.reactivated`,
+          entityType,
+          entityId: id,
+          entityLabel: updated.name,
+          before: { name: record.name, archived: Boolean(record.archivedAt) },
+          after: { name: updated.name, archived: Boolean(updated.archivedAt) },
+        });
+        return updated;
       });
     } catch (error) {
       if (

@@ -281,7 +281,7 @@ describe('Ticket assignment board and knowledge suggestions (PostgreSQL and HTTP
       });
       type Board = { teams: Array<{ id: number }>; teamsTruncated: boolean };
       try {
-        const full = (await board('manager').expect(200)).body as Board;
+        const full = (await board('manager').expect(200)).body as unknown as Board;
         expect(full.teams).toHaveLength(30);
         expect(full.teamsTruncated).toBe(true);
         // Own team first, then the best specialty match, then by name.
@@ -298,7 +298,7 @@ describe('Ticket assignment board and knowledge suggestions (PostgreSQL and HTTP
             `/ticket-workspace/tickets/${target.id}/assignment-board?team=${encodeURIComponent(teams.global.name.toLowerCase())}`,
             'manager',
           ).expect(200)
-        ).body as Board;
+        ).body as unknown as Board;
         expect(found).toMatchObject({ teamsTruncated: false });
         expect(found.teams.map((team) => team.id)).toEqual([teams.global.id]);
       } finally {

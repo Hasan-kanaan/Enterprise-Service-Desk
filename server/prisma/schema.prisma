@@ -98,6 +98,18 @@ enum NotificationType {
   CLOSED_NO_RESPONSE
   WATCHER_ADDED
   CLOSED_DUPLICATE
+  /// A ticket the recipient leads the team for missed its response target.
+  SLA_BREACHED
+  /// An overdue ticket escalated to its responsible manager.
+  SLA_ESCALATED
+  /// The recipient's line managers were changed by an administrator.
+  /// In-app only; carries no ticket.
+  LINE_MANAGERS_CHANGED
+}
+
+enum SlaEscalationLevel {
+  TEAM_LEAD
+  MANAGER
 }
 
 enum NotificationEmailStatus {
@@ -290,8 +302,38 @@ model User {
   ticketLinksCreated                TicketLink[]
   watchersAdded                     TicketWatcher[]                      @relation("TicketWatcherAdder")
   announcementsUpdated              Announcement[]                       @relation("AnnouncementUpdater")
+  lineManagers                      UserLineManager[]                    @relation("LineManagerOf")
+  lineReports                       UserLineManager[]                    @relation("LineManagerFor")
+  lineManagerLinksCreated           UserLineManager[]                    @relation("LineManagerCreator")
 
   @@index([role, status, id])
+}
+
+enum LineManagerType {
+  PRIMARY
+  SECONDARY
+}
+
+/// Who a person reports to in the company. Separate from the support
+/// structure (TeamManager, team leads) and grants no ticket access.
+/// At most one PRIMARY per person (partial unique index), no self-links
+/// (check constraint) and no loops along PRIMARY links (checked on write).
+/// Users are never hard-deleted by the application; the cascades only
+/// matter for test fixture cleanup. Approval history must not be derived
+/// from these rows, which change over time.
+model UserLineManager {
+  id          Int             @id @default(autoincrement())
+  userId      Int
+  managerId   Int
+  type        LineManagerType
+  createdAt   DateTime        @default(now())
+  createdById Int?
+  user        User            @relation("LineManagerOf", fields: [userId], references: [id], onDelete: Cascade)
+  manager     User            @relation("LineManagerFor", fields: [managerId], references: [id], onDelete: Cascade)
+  createdBy   User?           @relation("LineManagerCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, managerId])
+  @@index([managerId])
 }
 
 model UserSession {
@@ -581,6 +623,7 @@ model Ticket {
   formSubmissions          TicketFormSubmission[]
   linksFrom                TicketLink[]                @relation("TicketLinkFrom")
   linksTo                  TicketLink[]                @relation("TicketLinkTo")
+  slaEscalations           TicketSlaEscalation[]
 
   @@unique([requesterId, clientRequestId])
   @@index([currentDueAt, id])
@@ -599,6 +642,21 @@ model Ticket {
 }
 
 /// Who changed a ticket's priority, and from what. Append-only.
+/// One step of escalating a missed response target. A step counts for the
+/// current deadline when it was taken at or after that deadline, so a new
+/// deadline (reopen, priority change, first reply) can be escalated again.
+model TicketSlaEscalation {
+  id        Int                @id @default(autoincrement())
+  ticketId  Int
+  level     SlaEscalationLevel
+  /// The deadline that was missed.
+  dueAt     DateTime
+  createdAt DateTime           @default(now())
+  ticket    Ticket             @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, level, createdAt])
+}
+
 model TicketPriorityChange {
   id           Int            @id @default(autoincrement())
   ticketId     Int
@@ -1274,6 +1332,9 @@ model SystemSettings {
   businessDayEndMinute          Int            @default(1020)
   /// Flag active tickets with no activity for this many days; 0 turns it off.
   staleTicketDays               Int            @default(3)
+  /// Hours after the team lead is told about an overdue ticket before its
+  /// manager is told too; 0 tells both at once.
+  slaManagerEscalationHours     Int            @default(4)
   updatedById                   Int?
   updatedAt                     DateTime       @default(now()) @updatedAt
 }
@@ -1376,4 +1437,57 @@ model TicketLink {
 
   @@index([fromTicketId])
   @@index([toTicketId, type])
+}
+
+/// BUSINESS: anyone running the org may read it. SECURITY (sign-ins, password
+/// resets, session revocations) and TECHNICAL (AI, search, email settings):
+/// super admin only.
+enum AuditScope {
+  BUSINESS
+  SECURITY
+  TECHNICAL
+}
+
+/// Who changed what, when, on which record. Written in the same transaction as
+/// the change. Append-only: a database trigger refuses updates, deletes and
+/// truncation, the app included. Never holds passwords, tokens or email bodies.
+model AuditEvent {
+  id          Int        @id @default(autoincrement())
+  createdAt   DateTime   @default(now())
+  scope       AuditScope @default(BUSINESS)
+  action      String     @db.VarChar(64)
+  entityType  String     @db.VarChar(40)
+  entityId    String?    @db.VarChar(64)
+  /// The record's name when it happened, e.g. "Sara Haddad" or "Network team".
+  entityLabel String?    @db.VarChar(200)
+  /// No foreign keys: rows outlive the accounts and sessions they name.
+  actorId     Int?
+  actorName   String?    @db.VarChar(100)
+  actorRole   UserRole?
+  sessionId   String?    @db.Uuid
+  requestId   String?    @db.VarChar(64)
+  ipAddress   String?    @db.VarChar(64)
+  /// Only the fields that changed: { "role": { "from": "AGENT", "to": "MANAGER" } }.
+  changes     Json?
+  /// Extra context, e.g. the team someone joined or why a sign-in failed.
+  details     Json?
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([action, createdAt])
+  @@index([scope, createdAt])
+}
+
+/// Each background worker's latest run, so the system health page notices one
+/// that silently stops.
+model WorkerHeartbeat {
+  name                String    @id @db.VarChar(40)
+  lastStartedAt       DateTime?
+  lastSuccessAt       DateTime?
+  lastFailureAt       DateTime?
+  lastError           String?   @db.VarChar(300)
+  consecutiveFailures Int       @default(0)
+  lastDurationMs      Int?
+  updatedAt           DateTime  @default(now()) @updatedAt
 }

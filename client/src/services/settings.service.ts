@@ -21,6 +21,8 @@ export type SystemSettings = FeatureSettings & {
   notificationEmailDelaySeconds: number
   helpSearchHourlyLimit: number
   helpSearchDailyLimit: number
+  /** Hours after the team lead hears of an overdue ticket before its manager does; 0 = both at once. */
+  slaManagerEscalationHours: number
 } & SlaSettings
 /** Default priority, response targets (minutes) and business hours. */
 export type SlaSettings = {

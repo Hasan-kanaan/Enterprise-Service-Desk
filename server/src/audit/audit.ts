@@ -1,0 +1,150 @@
+import type {
+  AuditScope,
+  Prisma,
+  UserRole,
+} from '../../generated/prisma/client';
+import { requestContext } from '../observability/request-context';
+
+/** Record types the audit log names. */
+export const AUDIT_ENTITY_TYPES = [
+  'User',
+  'Session',
+  'Team',
+  'Region',
+  'Department',
+  'Specialty',
+  'Category',
+  'Tag',
+  'Settings',
+  'Routing',
+  'Announcement',
+  'HelpArticle',
+  'KnowledgeDocument',
+] as const;
+export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
+
+/** Security events only the super admin may read. */
+export const SECURITY_ACTIONS = [
+  'auth.sign_in',
+  'auth.sign_in_failed',
+  'auth.sign_out',
+  'session.revoked',
+  'password.changed',
+  'password.reset_sent',
+  'password.reset_completed',
+  'setup.started',
+] as const;
+
+/** Never stored, whatever a caller passes: secrets and noise. */
+const SECRET_FIELD = /pass(word)?|token|secret|hash|api[-_]?key/i;
+const IGNORED_FIELDS = new Set(['updatedAt', 'createdAt', 'sessionVersion']);
+
+type Snapshot = Record<string, unknown> | null | undefined;
+export type AuditChanges = Record<string, { from: unknown; to: unknown }>;
+
+function normalize(value: unknown): unknown {
+  if (value instanceof Date) return value.toISOString();
+  if (value === undefined) return null;
+  if (Array.isArray(value)) return value.map(normalize);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, normalize(item)]),
+    );
+  return value;
+}
+
+/** Only the fields whose values differ, minus secrets and timestamps. */
+export function changedFields(before: Snapshot, after: Snapshot) {
+  const changes: AuditChanges = {};
+  const keys = new Set([
+    ...Object.keys(before ?? {}),
+    ...Object.keys(after ?? {}),
+  ]);
+  for (const key of keys) {
+    if (SECRET_FIELD.test(key) || IGNORED_FIELDS.has(key)) continue;
+    const from = normalize(before?.[key]);
+    const to = normalize(after?.[key]);
+    if (JSON.stringify(from) !== JSON.stringify(to))
+      changes[key] = { from, to };
+  }
+  return changes;
+}
+
+function withoutSecrets(details: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(details)
+      .filter(([key]) => !SECRET_FIELD.test(key))
+      .map(([key, value]) => [key, normalize(value)]),
+  );
+}
+
+export type AuditActor = {
+  id: number;
+  displayName?: string;
+  role?: UserRole;
+  sessionId?: string;
+};
+
+export type AuditInput = {
+  action: string;
+  entityType: AuditEntityType;
+  entityId?: number | string | null;
+  entityLabel?: string | null;
+  scope?: AuditScope;
+  /** The record before and after: only fields that differ are stored. */
+  before?: Snapshot;
+  after?: Snapshot;
+  details?: Record<string, unknown>;
+  /** Defaults to the signed-in user of the current request; null for none. */
+  actor?: AuditActor | null;
+};
+
+type AuditWriter = Pick<Prisma.TransactionClient, 'auditEvent'>;
+
+/**
+ * Writes one audit row. Pass the transaction client of the change itself, so
+ * the row is saved exactly when the change is: if either fails, both roll
+ * back. An update that changed nothing writes nothing.
+ */
+export async function recordAudit(db: AuditWriter, input: AuditInput) {
+  const context = requestContext();
+  const actor = input.actor === undefined ? context?.actor : input.actor;
+  const compared = input.before !== undefined || input.after !== undefined;
+  const changes = compared ? changedFields(input.before, input.after) : {};
+  const details = input.details ? withoutSecrets(input.details) : undefined;
+  if (
+    compared &&
+    input.before &&
+    input.after &&
+    !Object.keys(changes).length &&
+    !details
+  )
+    return null;
+  const scope =
+    input.scope ??
+    ((SECURITY_ACTIONS as readonly string[]).includes(input.action)
+      ? 'SECURITY'
+      : 'BUSINESS');
+  return db.auditEvent.create({
+    data: {
+      scope,
+      action: input.action,
+      entityType: input.entityType,
+      entityId:
+        input.entityId === undefined || input.entityId === null
+          ? null
+          : String(input.entityId),
+      entityLabel: input.entityLabel?.slice(0, 200) ?? null,
+      actorId: actor?.id ?? null,
+      actorName: actor?.displayName?.slice(0, 100) ?? null,
+      actorRole: actor?.role ?? null,
+      sessionId: actor?.sessionId ?? null,
+      requestId: context?.requestId ?? null,
+      ipAddress: context?.ipAddress?.slice(0, 64) ?? null,
+      changes: Object.keys(changes).length
+        ? (changes as Prisma.InputJsonValue)
+        : undefined,
+      details: details as Prisma.InputJsonValue | undefined,
+    },
+  });
+}

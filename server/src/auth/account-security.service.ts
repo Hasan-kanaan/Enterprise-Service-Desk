@@ -20,6 +20,7 @@ import {
 import { SetupDto } from './dto/setup.dto';
 import { assertPassword } from './password';
 import { MailProvider, mailConfig, mailLogger } from './mail.provider';
+import { recordAudit } from '../audit/audit';
 
 export const actionHash = (token: string) =>
   createHash('sha256').update(token).digest('hex');
@@ -72,6 +73,26 @@ export class AccountSecurityService {
       });
       if (recent) return null;
       await this.replaceActionToken(db, userId, type, raw, now);
+      await recordAudit(db, {
+        action:
+          type === 'PASSWORD_RESET'
+            ? 'password.reset_sent'
+            : 'account.activation_sent',
+        entityType: 'User',
+        entityId: userId,
+        entityLabel: user.displayName,
+        // Without an administrator, the person asked for it themselves.
+        ...(actor
+          ? {}
+          : {
+              actor: {
+                id: user.id,
+                displayName: user.displayName,
+                role: user.role,
+              },
+            }),
+        details: { requestedBy: actor ? 'administrator' : 'account owner' },
+      });
       return { email: user.email };
     });
     if (!issued) return 'NOT_SENT' as const;
@@ -136,6 +157,14 @@ export class AccountSecurityService {
             raw,
             new Date(),
           );
+          await recordAudit(db, {
+            action: 'setup.started',
+            entityType: 'User',
+            entityId: user.id,
+            entityLabel: user.displayName,
+            actor: null,
+            details: { restarted: Boolean(current) },
+          });
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
       );
@@ -243,6 +272,17 @@ export class AccountSecurityService {
       await db.accountActionToken.updateMany({
         where: { userId: user.id, usedAt: null, revokedAt: null },
         data: { revokedAt: now },
+      });
+      await recordAudit(db, {
+        action:
+          type === 'ACCOUNT_ACTIVATION'
+            ? 'account.activated'
+            : 'password.reset_completed',
+        entityType: 'User',
+        entityId: user.id,
+        entityLabel: user.displayName,
+        actor: { id: user.id, displayName: user.displayName, role: user.role },
+        details: { allSessionsSignedOut: true },
       });
       return user.email;
     });

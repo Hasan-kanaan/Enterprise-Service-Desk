@@ -17,6 +17,9 @@ export const notificationTypes = [
   'CLOSED_NO_RESPONSE',
   'WATCHER_ADDED',
   'CLOSED_DUPLICATE',
+  'SLA_BREACHED',
+  'SLA_ESCALATED',
+  'LINE_MANAGERS_CHANGED',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -47,6 +50,9 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   CLOSED_NO_RESPONSE: 'Closed with no reply',
   WATCHER_ADDED: 'Added as a watcher',
   CLOSED_DUPLICATE: 'Closed as a duplicate',
+  SLA_BREACHED: 'Missed response targets',
+  SLA_ESCALATED: 'Escalated overdue tickets',
+  LINE_MANAGERS_CHANGED: 'Line manager changes',
 }
 
 const employeeTypes: NotificationType[] = [
@@ -59,11 +65,13 @@ const employeeTypes: NotificationType[] = [
   'CLOSED_NO_RESPONSE',
   'WATCHER_ADDED',
   'CLOSED_DUPLICATE',
+  'LINE_MANAGERS_CHANGED',
 ]
+const managerTypes: NotificationType[] = ['LOW_RATING', 'SLA_ESCALATED']
 export function notificationTypesFor(role: UserRole): NotificationType[] {
   if (role === 'EMPLOYEE') return employeeTypes
   return notificationTypes.filter(
-    (type) => type !== 'LOW_RATING' || role === 'MANAGER',
+    (type) => !managerTypes.includes(type) || role === 'MANAGER',
   )
 }
 
@@ -103,6 +111,7 @@ const requesterTicketTypes: NotificationType[] = [
 ]
 
 export function notificationDestination(record: Notification, role: UserRole) {
+  if (record.type === 'LINE_MANAGERS_CHANGED') return '/profile'
   if (
     record.ticketId &&
     (record.watching ||
@@ -193,6 +202,14 @@ export function notificationText(record: Notification) {
       return actor
         ? `${actor} gave ${ticket} a low rating. It may need a follow-up.`
         : `Ticket #${record.ticketId} got a low rating. It may need a follow-up.`
+    case 'SLA_BREACHED':
+      return `Ticket #${record.ticketId} missed its response target. Check in with whoever is working on it.`
+    case 'SLA_ESCALATED':
+      return `Ticket #${record.ticketId} is still past its response target and was escalated to you.`
+    case 'LINE_MANAGERS_CHANGED':
+      return actor
+        ? `${actor} updated your line managers. See them on your profile.`
+        : 'Your line managers were updated. See them on your profile.'
     default:
       return 'Service desk update.'
   }
@@ -215,6 +232,9 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   CLOSED_NO_RESPONSE: "Your request closed because support didn't hear back.",
   WATCHER_ADDED: 'Someone added you as a watcher on their ticket. Updates on tickets you follow use the same types above.',
   CLOSED_DUPLICATE: 'Your request is closed because the same issue is handled in another ticket.',
+  SLA_BREACHED: 'A ticket on the team you lead misses its response target.',
+  SLA_ESCALATED: 'A ticket you are responsible for is still overdue after its team lead was told.',
+  LINE_MANAGERS_CHANGED: 'Your line managers change. Shown in the app only, never emailed.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

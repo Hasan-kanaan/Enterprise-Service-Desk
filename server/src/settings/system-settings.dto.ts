@@ -175,4 +175,10 @@ export class UpdateSystemSettingsDto {
   @Min(0)
   @Max(365)
   staleTicketDays?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(8760)
+  slaManagerEscalationHours?: number;
 }

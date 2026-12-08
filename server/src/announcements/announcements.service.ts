@@ -7,6 +7,7 @@ import {
 import { Prisma, UserRole } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { requireActiveActor } from '../prisma/transactions';
+import { recordAudit } from '../audit/audit';
 import {
   CreateAnnouncementDto,
   UpdateAnnouncementDto,
@@ -106,39 +107,59 @@ export class AnnouncementsService {
         },
         select: adminSelect,
       });
+      await recordAudit(db, {
+        action: 'announcement.created',
+        entityType: 'Announcement',
+        entityId: row.id,
+        entityLabel: row.message.slice(0, 80),
+        after: snapshot(row),
+      });
       return present(row, now);
     });
   }
 
   async update(id: number, dto: UpdateAnnouncementDto, actor: Actor) {
     const now = new Date();
-    return this.change(id, dto.expectedUpdatedAt, actor, (row) => {
-      if (row.endsAt && row.endsAt <= now)
-        throw new ConflictException('This announcement has ended.');
-      return {
-        message: dto.message,
-        level: dto.level,
-        ...window(
-          { ...dto, startsAt: dto.startsAt ?? row.startsAt.toISOString() },
-          now,
-        ),
-      };
-    });
+    return this.change(
+      'announcement.updated',
+      id,
+      dto.expectedUpdatedAt,
+      actor,
+      (row) => {
+        if (row.endsAt && row.endsAt <= now)
+          throw new ConflictException('This announcement has ended.');
+        return {
+          message: dto.message,
+          level: dto.level,
+          ...window(
+            { ...dto, startsAt: dto.startsAt ?? row.startsAt.toISOString() },
+            now,
+          ),
+        };
+      },
+    );
   }
 
   /** Takes it down now (or cancels a scheduled one). */
   async end(id: number, expectedUpdatedAt: string, actor: Actor) {
     const now = new Date();
-    return this.change(id, expectedUpdatedAt, actor, (row) => {
-      if (row.endsAt && row.endsAt <= now)
-        throw new ConflictException('This announcement has already ended.');
-      return row.startsAt > now
-        ? { startsAt: now, endsAt: now }
-        : { endsAt: now };
-    });
+    return this.change(
+      'announcement.ended',
+      id,
+      expectedUpdatedAt,
+      actor,
+      (row) => {
+        if (row.endsAt && row.endsAt <= now)
+          throw new ConflictException('This announcement has already ended.');
+        return row.startsAt > now
+          ? { startsAt: now, endsAt: now }
+          : { endsAt: now };
+      },
+    );
   }
 
   private async change(
+    action: string,
     id: number,
     expectedUpdatedAt: string,
     actor: Actor,
@@ -150,8 +171,14 @@ export class AnnouncementsService {
     return this.prisma.$transaction(async (db) => {
       await requireActiveActor(db, actor);
       const [row] = await db.$queryRaw<
-        { startsAt: Date; endsAt: Date | null; updatedAt: Date }[]
-      >`SELECT "startsAt", "endsAt", "updatedAt" FROM "Announcement" WHERE id = ${id} FOR UPDATE`;
+        {
+          message: string;
+          level: string;
+          startsAt: Date;
+          endsAt: Date | null;
+          updatedAt: Date;
+        }[]
+      >`SELECT "message", "level"::text AS "level", "startsAt", "endsAt", "updatedAt" FROM "Announcement" WHERE id = ${id} FOR UPDATE`;
       if (!row) throw new NotFoundException('Announcement not found');
       if (row.updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime())
         throw new ConflictException(
@@ -162,9 +189,31 @@ export class AnnouncementsService {
         data: { ...data(row), updatedBy: { connect: { id: actor.id } } },
         select: adminSelect,
       });
+      await recordAudit(db, {
+        action,
+        entityType: 'Announcement',
+        entityId: id,
+        entityLabel: updated.message.slice(0, 80),
+        before: snapshot(row),
+        after: snapshot(updated),
+      });
       return present(updated, new Date());
     });
   }
+}
+
+function snapshot(row: {
+  message: string;
+  level: string;
+  startsAt: Date;
+  endsAt: Date | null;
+}) {
+  return {
+    message: row.message,
+    level: row.level,
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+  };
 }
 
 function present(row: Row, now: Date) {

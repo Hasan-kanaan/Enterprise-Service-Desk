@@ -698,7 +698,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     );
     const agent = (await get('/notifications/preferences', 'agent').expect(200))
       .body.items;
-    expect(agent).toHaveLength(13);
+    expect(agent).toHaveLength(14);
 
     const put = (who: string, body: object) =>
       request(app.getHttpServer())

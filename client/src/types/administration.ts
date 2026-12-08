@@ -12,6 +12,8 @@ export type Account = AuthUser & {
   region?: Reference | null
   department?: Reference | null
   specialties?: { specialty: Reference }[]
+  /** Active, with at least one deactivated line manager. */
+  lineManagerInactive?: boolean
 }
 export type Team = Reference & {
   scope: 'REGION' | 'GLOBAL'

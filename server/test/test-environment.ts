@@ -1,9 +1,19 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { loadEnvFile } from 'node:process';
+import { parseEnv } from 'node:util';
 
+// Jest gives every test file its own copy of process.env, taken from the real
+// one when the file starts. node:process loadEnvFile writes to the real one,
+// so with several files in one process the first file saw none of server/.env
+// and every later file saw all of it (Docling, Gemini, SMTP...), which broke
+// app startup. Tests take only the test database URL from server/.env, into
+// this file's own environment; development settings never reach them.
 const serverEnvPath = resolve(__dirname, '../.env');
-if (existsSync(serverEnvPath)) loadEnvFile(serverEnvPath);
+if (process.env.TEST_DATABASE_URL === undefined && existsSync(serverEnvPath)) {
+  const fromFile = parseEnv(readFileSync(serverEnvPath, 'utf8'));
+  if (fromFile.TEST_DATABASE_URL)
+    process.env.TEST_DATABASE_URL = fromFile.TEST_DATABASE_URL;
+}
 
 const testUrl = process.env.TEST_DATABASE_URL;
 if (!testUrl || !new URL(testUrl).pathname.endsWith('_test')) {

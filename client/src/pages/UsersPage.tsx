@@ -20,29 +20,35 @@ import { AccountForm } from '@/components/AccountForm'
 import { EditAccountForm } from '@/components/EditAccountForm'
 import { ErrorState, LoadingState, EmptyState } from '@/components/TicketUI'
 import { MultiSelectFilter } from '@/components/MultiSelectFilter'
-import { CircleCheck, CircleSlash2, Pencil } from 'lucide-react'
+import { CircleCheck, CircleSlash2, Network, Pencil } from 'lucide-react'
+import { LineManagersForm } from '@/components/LineManagersForm'
 export function UsersPage() {
   const role = useAppSelector((state) => state.auth.user)!.role
   const filters = useListFilters()
   const query = filters.get('search'),
     status = filters.getMany('status'),
-    accountRole = filters.getMany('role')
+    accountRole = filters.getMany('role'),
+    lineManagerInactive = filters.get('lineManagerInactive') === 'true'
   const search = useDebouncedValue(query)
   const resource = usePagedList<Account>('/users', {
     search: search || undefined,
     status: status.length ? status.join(',') : undefined,
     role: accountRole.length ? accountRole.join(',') : undefined,
+    lineManagerInactive: lineManagerInactive ? 'true' : undefined,
   })
   const [changingRole, setChangingRole] = useState<Account | null>(null)
   const [managerlessTeams, setManagerlessTeams] = useState<Reference[]>([])
   const [specialties, setSpecialties] = useState<number | null>(null)
   const [editing, setEditing] = useState<Account | null>(null)
+  const [lineManagersOf, setLineManagersOf] = useState<Account | null>(null)
+  const [reports, setReports] = useState<{ manager: string; count: number; people: Reference[] } | null>(null)
   const [sending, setSending] = useState<number | null>(null)
   const [creating, setCreating] = useState(false),
     [target, setTarget] = useState<Account | null>(null)
   const reload = () => {
     setCreating(false)
     setEditing(null)
+    setLineManagersOf(null)
     setChangingRole(null)
     setSpecialties(null)
     setTarget(null)
@@ -78,6 +84,31 @@ export function UsersPage() {
           </Link>
         </div>
       )}
+      {reports && (
+        <div className="notice warning" role="status">
+          <p>
+            {reports.count === 1 ? '1 person has' : `${reports.count} people have`}{' '}
+            {reports.manager} as a line manager. Their line managers were not changed.
+          </p>
+          <ul>
+            {reports.people.map((person) => (
+              <li key={person.id}>{person.name}</li>
+            ))}
+            {reports.count > reports.people.length && (
+              <li>and {reports.count - reports.people.length} more</li>
+            )}
+          </ul>
+          <button
+            className="button secondary"
+            onClick={() => {
+              filters.set('lineManagerInactive', 'true')
+              setReports(null)
+            }}
+          >
+            Review people with an inactive line manager
+          </button>
+        </div>
+      )}
       <section className="panel">
         <div className="list-filters">
           <label className="search-field">
@@ -91,6 +122,14 @@ export function UsersPage() {
           </label>
           <MultiSelectFilter label="Account status filter" allLabel="All statuses" selected={status} onChange={values => filters.setMany('status', values)} options={[{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }]} />
           <MultiSelectFilter label="Account role filter" allLabel="All roles" selected={accountRole} onChange={values => filters.setMany('role', values)} options={['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'AGENT', 'EMPLOYEE'].map(value => ({ value, label: value }))} />
+          <label className="checkbox-field">
+            <input
+              type="checkbox"
+              checked={lineManagerInactive}
+              onChange={(e) => filters.set('lineManagerInactive', e.target.checked ? 'true' : '')}
+            />
+            Line manager inactive
+          </label>
         </div>
         {resource.loading && !resource.items.length ? (
           <LoadingState variant="table" label="Loading accounts..." />
@@ -168,6 +207,9 @@ export function UsersPage() {
                               ? 'Verified'
                               : 'Pending verification'}
                           </span>
+                          {account.lineManagerInactive && (
+                            <span className="account-flag">Line manager inactive</span>
+                          )}
                         </div>
                       </td>
                       <td>
@@ -183,6 +225,15 @@ export function UsersPage() {
                               <Pencil size={16} aria-hidden="true" />
                             </button>
                           )}
+                          <button
+                            type="button"
+                            className="button secondary admin-row-icon-action"
+                            aria-label={`Line managers of ${account.displayName}`}
+                            title={`Line managers of ${account.displayName}`}
+                            onClick={() => setLineManagersOf(account)}
+                          >
+                            <Network size={16} aria-hidden="true" />
+                          </button>
                           {manageableRoles(role).includes(account.role) && (
                             <ActionMenu
                               label={`More options for ${account.displayName}`}
@@ -327,6 +378,18 @@ export function UsersPage() {
           }}
         />
       )}
+      {lineManagersOf && (
+        <LineManagersForm
+          account={lineManagersOf}
+          editable={manageableRoles(role).includes(lineManagersOf.role)}
+          onClose={() => setLineManagersOf(null)}
+          onReload={reload}
+          onDone={() => {
+            toast.success('Line managers updated')
+            reload()
+          }}
+        />
+      )}
       {creating && (
         <AccountForm
           caller={role}
@@ -355,6 +418,16 @@ export function UsersPage() {
               target.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
             )
             setManagerlessTeams(result.managerlessTeams ?? [])
+            const affected = result.peopleWithInactiveLineManager
+            setReports(
+              affected?.count
+                ? {
+                    manager: target.displayName,
+                    count: affected.count,
+                    people: affected.people.map((p) => ({ id: p.id, name: p.displayName })),
+                  }
+                : null,
+            )
           }}
         >
           {target.status === 'ACTIVE' ? (

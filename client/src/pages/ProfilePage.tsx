@@ -13,6 +13,8 @@ import { profileUpdated } from '@/store/authSlice'
 import { useResource } from '@/hooks/useResource'
 import api from '@/services/api'
 import type { Reference } from '@/types/administration'
+import { getOwnLineManagers } from '@/services/lineManagers.service'
+import { ReadOnlyLineManagers } from '@/components/LineManagersForm'
 
 const loadRegions = async (signal: AbortSignal) =>
   (await api.get<Reference[]>('/organization/regions', { signal })).data
@@ -31,6 +33,7 @@ export function ProfilePage() {
   const [phone, setPhone] = useState('')
   const [phoneValid, setPhoneValid] = useState(true)
   const regions = useResource(loadRegions)
+  const lineManagers = useResource(getOwnLineManagers)
   const [regionId, setRegionId] = useState('')
   return (
     <div className="ticket-workspace profile-page">
@@ -79,6 +82,21 @@ export function ProfilePage() {
           setRegionId(user?.regionId?.toString() ?? '')
           setEditing(true)
         }}>Edit account details</button>
+      </section>
+      <section className="panel detail-body" aria-labelledby="line-managers-heading">
+        <h2 id="line-managers-heading">Your line managers</h2>
+        {lineManagers.data ? (
+          !lineManagers.data.primary && !lineManagers.data.secondary.length ? (
+            <p className="muted">No line manager set. Ask an administrator if this is wrong.</p>
+          ) : (
+            <ReadOnlyLineManagers managers={lineManagers.data} />
+          )
+        ) : lineManagers.error ? (
+          <p className="muted">Could not load your line managers.</p>
+        ) : (
+          <p className="quiet-note">Loading…</p>
+        )}
+        <p className="quiet-note mt-2">Set by administrators. Line managers don't see your tickets unless you add them as watchers.</p>
       </section>
       {editing && user && (
         <AdminDialog
