@@ -117,6 +117,8 @@ const teams = [
   { id: 10, name: 'Other manager regional network', scope: 'REGION', managerId: 21, agents: people.filter((p) => p.id === 33) },
 ]
 const now = '2026-09-22T08:00:00.000Z'
+// The assignment board's team cap; lowered to exercise "search to find others".
+let boardCap = Infinity
 const person = (id) => people.find((p) => p.id === id) ?? null
 const owners = (ticket) => ({
   manager: person(ticket.assignedManagerId),
@@ -384,10 +386,14 @@ function response(request) {
     const t = tickets.find((t) => t.id === Number(boardMatch[1]))
     if (!t || !visible(t)) return [404, { message: 'Ticket not found' }]
     if (!permissions(t).assignAgent) return [403, { message: 'Forbidden' }]
-    const eligible = owned(t)
+    const teamSearch = (url.searchParams.get('team') ?? '').toLowerCase()
+    const matching = (owned(t)
       ? teams.filter((team) => team.managerId === user.id || team.scope === 'GLOBAL')
       : teams.filter((team) => team.id === t.assignedTeamId)
+    ).filter((team) => team.name.toLowerCase().includes(teamSearch))
+    const eligible = matching.slice(0, boardCap)
     return [200, {
+      teamsTruncated: eligible.length < matching.length,
       ticket: { id: t.id, category: 'Network', categorySpecialties: [], assignedTeamId: t.assignedTeamId, assignedAgentId: t.assignedAgentId },
       canChangeTeam: owned(t),
       teams: eligible.map((team) => ({
@@ -872,6 +878,16 @@ try {
   tickets[1].assignedTeamId = 8
   tickets[1].assignedAgentId = 31
   console.log('PASS: retained ineligible primary team requires explicit eligible selection')
+  boardCap = 1
+  await action('Change assignment')
+  await waitText('most relevant teams')
+  assert.deepEqual(await boardTeams(), [8])
+  await fill('[aria-label="Search teams by name"]', 'infra')
+  await until(async () => JSON.stringify(await boardTeams()) === '[9]', 'team found by name')
+  assert(await evaluate(`!!document.querySelector('[aria-label="Search teams by name"]')`))
+  await click('Cancel')
+  boardCap = Infinity
+  console.log('PASS: a cut team list says so and finds the rest by name')
   await navigate('/work/intake')
   await waitText('VPN intake')
   await absent('Owned network issue')

@@ -99,4 +99,6 @@ export type AssignmentBoard = {
   }
   canChangeTeam: boolean
   teams: BoardTeam[]
+  /** More teams matched than shown; search by name to reach the rest. */
+  teamsTruncated: boolean
 }

@@ -126,8 +126,13 @@ export class TicketWorkspaceController {
   ticketAssignmentBoard(
     @Param('ticketId', ParseIntPipe) id: number,
     @Req() request: Request,
+    @Query('team') team?: string,
   ) {
-    return this.assignmentBoard.board(id, this.actor(request));
+    return this.assignmentBoard.board(
+      id,
+      this.actor(request),
+      typeof team === 'string' ? team : undefined,
+    );
   }
 
   @Get('tickets/:ticketId/people')

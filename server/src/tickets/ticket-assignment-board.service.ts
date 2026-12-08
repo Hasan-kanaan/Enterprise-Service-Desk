@@ -48,6 +48,8 @@ export type AssignmentBoard = {
   };
   canChangeTeam: boolean;
   teams: BoardTeam[];
+  /** More teams matched than the board shows; search by name to reach them. */
+  teamsTruncated: boolean;
 };
 
 const specialtyNames = {
@@ -93,7 +95,9 @@ export class TicketAssignmentBoardService {
   board(
     ticketId: number,
     user: TicketAuthorizationUser,
+    teamSearch?: string,
   ): Promise<AssignmentBoard> {
+    const search = teamSearch?.trim().slice(0, 120);
     return this.prisma.$transaction(
       async (db) => {
         const ticket = await db.ticket.findFirst({
@@ -132,10 +136,56 @@ export class TicketAssignmentBoardService {
           ticket.category.specialties.map(({ specialty }) => specialty.name),
         );
         const teamWhere: Prisma.TeamWhereInput = canChangeTeam
-          ? this.policy.responsibleManagerTeamWhere(user.id)
+          ? {
+              AND: [
+                this.policy.responsibleManagerTeamWhere(user.id),
+                search
+                  ? { name: { contains: search, mode: 'insensitive' } }
+                  : {},
+              ],
+            }
           : { id: ticket.assignedTeamId!, archivedAt: null };
-        const teams = await db.team.findMany({
+        // Every GLOBAL team is a candidate, so rank before cutting the list:
+        // the current team, then teams this manager manages, then teams with
+        // the most matching specialties, then by name.
+        const candidates = await db.team.findMany({
           where: teamWhere,
+          select: {
+            id: true,
+            name: true,
+            managers: {
+              where: { managerId: user.id },
+              select: { managerId: true },
+            },
+            specialties: {
+              where: {
+                specialty: { archivedAt: null, name: { in: [...wanted] } },
+              },
+              select: { specialtyId: true },
+            },
+          },
+        });
+        const rank = (team: (typeof candidates)[number]) => [
+          team.id === ticket.assignedTeamId ? 0 : 1,
+          team.managers.length ? 0 : 1,
+          -team.specialties.length,
+        ];
+        const shown = candidates
+          .sort((a, b) => {
+            const [x, y] = [rank(a), rank(b)];
+            return (
+              x[0] - y[0] ||
+              x[1] - y[1] ||
+              x[2] - y[2] ||
+              a.name.localeCompare(b.name) ||
+              a.id - b.id
+            );
+          })
+          .slice(0, MAX_TEAMS)
+          .map((team) => team.id);
+        const order = new Map(shown.map((id, index) => [id, index]));
+        const teams = await db.team.findMany({
+          where: { id: { in: shown } },
           select: {
             id: true,
             name: true,
@@ -163,9 +213,8 @@ export class TicketAssignmentBoardService {
               },
             },
           },
-          orderBy: [{ scope: 'asc' }, { name: 'asc' }, { id: 'asc' }],
-          take: MAX_TEAMS,
         });
+        teams.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
 
         const agentIds = [
           ...new Set(
@@ -211,6 +260,7 @@ export class TicketAssignmentBoardService {
             assignedAgentId: ticket.assignedAgentId,
           },
           canChangeTeam,
+          teamsTruncated: candidates.length > shown.length,
           teams: teams.map((team) => ({
             id: team.id,
             name: team.name,

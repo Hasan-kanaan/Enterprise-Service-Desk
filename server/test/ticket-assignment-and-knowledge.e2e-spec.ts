@@ -262,6 +262,54 @@ describe('Ticket assignment board and knowledge suggestions (PostgreSQL and HTTP
       expect(teamA.agents[2]).toMatchObject({ openTickets: 0 });
     });
 
+    it('ranks teams before cutting the list, says so, and finds the rest by name', async () => {
+      const tag = randomUUID().slice(0, 8);
+      // 30 company-wide teams that sort before everything by name, and one
+      // late-alphabet team that matches the ticket's specialty.
+      await db.team.createMany({
+        data: Array.from({ length: 30 }, (_, index) => ({
+          name: `0-${tag}-${String(index).padStart(2, '0')}`,
+          scope: 'GLOBAL' as const,
+        })),
+      });
+      const match = await db.team.create({
+        data: {
+          name: `zz-${tag}`,
+          scope: 'GLOBAL',
+          specialties: { create: { specialtyId: specialtyIds[0] } },
+        },
+      });
+      type Board = { teams: Array<{ id: number }>; teamsTruncated: boolean };
+      try {
+        const full = (await board('manager').expect(200)).body as Board;
+        expect(full.teams).toHaveLength(30);
+        expect(full.teamsTruncated).toBe(true);
+        // Own team first, then the best specialty match, then by name.
+        expect(full.teams.slice(0, 2).map((team) => team.id)).toEqual([
+          teams.a.id,
+          match.id,
+        ]);
+        expect(full.teams.map((team) => team.id)).not.toContain(
+          teams.global.id,
+        );
+
+        const found = (
+          await get(
+            `/ticket-workspace/tickets/${target.id}/assignment-board?team=${encodeURIComponent(teams.global.name.toLowerCase())}`,
+            'manager',
+          ).expect(200)
+        ).body as Board;
+        expect(found).toMatchObject({ teamsTruncated: false });
+        expect(found.teams.map((team) => team.id)).toEqual([teams.global.id]);
+      } finally {
+        await db.team.deleteMany({
+          where: {
+            OR: [{ name: { startsWith: `0-${tag}-` } }, { id: match.id }],
+          },
+        });
+      }
+    });
+
     it('limits a Team Lead to agents of the current team', async () => {
       const response = await board('lead').expect(200);
       expect(response.body).toMatchObject({ canChangeTeam: false });

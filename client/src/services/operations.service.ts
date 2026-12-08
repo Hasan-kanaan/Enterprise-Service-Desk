@@ -24,11 +24,15 @@ export const getSubtaskOperations = async (id: number, signal?: AbortSignal) =>
       signal,
     })
   ).data
-export const getAssignmentBoard = async (id: number, signal?: AbortSignal) =>
+export const getAssignmentBoard = async (
+  id: number,
+  signal?: AbortSignal,
+  team?: string,
+) =>
   (
     await api.get<AssignmentBoard>(
       `/ticket-workspace/tickets/${id}/assignment-board`,
-      { signal },
+      { signal, params: team ? { team } : undefined },
     )
   ).data
 export const getSupportHistory = async (id: number, signal?: AbortSignal) =>

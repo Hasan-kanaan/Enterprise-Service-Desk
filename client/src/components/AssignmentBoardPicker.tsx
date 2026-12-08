@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useResource } from '@/hooks/useResource'
+import { useDebouncedValue } from '@/hooks/usePagedList'
 import { getAssignmentBoard } from '@/services/operations.service'
 import type {
   BoardAgent,
@@ -46,20 +47,24 @@ export function AssignmentBoardPicker({
   agentId: number | null
   onSelect: (teamId: number | null, agentId: number | null) => void
 }) {
+  const [teamSearch, setTeamSearch] = useState('')
+  const teamQuery = useDebouncedValue(teamSearch.trim())
   const resource = useResource(
     useCallback(
-      (signal: AbortSignal) => getAssignmentBoard(ticketId, signal),
-      [ticketId],
+      (signal: AbortSignal) => getAssignmentBoard(ticketId, signal, teamQuery),
+      [ticketId, teamQuery],
     ),
   )
   const [filter, setFilter] = useState('')
+  // Keep the last board on screen while a team search loads, so the search
+  // box stays mounted (and focused) between keystrokes.
+  const [lastBoard, setLastBoard] = useState(resource.data)
+  if (resource.data && resource.data !== lastBoard) setLastBoard(resource.data)
 
-  if (resource.loading && !resource.data)
-    return <p role="status">Loading teams and agents...</p>
-  if (resource.error || !resource.data)
+  if (resource.error)
     return <ErrorState error={resource.error} onRetry={resource.reload} />
-
-  const board = resource.data
+  const board = resource.data ?? lastBoard
+  if (!board) return <p role="status">Loading teams and agents...</p>
   const selectedTeam = board.teams.find((team) => team.id === teamId) ?? null
   const needle = filter.trim().toLowerCase()
 
@@ -72,8 +77,31 @@ export function AssignmentBoardPicker({
           : ' has no specialties linked, so agents are ordered by workload.'}
       </p>
 
+      {board.canChangeTeam && (board.teamsTruncated || teamSearch) && (
+        <label className="field">
+          Find a team
+          <input
+            aria-label="Search teams by name"
+            maxLength={120}
+            value={teamSearch}
+            onChange={(event) => setTeamSearch(event.target.value)}
+            placeholder="Type part of a team name"
+          />
+        </label>
+      )}
+      {board.teamsTruncated && (
+        <p className="quiet-note" role="status">
+          Showing the {board.teams.length} most relevant teams (your teams and
+          best specialty matches first). Search by name to find others.
+        </p>
+      )}
+
       {board.teams.length === 0 ? (
-        <p className="notice warning">No eligible teams are available.</p>
+        <p className="notice warning">
+          {teamQuery
+            ? `No teams match “${teamQuery}”.`
+            : 'No eligible teams are available.'}
+        </p>
       ) : (
         <fieldset className="assignment-teams">
           <legend>Team</legend>
