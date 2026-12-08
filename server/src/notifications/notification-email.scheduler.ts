@@ -12,6 +12,7 @@ import {
 
 const MAX_BATCHES_PER_SWEEP = 8;
 import { NotificationEmailService } from './notification-email.service';
+import { AccountInvitationEmailService } from './account-invitation-email.service';
 import { trackWorkerRun } from '../observability/worker-runs';
 
 @Injectable()
@@ -23,7 +24,10 @@ export class NotificationEmailScheduler
   private running?: Promise<void>;
   private lastPurge = 0;
 
-  constructor(private readonly emails: NotificationEmailService) {}
+  constructor(
+    private readonly emails: NotificationEmailService,
+    private readonly invitations: AccountInvitationEmailService,
+  ) {}
 
   onModuleInit() {
     this.timer = setInterval(() => {
@@ -60,6 +64,9 @@ export class NotificationEmailScheduler
         .catch((error: unknown) => {
           this.logger.error('Notification email purge failed', error);
         });
+      await this.invitations.purgeFinished().catch((error: unknown) => {
+        this.logger.error('Invitation email purge failed', error);
+      });
     }
     let sent = 0;
     for (let batch = 0; batch < MAX_BATCHES_PER_SWEEP; batch++) {
@@ -68,6 +75,12 @@ export class NotificationEmailScheduler
       const handled =
         totals.sent + totals.skipped + totals.retry + totals.failed;
       if (handled < NOTIFICATION_EMAIL_BATCH_SIZE) break;
+    }
+    // Activation emails for imported accounts share this worker.
+    for (let batch = 0; batch < MAX_BATCHES_PER_SWEEP; batch++) {
+      const totals = await this.invitations.runBatch(new Date());
+      sent += totals.sent;
+      if (totals.claimed < NOTIFICATION_EMAIL_BATCH_SIZE) break;
     }
     return sent;
   }

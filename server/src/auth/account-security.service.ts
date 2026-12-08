@@ -37,6 +37,27 @@ export class AccountSecurityService {
     type: AccountActionType,
     actor?: { id: number; role: UserRole; sessionVersion: number },
   ) {
+    const outcome = await this.issueWithReason(userId, type, actor);
+    return outcome === 'THROTTLED' || outcome === 'INELIGIBLE'
+      ? ('NOT_SENT' as const)
+      : outcome;
+  }
+
+  /**
+   * The activation email for an account queued by a user import. Unlike
+   * `issue()`, says why nothing was sent, so the worker can retry a throttled
+   * send later and drop one for an account that no longer needs it.
+   */
+  issueInvitation(userId: number) {
+    return this.issueWithReason(userId, 'ACCOUNT_ACTIVATION', undefined, true);
+  }
+
+  private async issueWithReason(
+    userId: number,
+    type: AccountActionType,
+    actor?: { id: number; role: UserRole; sessionVersion: number },
+    imported = false,
+  ): Promise<'SENT' | 'FAILED' | 'THROTTLED' | 'INELIGIBLE'> {
     const raw = randomBytes(32).toString('base64url');
     const issued = await serializable(this.prisma, async (db) => {
       if (actor) {
@@ -62,7 +83,7 @@ export class AccountSecurityService {
           ? !!user.activatedAt || !!user.password
           : !user.activatedAt || !user.password)
       )
-        return null;
+        return 'INELIGIBLE' as const;
       const now = new Date();
       const recent = await db.accountActionToken.findFirst({
         where: {
@@ -71,7 +92,7 @@ export class AccountSecurityService {
           createdAt: { gt: new Date(now.getTime() - 60000) },
         },
       });
-      if (recent) return null;
+      if (recent) return 'THROTTLED' as const;
       await this.replaceActionToken(db, userId, type, raw, now);
       await recordAudit(db, {
         action:
@@ -81,21 +102,30 @@ export class AccountSecurityService {
         entityType: 'User',
         entityId: userId,
         entityLabel: user.displayName,
-        // Without an administrator, the person asked for it themselves.
+        // Without an administrator, the person asked for it themselves; an
+        // imported account's invitation is sent by the system.
         ...(actor
           ? {}
           : {
-              actor: {
-                id: user.id,
-                displayName: user.displayName,
-                role: user.role,
-              },
+              actor: imported
+                ? null
+                : {
+                    id: user.id,
+                    displayName: user.displayName,
+                    role: user.role,
+                  },
             }),
-        details: { requestedBy: actor ? 'administrator' : 'account owner' },
+        details: {
+          requestedBy: actor
+            ? 'administrator'
+            : imported
+              ? 'user import'
+              : 'account owner',
+        },
       });
       return { email: user.email };
     });
-    if (!issued) return 'NOT_SENT' as const;
+    if (typeof issued === 'string') return issued;
     return this.deliver(issued.email, type, raw);
   }
 

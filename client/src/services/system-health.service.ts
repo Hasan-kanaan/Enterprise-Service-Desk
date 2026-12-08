@@ -26,6 +26,7 @@ export type SystemHealth = {
   }[]
   queues: {
     emails: { waiting: number; failed: number; sentLast24h: number }
+    invitations: { waiting: number; failed: number }
     helpEmbeddings: { waiting: number }
     documentProcessing: { waiting: number; processing: number; failed: number }
     knowledgeEmbeddings: { waiting: number; failed: number }

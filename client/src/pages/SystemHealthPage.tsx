@@ -93,6 +93,7 @@ function HealthReport({ report }: { report: SystemHealth }) {
       .filter(([, check]) => check.invalid || (check.configured && check.reachable === false))
       .map(([name, check]) => `${name}: ${check.invalid ? 'settings invalid' : 'not reachable'}`),
     ...(queues.emails.failed ? [`${queues.emails.failed} emails failed`] : []),
+    ...(queues.invitations.failed ? [`${queues.invitations.failed} activation emails failed`] : []),
     ...(queues.documentProcessing.failed ? [`${queues.documentProcessing.failed} documents failed to process`] : []),
     ...(queues.knowledgeEmbeddings.failed ? [`${queues.knowledgeEmbeddings.failed} documents failed search setup`] : []),
   ]
@@ -124,6 +125,12 @@ function HealthReport({ report }: { report: SystemHealth }) {
             main={`${queues.emails.waiting} waiting`}
             alert={queues.emails.failed > 0 ? `${queues.emails.failed} failed` : undefined}
             note={`${queues.emails.sentLast24h} sent in the last 24 h`}
+          />
+          <Queue
+            label="Activation emails from imports"
+            main={`${queues.invitations.waiting} waiting`}
+            alert={queues.invitations.failed > 0 ? `${queues.invitations.failed} failed` : undefined}
+            note="Sent by the email worker"
           />
           <Queue
             label="Documents to process"

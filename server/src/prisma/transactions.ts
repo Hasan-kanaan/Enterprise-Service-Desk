@@ -24,10 +24,14 @@ export function isSerializationConflict(error: unknown): boolean {
 export async function serializable<T>(
   prisma: PrismaService,
   action: (db: Prisma.TransactionClient) => Promise<T>,
+  options: { timeoutMs?: number } = {},
 ): Promise<T> {
   try {
     return await prisma.$transaction(action, {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      ...(options.timeoutMs
+        ? { timeout: options.timeoutMs, maxWait: 10_000 }
+        : {}),
     });
   } catch (error) {
     if (isSerializationConflict(error))

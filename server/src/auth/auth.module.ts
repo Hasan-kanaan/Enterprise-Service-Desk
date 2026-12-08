@@ -21,6 +21,6 @@ import { jwtConstants } from './auth.constants';
   ],
   controllers: [AuthController, ProfileController],
   providers: [AccountSecurityService, AuthService, AuthGuard, RolesGuard],
-  exports: [AuthGuard, RolesGuard],
+  exports: [AuthGuard, RolesGuard, AccountSecurityService],
 })
 export class AuthModule {}

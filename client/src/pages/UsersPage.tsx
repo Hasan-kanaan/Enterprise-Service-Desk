@@ -22,6 +22,7 @@ import { ErrorState, LoadingState, EmptyState } from '@/components/TicketUI'
 import { MultiSelectFilter } from '@/components/MultiSelectFilter'
 import { CircleCheck, CircleSlash2, Network, Pencil } from 'lucide-react'
 import { LineManagersForm } from '@/components/LineManagersForm'
+import { UserImportWizard } from '@/components/UserImportWizard'
 export function UsersPage() {
   const role = useAppSelector((state) => state.auth.user)!.role
   const filters = useListFilters()
@@ -43,6 +44,7 @@ export function UsersPage() {
   const [lineManagersOf, setLineManagersOf] = useState<Account | null>(null)
   const [reports, setReports] = useState<{ manager: string; count: number; people: Reference[] } | null>(null)
   const [sending, setSending] = useState<number | null>(null)
+  const [importing, setImporting] = useState(false)
   const [creating, setCreating] = useState(false),
     [target, setTarget] = useState<Account | null>(null)
   const reload = () => {
@@ -63,6 +65,9 @@ export function UsersPage() {
           <p className="muted">Manage identities and account access.</p>
         </div>
         <div className="button-row">
+          <button className="button secondary" onClick={() => setImporting(true)}>
+            Import accounts
+          </button>
           <button className="button primary" onClick={() => setCreating(true)}>
             Create account
           </button>
@@ -389,6 +394,9 @@ export function UsersPage() {
             reload()
           }}
         />
+      )}
+      {importing && (
+        <UserImportWizard onClose={() => setImporting(false)} onDone={() => resource.reload()} />
       )}
       {creating && (
         <AccountForm

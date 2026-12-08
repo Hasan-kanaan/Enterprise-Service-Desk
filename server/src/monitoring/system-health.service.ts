@@ -181,16 +181,17 @@ export class SystemHealthService {
 
   private async queues() {
     const day = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const [emails, sentToday, help, versions, indexing] = await Promise.all([
-      this.prisma.notificationEmail.groupBy({
-        by: ['status'],
-        where: { status: { in: ['PENDING', 'FAILED'] } },
-        _count: { _all: true },
-      }),
-      this.prisma.notificationEmail.count({
-        where: { status: 'SENT', sentAt: { gte: day } },
-      }),
-      this.prisma.$queryRaw<{ count: bigint }[]>`
+    const [emails, sentToday, help, versions, indexing, invitations] =
+      await Promise.all([
+        this.prisma.notificationEmail.groupBy({
+          by: ['status'],
+          where: { status: { in: ['PENDING', 'FAILED'] } },
+          _count: { _all: true },
+        }),
+        this.prisma.notificationEmail.count({
+          where: { status: 'SENT', sentAt: { gte: day } },
+        }),
+        this.prisma.$queryRaw<{ count: bigint }[]>`
           SELECT count(*) AS count
           FROM "HelpArticle" article
           LEFT JOIN "HelpArticleEmbedding" embedding
@@ -200,20 +201,25 @@ export class SystemHealthService {
             AND (embedding."articleId" IS NULL
                  OR embedding."versionId" <> article."publishedVersionId")
         `,
-      this.prisma.companyKnowledgeDocumentVersion.groupBy({
-        by: ['status'],
-        where: { status: { in: ['UPLOADED', 'PROCESSING', 'FAILED'] } },
-        _count: { _all: true },
-      }),
-      this.prisma.companyKnowledgeDocumentVersion.groupBy({
-        by: ['searchIndexStatus'],
-        where: {
-          status: 'PUBLISHED',
-          searchIndexStatus: { in: ['PENDING', 'FAILED'] },
-        },
-        _count: { _all: true },
-      }),
-    ]);
+        this.prisma.companyKnowledgeDocumentVersion.groupBy({
+          by: ['status'],
+          where: { status: { in: ['UPLOADED', 'PROCESSING', 'FAILED'] } },
+          _count: { _all: true },
+        }),
+        this.prisma.companyKnowledgeDocumentVersion.groupBy({
+          by: ['searchIndexStatus'],
+          where: {
+            status: 'PUBLISHED',
+            searchIndexStatus: { in: ['PENDING', 'FAILED'] },
+          },
+          _count: { _all: true },
+        }),
+        this.prisma.accountInvitationEmail.groupBy({
+          by: ['status'],
+          where: { status: { in: ['PENDING', 'FAILED'] } },
+          _count: { _all: true },
+        }),
+      ]);
     const count = <T extends { _count: { _all: number } }>(
       rows: T[],
       match: (row: T) => boolean,
@@ -223,6 +229,10 @@ export class SystemHealthService {
         waiting: count(emails, (row) => row.status === 'PENDING'),
         failed: count(emails, (row) => row.status === 'FAILED'),
         sentLast24h: sentToday,
+      },
+      invitations: {
+        waiting: count(invitations, (row) => row.status === 'PENDING'),
+        failed: count(invitations, (row) => row.status === 'FAILED'),
       },
       helpEmbeddings: { waiting: Number(help[0]?.count ?? 0) },
       documentProcessing: {

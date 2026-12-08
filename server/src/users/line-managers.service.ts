@@ -102,6 +102,90 @@ export async function peopleReportingTo(db: Db, managerId: number) {
   return { count, people };
 }
 
+type Link = { id: number; managerId: number; type: LineManagerType };
+
+/** Primary and additional line managers by name, for audit rows. */
+async function namesOf(db: Db, userId: number) {
+  const links = await db.userLineManager.findMany({
+    where: { userId },
+    select: { type: true, manager: { select: { displayName: true } } },
+    orderBy: [{ manager: { displayName: 'asc' } }, { id: 'asc' }],
+  });
+  return {
+    primaryLineManager:
+      links.find((l) => l.type === 'PRIMARY')?.manager.displayName ?? null,
+    additionalLineManagers: links
+      .filter((l) => l.type === 'SECONDARY')
+      .map((l) => l.manager.displayName),
+  };
+}
+
+/**
+ * Makes someone's stored line managers match `wanted` (manager id → type),
+ * audits the change and, for an existing account, tells them in the app.
+ * The caller has validated the set, checked loops and holds the reporting
+ * line lock. Returns whether anything changed.
+ */
+export async function writeLineManagerSet(
+  db: Db,
+  input: {
+    userId: number;
+    userLabel: string;
+    current: Link[];
+    wanted: Map<number, LineManagerType>;
+    actorId: number;
+    notifyPerson: boolean;
+  },
+) {
+  const { userId, current, wanted } = input;
+  const removed = current.filter((l) => !wanted.has(l.managerId));
+  const retyped = current.filter(
+    (l) => wanted.has(l.managerId) && wanted.get(l.managerId) !== l.type,
+  );
+  const added = [...wanted.keys()].filter(
+    (id) => !current.some((l) => l.managerId === id),
+  );
+  if (!removed.length && !retyped.length && !added.length) return false;
+  const before = await namesOf(db, userId);
+  if (removed.length)
+    await db.userLineManager.deleteMany({
+      where: { id: { in: removed.map((l) => l.id) } },
+    });
+  // Demote before promoting, so the one-primary index never sees two.
+  const order = [
+    ...retyped.filter((l) => l.type === 'PRIMARY'),
+    ...retyped.filter((l) => l.type !== 'PRIMARY'),
+  ];
+  for (const link of order)
+    await db.userLineManager.update({
+      where: { id: link.id },
+      data: { type: wanted.get(link.managerId) },
+    });
+  if (added.length)
+    await db.userLineManager.createMany({
+      data: added.map((managerId) => ({
+        userId,
+        managerId,
+        type: wanted.get(managerId)!,
+        createdById: input.actorId,
+      })),
+    });
+  await recordAudit(db, {
+    action: 'account.line_managers_changed',
+    entityType: 'User',
+    entityId: userId,
+    entityLabel: input.userLabel,
+    before,
+    after: await namesOf(db, userId),
+  });
+  if (input.notifyPerson)
+    await notify(db, [userId], {
+      type: 'LINE_MANAGERS_CHANGED',
+      actorUserId: input.actorId,
+    });
+  return true;
+}
+
 @Injectable()
 export class LineManagersService {
   constructor(private readonly prisma: PrismaService) {}
@@ -221,58 +305,15 @@ export class LineManagersService {
         }
       }
 
-      const before = await this.view(db, targetId);
-      const removed = current.filter((l) => !wanted.has(l.managerId));
-      const retyped = current.filter(
-        (l) => wanted.has(l.managerId) && wanted.get(l.managerId) !== l.type,
-      );
-      const added = ids.filter(
-        (id) => !current.some((l) => l.managerId === id),
-      );
-      if (!removed.length && !retyped.length && !added.length) return before;
-
-      if (removed.length)
-        await db.userLineManager.deleteMany({
-          where: { id: { in: removed.map((l) => l.id) } },
-        });
-      // Demote before promoting, so the one-primary index never sees two.
-      const order = [
-        ...retyped.filter((l) => l.type === 'PRIMARY'),
-        ...retyped.filter((l) => l.type !== 'PRIMARY'),
-      ];
-      for (const link of order)
-        await db.userLineManager.update({
-          where: { id: link.id },
-          data: { type: wanted.get(link.managerId) },
-        });
-      if (added.length)
-        await db.userLineManager.createMany({
-          data: added.map((managerId) => ({
-            userId: targetId,
-            managerId,
-            type: wanted.get(managerId)!,
-            createdById: actor.id,
-          })),
-        });
-
-      const after = await this.view(db, targetId);
-      const names = (v: LineManagersView) => ({
-        primaryLineManager: v.primary?.displayName ?? null,
-        additionalLineManagers: v.secondary.map((p) => p.displayName),
+      await writeLineManagerSet(db, {
+        userId: targetId,
+        userLabel: target.displayName,
+        current,
+        wanted,
+        actorId: actor.id,
+        notifyPerson: true,
       });
-      await recordAudit(db, {
-        action: 'account.line_managers_changed',
-        entityType: 'User',
-        entityId: targetId,
-        entityLabel: target.displayName,
-        before: names(before),
-        after: names(after),
-      });
-      await notify(db, [targetId], {
-        type: 'LINE_MANAGERS_CHANGED',
-        actorUserId: actor.id,
-      });
-      return after;
+      return this.view(db, targetId);
     });
   }
 }

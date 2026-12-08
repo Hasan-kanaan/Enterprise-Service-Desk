@@ -9,9 +9,15 @@ import { NotificationsListener } from './notifications.listener';
 import { MailModule } from '../auth/mail.module';
 import { NotificationEmailService } from './notification-email.service';
 import { NotificationEmailScheduler } from './notification-email.scheduler';
+import { AccountInvitationEmailService } from './account-invitation-email.service';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
-  imports: [MailModule, JwtModule.register({ secret: jwtConstants.secret })],
+  imports: [
+    MailModule,
+    AuthModule,
+    JwtModule.register({ secret: jwtConstants.secret }),
+  ],
   controllers: [NotificationsController, NotificationUnsubscribeController],
   providers: [
     AuthGuard,
@@ -19,6 +25,7 @@ import { NotificationEmailScheduler } from './notification-email.scheduler';
     NotificationsListener,
     NotificationEmailService,
     NotificationEmailScheduler,
+    AccountInvitationEmailService,
   ],
 })
 export class NotificationsModule {}

@@ -1413,3 +1413,21 @@ button:disabled {
   margin: 0;
   padding: 14px 20px 16px;
 }
+
+/* Account import wizard */
+.import-steps { display: flex; gap: 1rem; list-style: none; padding: 0; margin: 0 0 1rem; font-size: .85rem; color: var(--muted, #6b7280); }
+.import-steps [aria-current='step'] { color: inherit; font-weight: 600; }
+.import-mapping { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .25rem 1rem; }
+.import-summary { font-size: 1rem; margin: 0 0 .75rem; }
+.import-problem-count { color: var(--danger, #b91c1c); }
+.import-preview { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.import-preview th, .import-preview td { text-align: left; vertical-align: top; padding: .45rem .5rem; border-bottom: 1px solid var(--border, #e5e7eb); }
+.import-preview td:first-child { width: 3.5rem; color: var(--muted, #6b7280); }
+.import-preview ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+.import-action { display: inline-block; padding: .05rem .45rem; border-radius: 999px; font-size: .75rem; font-weight: 600; background: color-mix(in srgb, currentColor 12%, transparent); }
+.import-action-create { color: var(--success, #047857); }
+.import-action-update { color: var(--accent, #1d4ed8); }
+.import-action-unchanged { color: var(--muted, #6b7280); }
+.import-action-problem { color: var(--danger, #b91c1c); }
+.import-problems { color: var(--danger, #b91c1c); }
+.table-scroll { overflow-x: auto; max-height: 55vh; overflow-y: auto; }

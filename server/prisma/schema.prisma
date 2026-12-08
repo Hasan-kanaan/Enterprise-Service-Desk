@@ -219,6 +219,26 @@ model NotificationPreference {
   @@id([userId, type])
 }
 
+/// Activation emails for imported accounts, queued in the import transaction
+/// (so they exist only once it commits) and sent by the notification-email
+/// worker. Holds no token: the worker issues one at send time.
+model AccountInvitationEmail {
+  id            Int                     @id @default(autoincrement())
+  userId        Int
+  status        NotificationEmailStatus @default(PENDING)
+  attempts      Int                     @default(0)
+  nextAttemptAt DateTime
+  sentAt        DateTime?
+  lastError     String?                 @db.VarChar(200)
+  createdAt     DateTime                @default(now())
+  createdById   Int?
+  user          User                    @relation("InvitationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy     User?                   @relation("InvitationQueuer", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+  @@index([userId])
+}
+
 model NotificationEmail {
   id             Int                     @id @default(autoincrement())
   notificationId Int                     @unique
@@ -305,6 +325,8 @@ model User {
   lineManagers                      UserLineManager[]                    @relation("LineManagerOf")
   lineReports                       UserLineManager[]                    @relation("LineManagerFor")
   lineManagerLinksCreated           UserLineManager[]                    @relation("LineManagerCreator")
+  invitationEmails                  AccountInvitationEmail[]             @relation("InvitationRecipient")
+  invitationEmailsQueued            AccountInvitationEmail[]             @relation("InvitationQueuer")
 
   @@index([role, status, id])
 }
