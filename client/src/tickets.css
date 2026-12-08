@@ -1365,3 +1365,47 @@ button:disabled {
 .checkbox-field input {
   margin-top: 0.2rem;
 }
+
+/* Support home page. */
+.home-stats {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.stat-link {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+.stat-link:hover,
+.stat-link:focus-visible {
+  border-color: var(--primary, currentColor);
+}
+.stat-alert strong {
+  color: var(--destructive, #dc2626);
+}
+.rating-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.home-grid .panel {
+  margin: 0;
+}
+.rating-card .rating-stars {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+.rating-card strong {
+  margin-bottom: 2px;
+}
+.home-empty {
+  margin: 0;
+  padding: 14px 20px 16px;
+}

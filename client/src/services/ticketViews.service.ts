@@ -10,7 +10,7 @@ export type SavedViewFilters = {
   statuses?: TicketStatus[]
   priorities?: TicketPriority[]
   categoryId?: number
-  sla?: 'overdue' | 'due_soon'
+  sla?: 'overdue' | 'due_soon' | 'due_today'
   rating?: 'low' | 'neutral' | 'high' | 'unrated'
   stale?: boolean
   sort?: TicketSort

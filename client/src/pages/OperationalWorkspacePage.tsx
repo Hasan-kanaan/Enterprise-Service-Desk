@@ -14,7 +14,6 @@ const sortLabels: Record<TicketSort, string> = {
   quiet: 'Longest without activity first',
   priority: 'Highest priority first',
 }
-import { SkeletonState } from '@/components/Skeleton'
 import { RefreshSurface } from '@/components/RefreshSurface'
 import { useCallback, useState } from 'react'
 import { NavLink } from 'react-router-dom'
@@ -22,7 +21,7 @@ import { BulkActionBar } from '@/components/BulkActionBar'
 import { useAppSelector } from '@/hooks/storeHooks'
 import { useResource } from '@/hooks/useResource'
 import { getWorkspace } from '@/services/operations.service'
-import { getTicketSummary, getTicketOptions } from '@/services/tickets.service'
+import { getTicketOptions } from '@/services/tickets.service'
 import { usePagedList, useDebouncedValue } from '@/hooks/usePagedList'
 import { useListFilters } from '@/hooks/useListFilters'
 import { ListContinuation } from '@/components/ListContinuation'
@@ -37,10 +36,8 @@ import {
 import { SubtaskRows } from '@/components/SubtaskUI'
 export function OperationalWorkspacePage({
   view = 'mine',
-  overview = false,
 }: {
   view?: 'intake' | 'mine' | 'team' | 'subtasks'
-  overview?: boolean
 }) {
   const user = useAppSelector((state) => state.auth.user)!
   const manager = user.role === 'MANAGER'
@@ -51,7 +48,7 @@ export function OperationalWorkspacePage({
   const rating = view === 'intake' || view === 'subtasks' ? '' : filters.get('rating')
   const priorities = view === 'subtasks' ? [] : (filters.getMany('priority') as TicketPriority[])
   const sla = view === 'subtasks' ? '' : filters.get('sla')
-  const ticketsView = view !== 'subtasks' && !overview
+  const ticketsView = view !== 'subtasks'
   const sort = ticketsView ? (filters.get('sort') as TicketSort | '') : ''
   const stale = ticketsView && filters.get('stale') === 'true'
   const statuses = ticketsView ? (filters.getMany('status') as TicketStatus[]) : []
@@ -85,13 +82,6 @@ export function OperationalWorkspacePage({
       (signal: AbortSignal) =>
         view === 'subtasks' ? Promise.resolve(null) : getTicketOptions(signal),
       [view],
-    ),
-  )
-  const summary = useResource(
-    useCallback(
-      (signal: AbortSignal) =>
-        overview ? getTicketSummary(signal) : Promise.resolve({ counts: [] }),
-      [overview],
     ),
   )
   const tickets = usePagedList<TicketSummary>(
@@ -134,9 +124,7 @@ export function OperationalWorkspacePage({
       return next
     })
   const allSelected = visible.length > 0 && selected.length === visible.length
-  const title = overview
-    ? 'Support overview'
-    : view === 'intake'
+  const title = view === 'intake'
       ? 'New ticket intake'
       : view === 'team'
         ? 'Led-team tickets'
@@ -152,7 +140,6 @@ export function OperationalWorkspacePage({
     tickets.reload()
     workspace.reload()
     tasks.reload()
-    summary.reload()
   }
   return (
     <RefreshSurface busy={!!(loading && resource.items.length)}><div className="ticket-workspace">
@@ -178,35 +165,10 @@ export function OperationalWorkspacePage({
         {led.length > 0 && <NavLink to="/work/team">Led-team tickets</NavLink>}
         <NavLink to="/work/subtasks">Subtasks</NavLink>
       </nav>
-      {overview && (
-        summary.loading && !summary.data ? <SkeletonState variant="cards" label="Loading operational summary..." /> : (<section className="ticket-stats" aria-label="Operational counts">
-          <div className="stat-card">
-            <span>
-              {manager
-                ? 'Unowned intake'
-                : 'Active assigned and collaborating work'}
-            </span>
-            <strong>{summary.data?.counts[0] ?? '-'}</strong>
-          </div>
-          <div className="stat-card">
-            <span>
-              {manager ? 'My active tickets' : 'Active led-team tickets'}
-            </span>
-            <strong>{summary.data?.counts[1] ?? '-'}</strong>
-          </div>
-          <div className="stat-card">
-            <span>Incomplete subtasks</span>
-            <strong>{summary.data?.counts[2] ?? '-'}</strong>
-          </div>
-        </section>)
-      )}
-      {overview && !!tasks.error && (
-        <ErrorState error={tasks.error} onRetry={tasks.reload} />
-      )}
       <section className="panel">
         <div className="list-heading">
-          <h2>{overview ? 'My active tickets' : title}</h2>
-          {view !== 'intake' && !overview && (
+          <h2>{title}</h2>
+          {view !== 'intake' && (
             <label className="check-option">
               <input
                 type="checkbox"
@@ -239,7 +201,7 @@ export function OperationalWorkspacePage({
                 placeholder="Search by title or ticket number"
               />
             </label>
-            {view !== 'subtasks' && !overview && (
+            {view !== 'subtasks' && (
               <MultiSelectFilter
                 label="Filter by priority"
                 allLabel="All priorities"
@@ -251,7 +213,7 @@ export function OperationalWorkspacePage({
                 }))}
               />
             )}
-            {view !== 'subtasks' && !overview && (
+            {view !== 'subtasks' && (
               <select
                 aria-label="Filter by response target"
                 value={sla}
@@ -260,6 +222,7 @@ export function OperationalWorkspacePage({
                 <option value="">Any due time</option>
                 <option value="overdue">Overdue</option>
                 <option value="due_soon">Due soon</option>
+                <option value="due_today">Due today</option>
               </select>
             )}
             {ticketsView && (
@@ -316,7 +279,7 @@ export function OperationalWorkspacePage({
                   ))}
               </select>
             )}
-            {view !== 'intake' && view !== 'subtasks' && !overview && (
+            {view !== 'intake' && view !== 'subtasks' && (
               <select
                 aria-label="Filter by rating"
                 value={rating}

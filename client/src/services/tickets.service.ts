@@ -8,8 +8,6 @@ import type {
   TicketSummary,
 } from '@/types/tickets'
 
-export const getTicketSummary = async (signal?: AbortSignal) =>
-  (await api.get<{ counts: number[] }>('/tickets/summary', { signal })).data
 export const getRequesterSummary = async (signal?: AbortSignal) =>
   (await api.get<{ counts: number[] }>('/tickets/summary', { signal, params: { queue: 'requests' } })).data
 export const getTicket = async (id: number, signal?: AbortSignal) =>

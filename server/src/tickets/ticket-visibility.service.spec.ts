@@ -4,6 +4,7 @@ import { UserRole } from '../../generated/prisma/client';
 import {
   TicketVisibilityService,
   TicketVisibilityUser,
+  endOfBusinessDay,
 } from './ticket-visibility.service';
 
 const employee = (id: number): TicketVisibilityUser => ({
@@ -345,5 +346,38 @@ describe('TicketVisibilityService', () => {
     expect(count).toHaveBeenCalledWith({
       where: service.buildWhere(manager(30)),
     });
+  });
+});
+
+describe('endOfBusinessDay', () => {
+  it('ends the day at midnight in the business timezone', () => {
+    // 22:30 UTC on 31 Dec is already 1 Jan in Amman (UTC+3).
+    expect(
+      endOfBusinessDay(new Date('2026-12-31T22:30:00Z'), 'Asia/Amman'),
+    ).toEqual(new Date('2027-01-01T21:00:00Z'));
+    expect(
+      endOfBusinessDay(new Date('2026-12-31T20:30:00Z'), 'Asia/Amman'),
+    ).toEqual(new Date('2026-12-31T21:00:00Z'));
+  });
+
+  it('follows daylight saving changes', () => {
+    // New York moves to UTC-4 on 8 March 2026, so that day ends at 04:00 UTC.
+    expect(
+      endOfBusinessDay(new Date('2026-03-08T12:00:00Z'), 'America/New_York'),
+    ).toEqual(new Date('2026-03-09T04:00:00Z'));
+  });
+});
+
+describe('TicketVisibilityService.home', () => {
+  it('is only for agents and managers', async () => {
+    const service = new TicketVisibilityService({} as PrismaService);
+    for (const role of [
+      UserRole.EMPLOYEE,
+      UserRole.ADMIN,
+      UserRole.SUPER_ADMIN,
+    ])
+      await expect(service.home({ id: 1, role })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
   });
 });

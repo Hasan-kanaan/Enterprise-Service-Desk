@@ -37,9 +37,12 @@ export class ListTicketsDto extends ListQuery {
   @IsOptional()
   priorities?: string;
 
-  /** overdue = past due now; due_soon = in the last quarter of its window. */
+  /**
+   * overdue = past due now; due_soon = in the last quarter of its window;
+   * due_today = due before the business day ends (and not paused).
+   */
   @IsOptional()
-  @IsIn(['overdue', 'due_soon'])
+  @IsIn(['overdue', 'due_soon', 'due_today'])
   sla?: string;
 
   /**

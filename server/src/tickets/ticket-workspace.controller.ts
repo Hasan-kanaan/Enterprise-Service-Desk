@@ -96,6 +96,12 @@ export class TicketWorkspaceController {
     };
   }
 
+  /** The support home page: own work at a glance and own 30-day rating. */
+  @Get('home')
+  home(@Req() request: Request) {
+    return this.visibility.home(this.actor(request));
+  }
+
   private async teams(
     db: Prisma.TransactionClient,
     all: boolean,

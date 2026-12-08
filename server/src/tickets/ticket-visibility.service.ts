@@ -13,7 +13,8 @@ import { ListTicketsDto } from './dto/list-tickets.dto';
 import { cycleInclude, mapCycle, mapTicket } from './ticket-response.mapper';
 import { ratingVisibleWhere } from './ticket-rating.service';
 import { presentSubmission, submissionInclude } from './category-forms';
-import { slaSummary } from './sla';
+import { slaSummary, zonedParts, zonedTime } from './sla';
+import { runtimeSettings } from '../settings/runtime-settings';
 import {
   OPERATIONAL_QUEUES,
   afterWhere,
@@ -56,13 +57,30 @@ function parsePriorityFilters(value: string): TicketPriority[] {
   return priorities as TicketPriority[];
 }
 
-/** Active tickets whose current clock is overdue or in its last quarter. */
+/** Midnight at the end of today, as the business timezone counts days. */
+export function endOfBusinessDay(
+  now: Date,
+  timezone = runtimeSettings().businessTimezone,
+) {
+  const today = zonedParts(now, timezone);
+  return zonedTime(today.year, today.month, today.day + 1, 0, timezone);
+}
+
+/**
+ * Active tickets whose current clock is overdue, in its last quarter, or
+ * (due_today) due before the business day ends.
+ */
 function slaFilter(sla?: string): Prisma.TicketWhereInput {
   if (!sla) return {};
   const now = new Date();
   const running = operationalStatuses.filter(
     (status) => status !== 'WAITING_FOR_EMPLOYEE',
   );
+  if (sla === 'due_today')
+    return {
+      status: { in: running },
+      currentDueAt: { gte: now, lt: endOfBusinessDay(now) },
+    };
   if (sla === 'overdue')
     return {
       status: { in: [...operationalStatuses] },
@@ -402,6 +420,68 @@ export class TicketVisibilityService {
           ticket.assignedTeam?.teamLeadId === user.id)) ||
       (user.role === UserRole.MANAGER && ticket.assignedManagerId === user.id);
     return visible ? (ticket.ratings[0]?.score ?? null) : null;
+  }
+
+  /**
+   * The support home page: the person's own active work in a few short
+   * lists with their counts, and their requester rating over 30 days
+   * (tickets they finished as agent, or as responsible manager).
+   */
+  async home(user: TicketVisibilityUser) {
+    if (user.role !== UserRole.AGENT && user.role !== UserRole.MANAGER)
+      throw new ForbiddenException('The work home page is for support staff');
+    const mine = { queue: 'mine', active: 'true' } as const;
+    const section = async (query: ListTicketsDto) => {
+      const [page, count] = await Promise.all([
+        this.listVisible(user, { ...mine, ...query, limit: 5 }),
+        this.prisma.ticket.count({
+          where: this.listWhere(user, { ...mine, ...query }),
+        }),
+      ]);
+      return { count, items: page.items };
+    };
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [open, overdue, dueToday, waiting, recent, intake, rating] =
+      await Promise.all([
+        this.prisma.ticket.count({ where: this.listWhere(user, mine) }),
+        section({ sla: 'overdue' }),
+        section({ sla: 'due_today' }),
+        section({ statuses: 'WAITING_FOR_EMPLOYEE', active: undefined }),
+        section({ sort: 'activity' }),
+        user.role === UserRole.MANAGER
+          ? this.prisma.ticket.count({
+              where: this.listWhere(user, { queue: 'intake', active: 'true' }),
+            })
+          : Promise.resolve(null),
+        this.prisma.ticketRating.aggregate({
+          where: {
+            clearedAt: null,
+            createdAt: { gte: since },
+            cycle:
+              user.role === UserRole.AGENT
+                ? { endingAgentId: user.id }
+                : { endingManagerId: user.id },
+          },
+          _avg: { score: true },
+          _count: { _all: true },
+        }),
+      ]);
+    return {
+      open,
+      intake,
+      overdue,
+      dueToday,
+      waiting,
+      recent,
+      rating: {
+        days: 30,
+        count: rating._count._all,
+        average:
+          rating._avg.score === null
+            ? null
+            : Math.round(rating._avg.score * 100) / 100,
+      },
+    };
   }
 
   async summary(user: TicketVisibilityUser, queue?: string) {

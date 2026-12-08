@@ -69,7 +69,7 @@ export async function operationsVisual(context) {
   console.log('PASS: ISS-066 empty/single/multiple pages, compact footer, URL filters, back/forward, keyboard and error recovery')
 
   for (const [role, id, routes] of [
-    ['MANAGER', 20, [['/dashboard', 'Support overview'], ['/work/tickets', 'Owned network issue'], ['/work/intake', 'VPN intake'], ['/work/tickets/143', 'Internal notes'], ['/work/subtasks', 'Current diagnostics'], ['/work/subtasks/601', 'Update subtask'], ['/analytics', 'Operational overview']]],
+    ['MANAGER', 20, [['/dashboard', 'Your work at a glance'], ['/work/tickets', 'Owned network issue'], ['/work/intake', 'VPN intake'], ['/work/tickets/143', 'Internal notes'], ['/work/subtasks', 'Current diagnostics'], ['/work/subtasks/601', 'Update subtask'], ['/analytics', 'Operational overview']]],
     ['AGENT', 31, [['/work/tickets', 'Owned network issue'], ['/work/tickets/143', 'Internal notes'], ['/work/subtasks', 'Current diagnostics'], ['/work/subtasks/601', 'Update subtask'], ['/work-history', 'Primary Agent']]],
     ['AGENT', 32, [['/work/team', 'Owned network issue'], ['/work/tickets/143', 'Internal notes'], ['/work/subtasks/601', 'Update subtask'], ['/work-history', 'Primary Agent']]],
   ]) {

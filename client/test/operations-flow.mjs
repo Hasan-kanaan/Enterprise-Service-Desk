@@ -312,6 +312,19 @@ function response(request) {
       200,
       { ledTeams: leads(8) ? [{ id: 8, name: 'Network support' }] : [] },
     ]
+  if (path === '/ticket-workspace/home') {
+    const active = tickets.filter(t => visible(t) && !terminal(t))
+    const none = { count: 0, items: [] }
+    return [200, {
+      open: active.length,
+      intake: user.role === 'MANAGER' ? 1 : null,
+      overdue: none,
+      dueToday: none,
+      waiting: none,
+      recent: { count: active.length, items: active.slice(0, 5) },
+      rating: { days: 30, count: 3, average: 4.33 },
+    }]
+  }
   if (path === '/tickets/summary') return [200, { counts: [tickets.filter(t => visible(t) && !terminal(t)).length, 1, 1] }]
   const linksPath = path.match(/^\/tickets\/(\d+)\/links$/)
   if (linksPath) {
@@ -829,7 +842,10 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1050, deviceScaleFactor: 1, mobile: false })
   user = { ...user, id: 20, role: 'MANAGER' }
   await navigate('/dashboard')
-  await waitText('Support overview')
+  await waitText('Your work at a glance')
+  await waitText('Rating of tickets you managed')
+  await waitText('4.3')
+  await waitText('Unowned intake')
   await waitText('Owned network issue')
   await absent('Private infrastructure issue')
   notifications.add(20, 'REQUESTER_MESSAGE', 143)

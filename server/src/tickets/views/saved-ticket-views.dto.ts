@@ -51,7 +51,7 @@ export class SavedViewFiltersDto {
   categoryId?: number;
 
   @IsOptional()
-  @IsIn(['overdue', 'due_soon'])
+  @IsIn(['overdue', 'due_soon', 'due_today'])
   sla?: string;
 
   @IsOptional()

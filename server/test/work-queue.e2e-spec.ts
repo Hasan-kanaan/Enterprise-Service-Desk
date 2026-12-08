@@ -147,6 +147,119 @@ describe('Work queues: sorting, stale flag and saved views', () => {
       .id;
   });
 
+  it('lists work due before the business day ends and builds the home page', async () => {
+    const dueNow = await ticket({
+      priority: 'HIGH',
+      dueInHours: 0.02,
+      createdHoursAgo: 3,
+      activityHoursAgo: 3,
+    });
+    const tomorrow = await ticket({
+      priority: 'LOW',
+      dueInHours: 30,
+      createdHoursAgo: 2,
+      activityHoursAgo: 0.5,
+    });
+    const overdue = await ticket({
+      priority: 'LOW',
+      dueInHours: -2,
+      createdHoursAgo: 5,
+      activityHoursAgo: 5,
+    });
+    const waiting = await ticket({
+      priority: 'MEDIUM',
+      status: 'WAITING_FOR_EMPLOYEE',
+      dueInHours: 0.02,
+      responded: true,
+      createdHoursAgo: 4,
+      activityHoursAgo: 4,
+    });
+    // Waiting pauses the clock, so it is not "due today" even when its date is.
+    expect(await all('agent', { queue: 'mine', sla: 'due_today' })).toEqual([
+      dueNow,
+    ]);
+
+    // A finished cycle rated in the last 30 days counts; old or cleared ratings do not.
+    const rated = async (score: number, daysAgo: number, cleared = false) => {
+      const id = await ticket({
+        priority: 'LOW',
+        status: 'RESOLVED',
+        createdHoursAgo: 900,
+      });
+      const cycle = await db.ticketWorkCycle.findFirstOrThrow({
+        where: { ticketId: id },
+      });
+      await db.ticketWorkCycle.update({
+        where: { id: cycle.id },
+        data: {
+          outcome: 'RESOLVED',
+          endedAt: new Date(),
+          endingAgentId: users.agent.id,
+          endingManagerId: users.manager.id,
+        },
+      });
+      await db.ticketRating.create({
+        data: {
+          ticketId: id,
+          cycleId: cycle.id,
+          score,
+          createdAt: new Date(Date.now() - daysAgo * 24 * HOUR),
+          clearedAt: cleared ? new Date() : null,
+        },
+      });
+    };
+    await rated(4, 2);
+    await rated(5, 10);
+    await rated(1, 40);
+    await rated(1, 1, true);
+
+    type Home = {
+      open: number;
+      intake: number | null;
+      overdue: { count: number; items: Item[] };
+      dueToday: { count: number; items: Item[] };
+      waiting: { count: number; items: Item[] };
+      recent: { count: number; items: Item[] };
+      rating: { days: number; count: number; average: number | null };
+    };
+    const home = async (who: string) =>
+      (
+        await http()
+          .get('/ticket-workspace/home')
+          .set('Authorization', `Bearer ${token(who)}`)
+          .expect(200)
+      ).body as Home;
+    const mine = await home('agent');
+    expect(mine.open).toBe(4);
+    expect(mine.intake).toBeNull();
+    expect(mine.overdue).toEqual({
+      count: 1,
+      items: [expect.objectContaining({ id: overdue })],
+    });
+    expect(mine.dueToday.items.map((item) => item.id)).toEqual([dueNow]);
+    expect(mine.waiting.items.map((item) => item.id)).toEqual([waiting]);
+    expect(mine.recent.items.map((item) => item.id)).toEqual([
+      tomorrow,
+      dueNow,
+      waiting,
+      overdue,
+    ]);
+    expect(mine.rating).toEqual({ days: 30, count: 2, average: 4.5 });
+
+    const managers = await home('manager');
+    expect(managers.intake).toEqual(expect.any(Number));
+    expect(managers.rating).toEqual({ days: 30, count: 2, average: 4.5 });
+    expect((await home('other')).rating).toEqual({
+      days: 30,
+      count: 0,
+      average: null,
+    });
+    await http()
+      .get('/ticket-workspace/home')
+      .set('Authorization', `Bearer ${token('employee')}`)
+      .expect(403);
+  });
+
   it('opens support queues most urgent first and pages without gaps or repeats', async () => {
     const overdue = await ticket({
       priority: 'LOW',
