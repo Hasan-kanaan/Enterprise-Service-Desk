@@ -68,6 +68,14 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
       .post('/ticket-assistance')
       .set('Authorization', `Bearer ${tokens[role]}`)
       .send(body);
+  // Routing suggestions are off by default; these pools are shared with them.
+  let originalRouting: boolean | undefined;
+  const setRouting = (on: boolean) =>
+    db.systemSettings.upsert({
+      where: { id: 1 },
+      create: { id: 1, aiRoutingSuggestions: on },
+      update: { aiRoutingSuggestions: on },
+    });
   const manager = () =>
     request(app.getHttpServer())
       .post(`/tickets/${intake}/ai-suggestions`)
@@ -92,6 +100,9 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
     configureTestSecurity(app);
     await app.init();
     db = app.get(PrismaService);
+    originalRouting = (await db.systemSettings.findUnique({ where: { id: 1 } }))
+      ?.aiRoutingSuggestions;
+    await setRouting(true);
     for (const role of [
       ...Object.values(UserRole),
       'inactive',
@@ -126,6 +137,8 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
           title: 'Synthetic intake',
           description,
           requesterId: users.EMPLOYEE,
+          // AI suggestions need the manager to own the ticket.
+          assignedManagerId: users.MANAGER,
           categoryId: category,
           allRegions: true,
           allDepartments: true,
@@ -151,6 +164,7 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
   });
   afterAll(async () => {
     if (db) {
+      if (originalRouting !== undefined) await setRouting(originalRouting);
       const ids = Object.values(users);
       await db.ticket.deleteMany({ where: { requesterId: { in: ids } } });
       await db.user.deleteMany({ where: { id: { in: ids } } });
@@ -372,7 +386,7 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
     expect(
       (await db.ticket.findUniqueOrThrow({ where: { id: intake } }))
         .assignedManagerId,
-    ).toBeNull();
+    ).toBe(users.MANAGER);
   });
   it('keeps manual creation and idempotency available after negative scope', async () => {
     provider.generateDraft.mockImplementation((input) =>
@@ -452,7 +466,8 @@ describe('Requester ticket assistance (isolated PostgreSQL / HTTP)', () => {
     'isolates %s provider failure',
     async (category) => {
       provider.generateDraft.mockRejectedValue(new AiProviderError(category));
-      await post().expect(503);
+      // The provider's own quota is reported as "try again later".
+      await post().expect(category === 'quota' ? 429 : 503);
       expect(provider.generateDraft).toHaveBeenCalledTimes(1);
     },
   );

@@ -2,6 +2,7 @@ import { MailProvider } from '../src/auth/mail.provider';
 import { FakeMailProvider } from './fake-mail.provider';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { configureTestSecurity } from './security-test-app';
+import { removeFixtures } from './fixture-cleanup';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
@@ -84,6 +85,13 @@ describe('Bulk ticket actions (PostgreSQL and HTTP)', () => {
   });
   afterAll(async () => {
     await app?.close();
+  });
+  afterEach(async () => {
+    await removeFixtures(db, {
+      users: Object.values(users ?? {}).map((user) => user.id),
+      teams: [teamId, otherTeamId],
+      categories: [categoryId],
+    });
   });
   beforeEach(async () => {
     users = {};

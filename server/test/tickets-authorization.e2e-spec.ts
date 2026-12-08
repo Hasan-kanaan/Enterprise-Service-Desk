@@ -1247,10 +1247,15 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         expect.arrayContaining([users.agent.id, users.lead.id]),
       );
       for (const member of members)
+        // Administration only: the account fields admins already manage.
         expect(Object.keys(member).sort()).toEqual([
+          'department',
           'displayName',
+          'email',
           'id',
+          'region',
           'role',
+          'specialties',
           'status',
         ]);
       expect(team).not.toHaveProperty('tickets');
@@ -3056,7 +3061,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       ),
     ).not.toContain(owned.id);
     expect(
-      (await get('/tickets?status=RESOLVED', 'employee')).body.items.map(
+      (await get('/tickets?statuses=RESOLVED', 'employee')).body.items.map(
         (ticket: Pick<Ticket, 'id'>) => ticket.id,
       ),
     ).toContain(owned.id);

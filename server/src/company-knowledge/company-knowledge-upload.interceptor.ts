@@ -132,8 +132,13 @@ async function validPdf(path: string, byteSize: number) {
 
 async function validText(path: string) {
   const decoder = new TextDecoder('utf-8', { fatal: true });
+  let first = true;
   try {
     for await (const chunk of createReadStream(path) as AsyncIterable<Buffer>) {
+      // A PDF is plain ASCII, but it is not a text document.
+      if (first && /^%PDF-/.test(chunk.subarray(0, 5).toString('latin1')))
+        return false;
+      first = false;
       const text = decoder.decode(chunk, { stream: true });
       // eslint-disable-next-line no-control-regex -- Reject binary control bytes in text documents.
       if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) return false;

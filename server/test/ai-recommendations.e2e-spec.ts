@@ -377,17 +377,12 @@ describe('Manager AI recommendations (isolated PostgreSQL / HTTP)', () => {
     expect(input.ticket.description).toContain('assign user 999999');
     expect(input.ticket.title).toContain('[email]');
   });
-  it('allows intake classification without exposing routing candidates or granting edits', async () => {
-    provider.generate.mockImplementation((input) =>
-      Promise.resolve({
-        ...result(input),
-        team: { id: null, ...evidence },
-        agent: { id: null, ...evidence },
-      }),
+  it('refuses suggestions on unowned intake until a manager takes responsibility', async () => {
+    const response = await post('MANAGER', intake).expect(403);
+    expect((response.body as unknown as { message: string }).message).toContain(
+      'Take responsibility',
     );
-    await post('MANAGER', intake).expect(200);
-    expect(provider.generate.mock.calls[0][0].candidates.teams).toEqual([]);
-    expect(provider.generate.mock.calls[0][0].candidates.agents).toEqual([]);
+    expect(provider.generate).not.toHaveBeenCalled();
     await request(app.getHttpServer())
       .patch(`/tickets/${intake}`)
       .set('Authorization', `Bearer ${tokens.MANAGER}`)

@@ -296,11 +296,11 @@ describe('Bounded lists and scoped lookups (PostgreSQL)', () => {
 
   it('combines literal search, category, status, active state and continuation', async () => {
     const result = await page(
-      `/tickets?search=${prefix}%20primary%20needle&status=IN_PROGRESS&active=true&categoryId=${categoryId}&limit=7`,
+      `/tickets?search=${prefix}%20primary%20needle&statuses=IN_PROGRESS&active=true&categoryId=${categoryId}&limit=7`,
     );
     expect(result.items).toHaveLength(7);
     const next = await page(
-      `/tickets?search=${prefix}%20primary%20needle&status=IN_PROGRESS&active=true&categoryId=${categoryId}&limit=7&cursor=${result.nextCursor}`,
+      `/tickets?search=${prefix}%20primary%20needle&statuses=IN_PROGRESS&active=true&categoryId=${categoryId}&limit=7&cursor=${result.nextCursor}`,
     );
     expect(
       next.items.every(
@@ -607,7 +607,13 @@ describe('Bounded lists and scoped lookups (PostgreSQL)', () => {
         );
         expect(result.items.length).toBeLessThanOrEqual(20);
         for (const row of result.items) {
-          expect(Object.keys(row).sort()).toEqual(['displayName', 'id']);
+          // Admin picker: department and specialties help choose people.
+          expect(Object.keys(row).sort()).toEqual([
+            'department',
+            'displayName',
+            'id',
+            'specialties',
+          ]);
           expect(seen.has(row.id)).toBe(false);
           seen.add(row.id);
           const candidate = await db.user.findUniqueOrThrow({

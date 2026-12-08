@@ -18,8 +18,13 @@ import { LocalAttachmentStorage } from '../src/tickets/attachment-storage';
 import { COMPANY_KNOWLEDGE_UPLOAD_LIMIT } from '../src/company-knowledge/company-knowledge-upload.interceptor';
 import { CompanyKnowledgeStorage } from '../src/company-knowledge/company-knowledge.storage';
 
+// The test database keeps earlier runs' documents and identical files are
+// refused as duplicates, so each run uploads its own bytes.
+const run = randomUUID();
+const text = (content: string) => Buffer.from(`${content}\n${run}\n`);
+
 function validPdf() {
-  const prefix = '%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n';
+  const prefix = `%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%${run}-${randomUUID()}\n`;
   const xrefOffset = Buffer.byteLength(prefix);
   return Buffer.from(
     `${prefix}xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
@@ -113,8 +118,15 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
   afterEach(async () => {
     jest.restoreAllMocks();
     const ids = Object.values(users).map((user) => user.id);
+    // Extraction revisions are append-only (a database trigger refuses
+    // deletes), so documents that have one stay, as do the users they name.
     const documents = await db.companyKnowledgeDocument.findMany({
-      where: { versions: { some: { uploadedById: { in: ids } } } },
+      where: {
+        versions: {
+          some: { uploadedById: { in: ids } },
+          none: { extractionRevisions: { some: {} } },
+        },
+      },
       select: {
         id: true,
         versions: { select: { storageKey: true } },
@@ -129,7 +141,14 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
       await db.companyKnowledgeDocument.deleteMany({
         where: { id: { in: documents.map((document) => document.id) } },
       });
-    await db.user.deleteMany({ where: { id: { in: ids } } });
+    await db.user.deleteMany({
+      where: {
+        id: { in: ids },
+        companyKnowledgeUploads: { none: {} },
+        companyKnowledgeApprovals: { none: {} },
+        companyKnowledgeRevisionsCreated: { none: {} },
+      },
+    });
     for (const name of Object.keys(users)) delete users[name];
     await rm(storageDir, { recursive: true, force: true });
   });
@@ -218,12 +237,30 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
     ).expect(201);
     const documentId = first.body.id;
     const firstVersionId = first.body.versions[0].id;
+    // Publishing needs an approved revision (enforced by the database).
+    const revision = await db.companyKnowledgeExtractionRevision.create({
+      data: {
+        versionId: firstVersionId,
+        revisionNumber: 1,
+        text: 'Policy',
+        sourceSha256: 'a'.repeat(64),
+        extractorVersion: 'test',
+        normalizationVersion: 'test',
+        projectionVersion: 'test',
+        provenanceStatus: 'UNAVAILABLE',
+      },
+    });
     await db.companyKnowledgeDocumentVersion.update({
       where: { id: firstVersionId },
-      data: { status: 'PUBLISHED' },
+      data: {
+        status: 'PUBLISHED',
+        approvedExtractionRevisionId: revision.id,
+        approvedById: users.superAdmin.id,
+        approvedAt: new Date(),
+      },
     });
 
-    const replacementBytes = Buffer.from('# Updated policy\n');
+    const replacementBytes = text('# Updated policy');
     const replacement = await upload(
       `/company-knowledge/documents/${documentId}/versions`,
       'superAdmin',
@@ -250,7 +287,7 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
     const created = await upload(
       '/company-knowledge/documents',
       'superAdmin',
-      Buffer.from('Company policy\n'),
+      text('Company policy'),
       'policy.txt',
       'text/plain',
     ).expect(201);
@@ -292,8 +329,8 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
   it('accepts PDF, TXT and Markdown, and rejects DOCX and invalid uploads', async () => {
     const accepted = [
       ['document.pdf', validPdf(), 'application/pdf'],
-      ['plain.txt', Buffer.from('plain text\n'), 'text/plain'],
-      ['notes.md', Buffer.from('# Notes\n'), 'text/markdown'],
+      ['plain.txt', text('plain text'), 'text/plain'],
+      ['notes.md', text('# Notes'), 'text/markdown'],
     ] as const;
     for (const [filename, bytes, contentType] of accepted)
       await upload(
@@ -343,16 +380,19 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
 
   it('cleans the knowledge namespace when database persistence fails', async () => {
     const countBefore = await db.companyKnowledgeDocument.count();
-    jest
+    // Fail every transaction for this upload: the processing worker also
+    // uses transactions and could otherwise take a single mocked failure.
+    const spy = jest
       .spyOn(db, '$transaction')
-      .mockRejectedValueOnce(new Error('simulated persistence failure'));
+      .mockRejectedValue(new Error('simulated persistence failure'));
     await upload(
       '/company-knowledge/documents',
       'superAdmin',
-      Buffer.from('company policy'),
+      text('company policy'),
       'policy.txt',
       'text/plain',
     ).expect(500);
+    spy.mockRestore();
     expect(await db.companyKnowledgeDocument.count()).toBe(countBefore);
     expect(await readdir(join(storageDir, 'company-knowledge'))).toEqual([]);
   });
@@ -385,7 +425,7 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
     const uploaded = await upload(
       '/company-knowledge/documents',
       'superAdmin',
-      Buffer.from('Resolution audit fixture\n'),
+      text('Resolution audit fixture'),
       'resolution-audit.txt',
       'text/plain',
     ).expect(201);

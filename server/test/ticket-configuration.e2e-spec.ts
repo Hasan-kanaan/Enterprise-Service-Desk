@@ -569,6 +569,8 @@ describe('Service desk configuration (focused PostgreSQL and HTTP)', () => {
           ...ticket,
           assignedAgentId: null,
           updatedAt: after.updatedAt,
+          // Losing the assignee counts as activity, so it is not flagged as quiet.
+          lastActivityAt: after.lastActivityAt,
         });
     }
     expect(

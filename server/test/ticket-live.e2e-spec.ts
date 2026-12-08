@@ -2,6 +2,7 @@ import { MailProvider } from '../src/auth/mail.provider';
 import { FakeMailProvider } from './fake-mail.provider';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { configureTestSecurity } from './security-test-app';
+import { removeFixtures } from './fixture-cleanup';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
@@ -108,8 +109,12 @@ describe('Live ticket screens (sockets, PostgreSQL and HTTP)', () => {
   afterAll(async () => {
     await app?.close();
   });
-  afterEach(() => {
+  afterEach(async () => {
     for (const socket of sockets.splice(0)) socket.disconnect();
+    await removeFixtures(db, {
+      users: Object.values(users ?? {}).map((user) => user.id),
+      teams: [teamId],
+    });
   });
   beforeEach(async () => {
     users = {};
