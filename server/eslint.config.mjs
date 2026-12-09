@@ -33,4 +33,23 @@ export default tseslint.config(
       "prettier/prettier": ["error", { endOfLine: "auto" }],
     },
   },
+  {
+    // Application code never imports test helpers (some of them switch off
+    // database safeguards); unit specs next to the code may.
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/*.spec.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/test', '**/test/**'],
+              message: 'Test helpers are for tests only.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 );
