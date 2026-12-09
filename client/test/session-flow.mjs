@@ -241,6 +241,8 @@ async function page(source = '', contextId = null) {
               ? 200
               : 401
         } else if (path === '/profile') body = user
+        else if (path === '/users/profile/line-managers')
+          body = { primary: null, secondary: [] }
         else if (path === '/notifications/unread-count')
           body = { unreadCount: 0 }
         else
