@@ -10,6 +10,7 @@ import { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { jwtConstants } from './auth.constants';
 import { setContextActor } from '../observability/request-context';
+import { MFA_SETUP_REQUIRED_MESSAGE } from './mfa/mfa-messages';
 
 export type AuthenticatedRequest = Request & {
   user?: {
@@ -24,8 +25,17 @@ export type AuthenticatedRequest = Request & {
     status: string;
     sessionVersion: number;
     passwordChangeRequired: boolean;
+    mfaSetupRequired: boolean;
   };
 };
+
+/** What a session that must set up two-step sign-in may still reach. */
+const MFA_SETUP_ROUTES = new Set([
+  'GET /users/profile',
+  'GET /auth/mfa',
+  'POST /auth/mfa/setup',
+  'POST /auth/mfa/setup/confirm',
+]);
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -106,6 +116,7 @@ export class AuthGuard implements CanActivate {
         status: user.status,
         sessionVersion: user.sessionVersion,
         passwordChangeRequired: user.passwordChangeRequired,
+        mfaSetupRequired: session.mfaSetupRequired,
       };
       setContextActor({
         id: user.id,
@@ -122,6 +133,11 @@ export class AuthGuard implements CanActivate {
         )
       )
         throw new ForbiddenException('Change your password before continuing');
+      if (
+        session.mfaSetupRequired &&
+        !MFA_SETUP_ROUTES.has(`${request.method} ${path}`)
+      )
+        throw new ForbiddenException(MFA_SETUP_REQUIRED_MESSAGE);
       return true;
     } catch (error) {
       if (error instanceof ForbiddenException) throw error;

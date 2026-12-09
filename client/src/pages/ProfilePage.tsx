@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { SessionsPanel } from '@/components/SessionsPanel'
 import { NotificationSettingsPanel } from '@/components/NotificationSettingsPanel'
 import { PasswordForm } from '@/components/PasswordForm'
+import { TwoStepPanel } from '@/components/TwoStepPanel'
 import { useState } from 'react'
 import { useAppDispatch, useAppSelector } from '@/hooks/storeHooks'
 import { AdminDialog } from '@/components/AdminDialog'
@@ -141,6 +142,7 @@ export function ProfilePage() {
       )}
       {!user?.passwordChangeRequired && <NotificationSettingsPanel />}
       <PasswordForm />
+      {!user?.passwordChangeRequired && <TwoStepPanel />}
       {!user?.passwordChangeRequired && <SessionsPanel />}
     </div>
   )

@@ -83,7 +83,7 @@ let requesterDenial = false
 const requests = []
 const mutations = []
 const announcements = []
-const settings = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID', autoCloseAfterHours: 72, autoCloseWarningHours: 24, waitingReminderAfterHours: 48, waitingReminderMax: 2, waitingAutoCloseAfterHours: 168, notificationEmailDelaySeconds: 120, helpSearchHourlyLimit: 20, helpSearchDailyLimit: 1000, defaultPriority: 'MEDIUM', slaCriticalResponseMinutes: 60, slaCriticalResolutionMinutes: 480, slaHighResponseMinutes: 240, slaHighResolutionMinutes: 960, slaMediumResponseMinutes: 480, slaMediumResolutionMinutes: 2400, slaLowResponseMinutes: 960, slaLowResolutionMinutes: 4800, slaCriticalAroundClock: true, businessTimezone: 'UTC', businessDays: [1, 2, 3, 4, 5], businessDayStartMinute: 540, businessDayEndMinute: 1020, staleTicketDays: 3, slaManagerEscalationHours: 4, approvalReminderHours: 48, approvalReminderMax: 2, approvalEscalationDays: 5, backupEnabled: true, backupTimeMinute: 120 }
+const settings = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID', autoCloseAfterHours: 72, autoCloseWarningHours: 24, waitingReminderAfterHours: 48, waitingReminderMax: 2, waitingAutoCloseAfterHours: 168, notificationEmailDelaySeconds: 120, helpSearchHourlyLimit: 20, helpSearchDailyLimit: 1000, defaultPriority: 'MEDIUM', slaCriticalResponseMinutes: 60, slaCriticalResolutionMinutes: 480, slaHighResponseMinutes: 240, slaHighResolutionMinutes: 960, slaMediumResponseMinutes: 480, slaMediumResolutionMinutes: 2400, slaLowResponseMinutes: 960, slaLowResolutionMinutes: 4800, slaCriticalAroundClock: true, businessTimezone: 'UTC', businessDays: [1, 2, 3, 4, 5], businessDayStartMinute: 540, businessDayEndMinute: 1020, staleTicketDays: 3, slaManagerEscalationHours: 4, approvalReminderHours: 48, approvalReminderMax: 2, approvalEscalationDays: 5, backupEnabled: true, backupTimeMinute: 120, mfaRequiredManagers: false, mfaRequiredAgents: false, mfaRequiredEmployees: false }
 let backupsStarted = 0
 const systemHealth = () => ({
   checkedAt: new Date().toISOString(),
@@ -1583,6 +1583,10 @@ try {
     assert(!await evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent === 'Save search limits')`), 'no save for locked settings')
     assert(await evaluate(`document.querySelector('[aria-label="Daily database backup"]').disabled`), 'backup switch is read-only for admins')
     assert(await evaluate(`document.querySelector('[aria-label="Start the backup at"]').disabled`), 'backup time is read-only for admins')
+    assert(!await evaluate(`document.querySelector('[aria-label="Require two-step sign-in for agents"]').disabled`), 'admins may require two-step sign-in per role')
+    await evaluate(`document.querySelector('[aria-label="Require two-step sign-in for agents"]').click()`)
+    await until(() => settings.mfaRequiredAgents === true, 'admin required two-step sign-in for agents')
+    settings.mfaRequiredAgents = false
     await fill('[aria-label="Flag tickets with no activity after"]', '5')
     await click('Save ticket timing')
     await until(() => settings.staleTicketDays === 5, 'admin saved a business setting')

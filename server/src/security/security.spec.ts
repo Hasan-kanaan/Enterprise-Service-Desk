@@ -1,3 +1,4 @@
+import { MfaService } from '../auth/mfa/mfa.service';
 import { AccountSecurityService } from '../auth/account-security.service';
 import {
   Body,
@@ -105,6 +106,14 @@ describe('Application HTTP security baseline', () => {
           },
         },
         { provide: UsersService, useValue: users },
+        {
+          // These accounts have no authenticator and none is required.
+          provide: MfaService,
+          useValue: {
+            enabledFor: jest.fn().mockResolvedValue(false),
+            required: jest.fn().mockResolvedValue(false),
+          },
+        },
         {
           provide: JwtService,
           useValue: new JwtService({ secret: 'test-only-explicit-secret' }),

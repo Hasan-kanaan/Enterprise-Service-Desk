@@ -2,6 +2,12 @@ import { AccountSecurityService } from './account-security.service';
 const accountSecurity = {
   issue: jest.fn().mockResolvedValue('SENT'),
 } as unknown as AccountSecurityService;
+import { MfaService } from './mfa/mfa.service';
+// No account in these tests has an authenticator.
+const noMfa = {
+  enabledFor: jest.fn().mockResolvedValue(false),
+  required: jest.fn().mockResolvedValue(false),
+} as unknown as MfaService;
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -21,6 +27,7 @@ describe('AuthService', () => {
       providers: [
         AuthService,
         { provide: AccountSecurityService, useValue: accountSecurity },
+        { provide: MfaService, useValue: noMfa },
         {
           provide: UsersService,
           useValue: {
@@ -82,12 +89,13 @@ describe('AuthService', () => {
       usersService as unknown as UsersService,
       jwtService as unknown as JwtService,
       accountSecurity,
+      noMfa,
     );
 
-    const result = await auth.login({
+    const result = (await auth.login({
       email: 'admin@company.com',
       password: 'StrongPass123!',
-    });
+    })) as Awaited<ReturnType<AuthService['refresh']>>;
 
     expect(result.accessToken).toBe('signed-test-token');
     expect(jwtService.sign).toHaveBeenCalledWith({
@@ -132,6 +140,7 @@ describe('AuthService', () => {
       usersService as unknown as UsersService,
       { sign: jest.fn() } as unknown as JwtService,
       accountSecurity,
+      noMfa,
     );
 
     await expect(
@@ -159,6 +168,7 @@ describe('AuthService', () => {
         usersService as unknown as UsersService,
         {} as unknown as JwtService,
         accountSecurity,
+        noMfa,
       );
 
       await expect(auth.getSetupStatus()).resolves.toEqual({
@@ -173,6 +183,7 @@ describe('AuthService', () => {
       {} as UsersService,
       {} as JwtService,
       { bootstrap } as unknown as AccountSecurityService,
+      noMfa,
     );
     const input = {
       setupSecret: 'wrong',
@@ -210,6 +221,7 @@ describe('AuthService', () => {
       users as unknown as UsersService,
       {} as unknown as JwtService,
       accountSecurity,
+      noMfa,
     );
     const result = await auth.createAccount(UserRole.SUPER_ADMIN, {
       displayName: 'Test Person',
@@ -232,6 +244,7 @@ describe('AuthService', () => {
       { create } as unknown as UsersService,
       {} as unknown as JwtService,
       accountSecurity,
+      noMfa,
     );
     for (const [caller, role] of [
       [UserRole.SUPER_ADMIN, UserRole.SUPER_ADMIN],
@@ -272,6 +285,7 @@ describe('AuthService', () => {
       usersService as unknown as UsersService,
       {} as unknown as JwtService,
       accountSecurity,
+      noMfa,
     );
 
     for (const role of [UserRole.EMPLOYEE, UserRole.AGENT, UserRole.MANAGER]) {
@@ -292,6 +306,7 @@ describe('AuthService', () => {
       { create: jest.fn() } as unknown as UsersService,
       {} as unknown as JwtService,
       accountSecurity,
+      noMfa,
     );
 
     await expect(
@@ -347,6 +362,7 @@ describe('AuthService', () => {
       usersService as unknown as UsersService,
       jwtService as unknown as JwtService,
       accountSecurity,
+      noMfa,
     );
 
     const result = await auth.refresh('valid-refresh-token');
@@ -360,6 +376,7 @@ describe('AuthService', () => {
       expect.any(Date),
       expect.any(String),
       undefined,
+      {},
     );
     expect(usersService.revokeRefreshToken).not.toHaveBeenCalled();
   });
@@ -380,6 +397,7 @@ describe('AuthService', () => {
         verifyAsync: jest.fn().mockResolvedValue({ sub: 1 }),
       } as unknown as JwtService,
       accountSecurity,
+      noMfa,
     );
 
     await expect(auth.refresh('revoked-refresh-token')).rejects.toThrow(
@@ -395,6 +413,7 @@ describe('AuthService', () => {
       usersService as unknown as UsersService,
       {} as unknown as JwtService,
       accountSecurity,
+      noMfa,
     );
 
     await expect(auth.logout('refresh-token')).resolves.toEqual({

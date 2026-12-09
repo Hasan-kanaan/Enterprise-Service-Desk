@@ -1543,3 +1543,13 @@ button:disabled {
     color: #f2b8b8;
   }
 }
+
+/* Two-step sign-in */
+.mfa-setup { display: grid; gap: .9rem; }
+.mfa-qr { width: 12rem; height: 12rem; border: 1px solid var(--border); border-radius: .5rem; background: #fff; }
+.mfa-steps { margin: 0; padding-left: 1.25rem; }
+.mfa-secret { font-size: 1rem; letter-spacing: .05em; word-break: break-all; }
+.mfa-recovery { display: grid; gap: .9rem; }
+.mfa-recovery-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem 1.5rem; margin: 0; padding-left: 1.5rem; font-size: 1rem; }
+.account-mfa { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .8rem; color: var(--muted, #566575); }
+.account-flag.muted { background: color-mix(in srgb, var(--muted, #566575) 14%, transparent); color: var(--muted, #566575); }

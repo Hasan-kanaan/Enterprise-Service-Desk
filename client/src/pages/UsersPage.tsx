@@ -23,6 +23,8 @@ import { MultiSelectFilter } from '@/components/MultiSelectFilter'
 import { CircleCheck, CircleSlash2, Network, Pencil } from 'lucide-react'
 import { LineManagersForm } from '@/components/LineManagersForm'
 import { UserImportWizard } from '@/components/UserImportWizard'
+import { CodeField } from '@/components/TwoStepSetup'
+import { resetUserMfa, setUserMfaRequired, validCode } from '@/services/mfa.service'
 export function UsersPage() {
   const role = useAppSelector((state) => state.auth.user)!.role
   const filters = useListFilters()
@@ -44,6 +46,10 @@ export function UsersPage() {
   const [lineManagersOf, setLineManagersOf] = useState<Account | null>(null)
   const [reports, setReports] = useState<{ manager: string; count: number; people: Reference[] } | null>(null)
   const [sending, setSending] = useState<number | null>(null)
+  const [resettingMfa, setResettingMfa] = useState<Account | null>(null)
+  const [mfaReason, setMfaReason] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
+  const [requiring, setRequiring] = useState<Account | null>(null)
   const [importing, setImporting] = useState(false)
   const [creating, setCreating] = useState(false),
     [target, setTarget] = useState<Account | null>(null)
@@ -215,6 +221,12 @@ export function UsersPage() {
                           {account.lineManagerInactive && (
                             <span className="account-flag">Line manager inactive</span>
                           )}
+                          <span className="account-mfa">
+                            Two-step: {account.mfaEnabled ? 'On' : 'Off'}
+                            {account.mfaRequired && (
+                              <span className={`account-flag${account.mfaEnabled ? ' muted' : ''}`}>Required</span>
+                            )}
+                          </span>
                         </div>
                       </td>
                       <td>
@@ -317,6 +329,24 @@ export function UsersPage() {
                             : 'Resend activation'}
                       </button>
                     )}
+                  {manageableRoles(role).includes(account.role) &&
+                    !['ADMIN', 'SUPER_ADMIN'].includes(account.role) && (
+                      <button className="button secondary" onClick={() => setRequiring(account)}>
+                        {account.mfaRequiredForPerson ? 'Stop requiring two-step sign-in' : 'Require two-step sign-in'}
+                      </button>
+                    )}
+                  {manageableRoles(role).includes(account.role) && account.mfaEnabled && (
+                    <button
+                      className="button secondary"
+                      onClick={() => {
+                        setMfaReason('')
+                        setMfaCode('')
+                        setResettingMfa(account)
+                      }}
+                    >
+                      Reset two-step sign-in
+                    </button>
+                  )}
                   {manageableRoles(role).includes(account.role) && (
                     <button
                       className={`button secondary${account.status === 'ACTIVE' ? ' account-deactivate' : ''}`}
@@ -406,6 +436,48 @@ export function UsersPage() {
             reload()
           }}
         />
+      )}
+      {resettingMfa && (
+        <AdminDialog
+          title={`Reset two-step sign-in for ${resettingMfa.displayName}?`}
+          onClose={() => setResettingMfa(null)}
+          onDone={() => {
+            toast.success('Two-step sign-in was reset')
+            reload()
+          }}
+          valid={mfaReason.trim().length >= 3 && validCode(mfaCode)}
+          submit={() => resetUserMfa(resettingMfa.id, mfaReason.trim(), mfaCode)}
+        >
+          <p className="notice warning">
+            Removes their authenticator and recovery codes and signs them out everywhere.
+            {resettingMfa.mfaRequired ? ' They must set up a new authenticator at their next sign-in.' : ''} They are emailed the reason.
+          </p>
+          <label className="field">
+            Reason
+            <textarea aria-label="Reason for the reset" maxLength={500} value={mfaReason} onChange={(event) => setMfaReason(event.target.value)} placeholder="Lost phone, confirmed by phone call" />
+          </label>
+          <CodeField value={mfaCode} onChange={setMfaCode} label="Code from your own authenticator app" />
+        </AdminDialog>
+      )}
+      {requiring && (
+        <AdminDialog
+          title={`${requiring.mfaRequiredForPerson ? 'Stop requiring' : 'Require'} two-step sign-in for ${requiring.displayName}?`}
+          onClose={() => setRequiring(null)}
+          onDone={() => {
+            toast.success(requiring.mfaRequiredForPerson ? 'No longer required for this person' : 'Two-step sign-in is required for this person')
+            reload()
+          }}
+          submit={() => setUserMfaRequired(requiring.id, !requiring.mfaRequiredForPerson)}
+        >
+          <p>
+            {requiring.mfaRequiredForPerson
+              ? 'Their authenticator stays set up; they may turn it off themselves. The role-wide setting may still require it.'
+              : requiring.mfaEnabled
+                ? 'They already use two-step sign-in and will no longer be able to turn it off.'
+                : 'They will have to set up an authenticator app before they can continue, including in sessions already open.'}{' '}
+            They are emailed.
+          </p>
+        </AdminDialog>
       )}
       {target && (
         <AdminDialog

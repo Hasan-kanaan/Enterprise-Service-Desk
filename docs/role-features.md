@@ -169,7 +169,7 @@ Admins run the organization. **The role gives no access to other people's ticket
 | Approve / skip a stuck approval | ⬜ | Next round, step 4 (admin tools). Audit-logged |
 | "No line manager" filter on the users list | ⬜ | Next round, step 4 (admin tools) |
 | Admin home overview | ⬜ | Next round, step 5 |
-| Sign-in with an authenticator code (MFA, TOTP) | ⬜ | Next round, step 3. Required for ADMIN and SUPER_ADMIN |
+| Sign-in with an authenticator code (MFA, TOTP) | ✅ | Required for ADMIN and SUPER_ADMIN; admins and the super admin can also require it for managers/agents/employees per role (settings) or per person (Accounts). QR setup, 10 recovery codes, replace authenticator, turn off (when not required). Super admin resets anyone below; admins reset the roles they manage (reason + own code, audited, emailed, signs the person out). See README "Two-step sign-in" |
 | Organization: regions, departments, specialties (create, rename, archive) | ✅ | |
 | Teams: create, coverage, members, manager, team lead, specialties, archive | ✅ | |
 | Agent specialties | ✅ | |
@@ -195,8 +195,8 @@ Everything an admin can do, plus:
 | Database backups | ✅ | Daily encrypted `pg_dump` (AES-256-GCM, key from env) to a separate write-only GCS bucket (`daily/` 7 days, Sunday `weekly/` 28 days, by bucket lifecycle rules) or a local folder in development. "Database backup" section on System health (last success, size, next run, red after 26 h, last restore test, `pg_dump` version check, storage estimate with a warning past 4 GB), audited "Back up now", in-app notice and email on failure, status email after each success. Terminal only: `backup:run`, `backup:list`, `backup:restore`, `backup:verify`. Locally `pg_dump`/`pg_restore` run inside the Docker database container (`PG_DOCKER_CONTAINER`); deployments ship the client tools. Attachments and company document files are not backed up |
 | Audit log (everything, including security events) | ✅ | Adds sign-ins, failed sign-ins, sign-outs, session revocations, password changes and resets, technical setting changes, plus IP, session and request ID per entry |
 | Metrics (Prometheus and Grafana) | ⬜ | Optional extra infrastructure; not decided |
-| Transfer ownership: hand the SUPER_ADMIN role to an active ADMIN | ⬜ | Next round, step 4. One transaction (target becomes SUPER_ADMIN, current becomes ADMIN, always exactly one). Password re-entry (plus MFA code once MFA exists), signs out both accounts' other sessions, notifies both, audited |
-| Emergency recovery command `superadmin:recover --email <address>` | ⬜ | Next round, step 4. Server terminal only, no API route. Shows current and new super admin, asks to type the email again; target must be an existing active account; promotes it, demotes the current SUPER_ADMIN to ADMIN, revokes both accounts' sessions, audit entry marked as a server recovery. Documented in the README |
+| Transfer ownership: hand the SUPER_ADMIN role to an active ADMIN | ⬜ | Next round, step 4. One transaction (target becomes SUPER_ADMIN, current becomes ADMIN, always exactly one). Password re-entry plus a fresh MFA code, signs out both accounts' other sessions, notifies both, audited |
+| Emergency recovery command `superadmin:recover --email <address>` | ⬜ | Next round, step 4. Server terminal only, no API route. Also resets the target's MFA, so they set it up again at next sign-in. Shows current and new super admin, asks to type the email again; target must be an existing active account; promotes it, demotes the current SUPER_ADMIN to ADMIN, revokes both accounts' sessions, audit entry marked as a server recovery. Documented in the README |
 | Real SMTP reachability check on the system health page | ⬜ | Next round, step 4 |
 
 ---
@@ -229,7 +229,7 @@ Decided not to build: merging two tickets' conversations into one (linking cover
 | --- | --- | --- |
 | 1 | Dependency audit: server and client findings split into runtime vs dev-only, upgrades/overrides, the rest explained | ✅ Done (server 25 → 5 dev-only, client 19 → 0; see README) |
 | 2 | Backups (database only, separate write-only GCS bucket, Always Free tier) | ✅ Done |
-| 3 | MFA (TOTP) for ADMIN and SUPER_ADMIN | ⬜ |
+| 3 | MFA (TOTP) for ADMIN and SUPER_ADMIN, optional per role/person | ✅ Done |
 | 4 | Admin tools: approve/skip stuck approvals (audited), "No line manager" filter, transfer ownership, emergency recovery command, real SMTP reachability check | ⬜ |
 | 5 | Admin home overview | ⬜ |
 | 6 | Approver "request more information" | ⬜ |

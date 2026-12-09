@@ -39,6 +39,7 @@ export const actionGroups: { value: string; label: string; security?: boolean }[
   { value: 'password', label: 'Passwords', security: true },
   { value: 'setup', label: 'Initial setup', security: true },
   { value: 'backup', label: 'Database backups', security: true },
+  { value: 'mfa', label: 'Two-step sign-in', security: true },
 ]
 
 export const entityTypes: { value: string; label: string }[] = [
@@ -103,6 +104,15 @@ const verbs: Record<string, string> = {
   'knowledge.published': 'published the company document',
   'knowledge.rejected': 'rejected the company document',
   'backup.requested': 'started a manual',
+  'mfa.enabled': 'turned on two-step sign-in',
+  'mfa.replaced': 'replaced their authenticator app',
+  'mfa.disabled': 'turned off two-step sign-in',
+  'mfa.recovery_codes_created': 'created new recovery codes',
+  'mfa.recovery_code_used': 'used a recovery code',
+  'mfa.code_failed': 'entered a wrong two-step code',
+  'mfa.locked': 'had two-step sign-in locked after too many wrong codes',
+  'mfa.reset': 'reset two-step sign-in for',
+  'mfa.requirement_changed': 'changed the two-step sign-in requirement for',
 }
 const selfActions = new Set([
   'account.activated',
@@ -110,6 +120,13 @@ const selfActions = new Set([
   'password.reset_completed',
   'auth.sign_in',
   'auth.sign_out',
+  'mfa.enabled',
+  'mfa.replaced',
+  'mfa.disabled',
+  'mfa.recovery_codes_created',
+  'mfa.recovery_code_used',
+  'mfa.code_failed',
+  'mfa.locked',
 ])
 /** Events with no person behind them read as a sentence on their own. */
 const impersonal = new Set(['auth.sign_in_failed', 'setup.started'])

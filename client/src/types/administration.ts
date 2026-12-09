@@ -14,6 +14,12 @@ export type Account = AuthUser & {
   specialties?: { specialty: Reference }[]
   /** Active, with at least one deactivated line manager. */
   lineManagerInactive?: boolean
+  /** Has a confirmed authenticator. */
+  mfaEnabled?: boolean
+  /** Must use two-step sign-in: role always, role ticked in settings, or this person. */
+  mfaRequired?: boolean
+  /** Required for this person specifically (managers, agents, employees). */
+  mfaRequiredForPerson?: boolean
 }
 export type Team = Reference & {
   scope: 'REGION' | 'GLOBAL'

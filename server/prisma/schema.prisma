@@ -361,6 +361,12 @@ model User {
   updatedAt                         DateTime                             @updatedAt
   sessions                          UserSession[]
   refreshTokens                     RefreshToken[]
+  mfa                               UserMfa?
+  /// Two-step sign-in required for this person (managers, agents and
+  /// employees; admins always need it).
+  mfaRequired                       Boolean                              @default(false)
+  mfaRecoveryCodes                  MfaRecoveryCode[]
+  mfaLoginChallenges                MfaLoginChallenge[]
   region                            Region?                              @relation("UserHomeRegion", fields: [regionId], references: [id], onDelete: SetNull)
   department                        Department?                          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   teamMemberships                   TeamMember[]
@@ -441,16 +447,69 @@ model UserLineManager {
 }
 
 model UserSession {
-  id            String         @id @default(uuid()) @db.Uuid
-  userId        Int
-  createdAt     DateTime       @default(now())
-  lastUsedAt    DateTime       @default(now())
-  revokedAt     DateTime?
-  deviceLabel   String?        @db.VarChar(100)
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  refreshTokens RefreshToken[]
+  id               String         @id @default(uuid()) @db.Uuid
+  userId           Int
+  createdAt        DateTime       @default(now())
+  lastUsedAt       DateTime       @default(now())
+  revokedAt        DateTime?
+  deviceLabel      String?        @db.VarChar(100)
+  /// Set at sign-in for an admin without an authenticator: the session may
+  /// only set one up. Cleared when setup is confirmed in this session.
+  mfaSetupRequired Boolean        @default(false)
+  /// When this session passed the two-step check (null: not asked for one).
+  mfaVerifiedAt    DateTime?
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens    RefreshToken[]
 
   @@index([userId, revokedAt, createdAt])
+}
+
+/// Two-step sign-in (TOTP). Secrets are AES-256-GCM encrypted with
+/// MFA_ENCRYPTION_KEY; the key ID says which key.
+model UserMfa {
+  userId           Int       @id
+  /// The authenticator in use: null until the first one is confirmed.
+  secret           Bytes?
+  confirmedAt      DateTime?
+  /// A new authenticator being set up; the current one stays in use until
+  /// this one is confirmed with a valid code.
+  pendingSecret    Bytes?
+  pendingExpiresAt DateTime?
+  keyId            String    @db.VarChar(32)
+  /// The 30-second time step of the last accepted code: no code is used twice.
+  lastCounter      BigInt?
+  failedCount      Int       @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model MfaRecoveryCode {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  /// HMAC-SHA256 of the normalised code, keyed from MFA_ENCRYPTION_KEY.
+  codeHash  String    @unique @db.Char(64)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
+}
+
+/// The step between a correct password and a correct code. Stored hashed.
+model MfaLoginChallenge {
+  id             Int       @id @default(autoincrement())
+  tokenHash      String    @unique @db.Char(64)
+  userId         Int
+  sessionVersion Int
+  attempts       Int       @default(0)
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
 }
 
 model RefreshToken {
@@ -1458,6 +1517,9 @@ model SystemSettings {
   backupEnabled                 Boolean        @default(true)
   /// When the daily backup starts, in minutes after midnight, business time.
   backupTimeMinute              Int            @default(120)
+  mfaRequiredManagers           Boolean        @default(false)
+  mfaRequiredAgents             Boolean        @default(false)
+  mfaRequiredEmployees          Boolean        @default(false)
   updatedById                   Int?
   updatedAt                     DateTime       @default(now()) @updatedAt
 }

@@ -9,7 +9,7 @@
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
     "test:phone": "node --test test/phone.test.mjs",
-    "test:browser": "node test/employee-flow.mjs && node test/operations-flow.mjs && node test/administration-flow.mjs && node test/session-flow.mjs && node test/administration-flow.mjs --manual-polish"
+    "test:browser": "node test/employee-flow.mjs && node test/operations-flow.mjs && node test/administration-flow.mjs && node test/session-flow.mjs && node test/mfa-flow.mjs && node test/administration-flow.mjs --manual-polish"
   },
   "dependencies": {
     "@hookform/resolvers": "5.9.1",
@@ -25,6 +25,7 @@
     "react-router-dom": "7.18.7",
     "socket.io-client": "^4.8.4",
     "sonner": "2.0.8",
+    "uqr": "0.1.3",
     "zod": "4.6.7"
   },
   "devDependencies": {

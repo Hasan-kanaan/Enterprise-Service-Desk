@@ -23,8 +23,14 @@ const aiSwitches: { key: FeatureKey; label: string; help: string }[] = [
 
 type NumberKey = Exclude<
   keyof SystemSettings,
-  FeatureKey | 'helpSearchMode' | 'backupEnabled' | 'backupTimeMinute' | keyof SlaSettings
+  FeatureKey | 'helpSearchMode' | 'backupEnabled' | 'backupTimeMinute' | MfaRoleKey | keyof SlaSettings
 >
+type MfaRoleKey = 'mfaRequiredManagers' | 'mfaRequiredAgents' | 'mfaRequiredEmployees'
+const mfaRoles: { key: MfaRoleKey; label: string }[] = [
+  { key: 'mfaRequiredManagers', label: 'Managers' },
+  { key: 'mfaRequiredAgents', label: 'Agents' },
+  { key: 'mfaRequiredEmployees', label: 'Employees' },
+]
 type NumberField = { key: NumberKey; label: string; unit: string; min: number; max: number; help: string }
 
 const ticketTimings: NumberField[] = [
@@ -171,6 +177,27 @@ export function SystemSettingsPage() {
               saving={saving}
               onSave={save}
             />
+          </section>
+          <section className="panel" aria-labelledby="mfa-settings">
+            <h2 id="mfa-settings">Two-step sign-in</h2>
+            <p className="muted small">
+              Admins and the super admin always need it. Ticking a role applies at once: people in it without an
+              authenticator must set one up before they can continue. Unticking never removes a set-up authenticator.
+              You can also require it for one person from Accounts.
+            </p>
+            {mfaRoles.map(({ key, label }) => (
+              <label key={key} className="check-option settings-switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label={`Require two-step sign-in for ${label.toLowerCase()}`}
+                  checked={current[key]}
+                  disabled={saving}
+                  onChange={(event) => void save({ [key]: event.target.checked })}
+                />
+                <span><strong>Require for {label.toLowerCase()}</strong></span>
+              </label>
+            ))}
           </section>
           <section className="panel" aria-labelledby="email-settings">
             <h2 id="email-settings">Email</h2>

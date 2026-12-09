@@ -14,6 +14,7 @@ import { RateLimiter } from '../security/rate-limiter';
 import { positiveInteger } from '../security/security.config';
 import { initialSetupSecret } from '../security/security.config';
 import { AccountSecurityService } from './account-security.service';
+import { MfaService } from './mfa/mfa.service';
 import { assertPassword } from './password';
 import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
@@ -45,6 +46,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly accountSecurity: AccountSecurityService,
+    private readonly mfa: MfaService,
   ) {}
 
   async getSetupStatus() {
@@ -155,7 +157,15 @@ export class AuthService {
     }
 
     try {
-      const result = await this.issueTokens(user, undefined, userAgent);
+      // With an authenticator, no session yet: the code step comes first.
+      if (await this.mfa.enabledFor(user.id)) {
+        const challenge = await this.mfa.createChallenge(user);
+        this.loginLimiter.reset(key);
+        return challenge;
+      }
+      const result = await this.issueTokens(user, undefined, userAgent, {
+        setupRequired: await this.mfa.required(user),
+      });
       this.loginLimiter.reset(key);
       return result;
     } catch (error) {
@@ -163,6 +173,23 @@ export class AuthService {
         throw new UnauthorizedException('Invalid credentials');
       throw error;
     }
+  }
+
+  /** The code step of signing in: only now is a session created. */
+  async completeMfaLogin(challenge: string, code: string, userAgent?: string) {
+    const { user, recoveryCodesLeft } = await this.mfa.completeChallenge(
+      challenge,
+      code,
+    );
+    const result = await this.issueTokens(
+      { ...user, role: user.role as UserRole },
+      undefined,
+      userAgent,
+      { verifiedAt: new Date() },
+    );
+    return recoveryCodesLeft === undefined
+      ? result
+      : { ...result, recoveryCodesLeft };
   }
 
   async refresh(refreshToken: string) {
@@ -213,6 +240,7 @@ export class AuthService {
     },
     consumedHash?: string,
     userAgent?: string,
+    mfa: { setupRequired?: boolean; verifiedAt?: Date } = {},
   ) {
     const refreshToken = randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -223,6 +251,7 @@ export class AuthService {
       expiresAt,
       consumedHash,
       userAgent ? deviceDescription(userAgent) : undefined,
+      mfa,
     );
     const accessToken = this.jwtService.sign({
       sub: current.id,
@@ -240,6 +269,7 @@ export class AuthService {
         email: user.email,
         role: user.role,
         passwordChangeRequired: current.passwordChangeRequired,
+        mfaSetupRequired: current.mfaSetupRequired,
       },
     };
   }

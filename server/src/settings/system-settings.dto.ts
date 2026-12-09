@@ -181,6 +181,18 @@ export class UpdateSystemSettingsDto {
   backupEnabled?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  mfaRequiredManagers?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  mfaRequiredAgents?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  mfaRequiredEmployees?: boolean;
+
+  @IsOptional()
   @IsInt()
   @Min(0)
   @Max(1439)

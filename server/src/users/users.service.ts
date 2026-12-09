@@ -1,3 +1,4 @@
+import { mfaRequiredFor, mfaRoleSettings } from '../auth/mfa/mfa-requirement';
 import { manageableRoles } from './account-authority';
 import {
   BadRequestException,
@@ -618,6 +619,7 @@ export class UsersService {
     expiresAt: Date,
     consumedHash?: string,
     deviceLabel?: string,
+    mfa: { setupRequired?: boolean; verifiedAt?: Date } = {},
   ) {
     return serializable(this.prisma, async (db) => {
       const user = await lockUser(db, userId);
@@ -632,6 +634,7 @@ export class UsersService {
           'Account or session is no longer active',
         );
       let sid: string;
+      let mfaSetupRequired = false;
       if (consumedHash) {
         const previous = await db.refreshToken.findUnique({
           where: { tokenHash: consumedHash },
@@ -644,6 +647,7 @@ export class UsersService {
         )
           throw new UnauthorizedException('Invalid or expired refresh token');
         sid = previous.session.id;
+        mfaSetupRequired = previous.session.mfaSetupRequired;
         await db.userSession.updateMany({
           where: { id: sid, lastUsedAt: { lt: new Date(Date.now() - 60000) } },
           data: { lastUsedAt: new Date() },
@@ -660,8 +664,17 @@ export class UsersService {
         if (consumed.count !== 1)
           throw new UnauthorizedException('Invalid or expired refresh token');
       } else {
-        sid = (await db.userSession.create({ data: { userId, deviceLabel } }))
-          .id;
+        mfaSetupRequired = !!mfa.setupRequired;
+        sid = (
+          await db.userSession.create({
+            data: {
+              userId,
+              deviceLabel,
+              mfaSetupRequired,
+              mfaVerifiedAt: mfa.verifiedAt ?? null,
+            },
+          })
+        ).id;
         await recordAudit(db, {
           action: 'auth.sign_in',
           entityType: 'User',
@@ -679,7 +692,7 @@ export class UsersService {
       await db.refreshToken.create({
         data: { userId, tokenHash, expiresAt, sessionId: sid },
       });
-      return { ...user, sid };
+      return { ...user, sid, mfaSetupRequired };
     });
   }
 
@@ -709,6 +722,7 @@ export class UsersService {
 
   async findAll(query: ListUsersDto = {}) {
     const { limit, position, search } = listWindow(query, false);
+    const roleMfa = await mfaRoleSettings(this.prisma);
     const users = await this.prisma.user.findMany({
       where: {
         AND: [
@@ -760,6 +774,8 @@ export class UsersService {
         sessionVersion: true,
         activatedAt: true,
         phoneNumber: true,
+        mfaRequired: true,
+        mfa: { select: { confirmedAt: true } },
         region: { select: { id: true, name: true, archivedAt: true } },
         department: { select: { id: true, name: true, archivedAt: true } },
         lineManagers: {
@@ -771,8 +787,12 @@ export class UsersService {
     });
 
     return listPage(
-      users.map(({ lineManagers, ...user }) => ({
+      users.map(({ lineManagers, mfa, mfaRequired, ...user }) => ({
         ...user,
+        mfaEnabled: !!mfa?.confirmedAt,
+        // Effective: role always, role ticked in settings, or this person.
+        mfaRequired: mfaRequiredFor({ role: user.role, mfaRequired }, roleMfa),
+        mfaRequiredForPerson: mfaRequired,
         lineManagerInactive:
           user.status === 'ACTIVE' && lineManagers.length > 0,
       })),

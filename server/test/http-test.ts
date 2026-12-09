@@ -132,8 +132,13 @@ type WriteBody<P extends string> = P extends
       >
     : P extends '/auth/accounts'
       ? Result<AuthService['createAccount']>
-      : P extends '/auth/login' | '/auth/refresh'
-        ? Omit<Result<AuthService['login']>, 'refreshToken'>
+      : P extends '/auth/login' | '/auth/refresh' | '/auth/login/mfa'
+        ? Omit<Result<AuthService['refresh']>, 'refreshToken'> & {
+            // Login with an authenticator answers with the code step instead.
+            mfaRequired?: true;
+            challenge?: string;
+            recoveryCodesLeft?: number;
+          }
         : P extends
               | `/tickets/${string}/messages${string}`
               | `/tickets/${string}/internal-notes${string}`

@@ -1,3 +1,4 @@
+import { nextCode, setUpMfa } from './mfa-helpers';
 import { MailProvider } from '../src/auth/mail.provider';
 import { FakeMailProvider } from './fake-mail.provider';
 import { Test } from '@nestjs/testing';
@@ -36,10 +37,30 @@ describe('Pre-AI hardening (isolated PostgreSQL schema and HTTP)', () => {
       .post(path)
       .set('Origin', 'http://localhost:3000')
       .set('Authorization', token ? `Bearer ${token}` : '');
+  // Signs in all the way: admins set up an authenticator on first sign-in,
+  // and enter its next code after that.
+  const authenticators = new Map<number, string>();
   const login = async (user: User, value = password) => {
-    const response = await post('/auth/login')
+    let response = await post('/auth/login')
       .send({ email: user.email, password: value })
       .expect(201);
+    const first = response.body as Login & {
+      mfaRequired?: true;
+      challenge?: string;
+      user?: { mfaSetupRequired?: boolean };
+    };
+    if (first.mfaRequired)
+      response = await post('/auth/login/mfa')
+        .send({
+          challenge: first.challenge,
+          code: await nextCode(db, user.id, authenticators.get(user.id)!),
+        })
+        .expect(201);
+    else if (first.user?.mfaSetupRequired)
+      authenticators.set(
+        user.id,
+        (await setUpMfa(post, first.accessToken)).secret,
+      );
     return {
       token: (response.body as Login).accessToken,
       cookie: response.headers['set-cookie'] as unknown as string[],

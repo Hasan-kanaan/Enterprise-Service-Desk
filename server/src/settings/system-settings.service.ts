@@ -13,6 +13,10 @@ import type { UserRole } from '../../generated/prisma/client';
 import { validTimezone } from '../tickets/sla';
 import { recordAudit } from '../audit/audit';
 import {
+  MFA_ROLE_SETTING,
+  syncMfaSetupSessions,
+} from '../auth/mfa/mfa-requirement';
+import {
   RuntimeSettings,
   SETTINGS_DEFAULTS,
   setRuntimeSettings,
@@ -134,6 +138,13 @@ export class SystemSettingsService implements OnModuleInit, OnModuleDestroy {
         create: { id: 1, ...dto, updatedById: actor.id },
         update: { ...dto, updatedById: actor.id },
       });
+      // A role newly (not) required for two-step sign-in: open sessions
+      // follow at once, not at the next sign-in.
+      const changedRoles = Object.entries(MFA_ROLE_SETTING)
+        .filter(([, key]) => dto[key] !== undefined && dto[key] !== before[key])
+        .map(([role]) => role as UserRole);
+      if (changedRoles.length)
+        await syncMfaSetupSessions(db, { roles: changedRoles });
       // The validated DTO carries every field, unset ones as undefined.
       const after = { ...before };
       for (const [key, value] of Object.entries(dto))

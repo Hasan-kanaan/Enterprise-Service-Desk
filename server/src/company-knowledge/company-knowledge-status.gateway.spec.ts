@@ -105,7 +105,12 @@ describe('CompanyKnowledgeStatusGateway', () => {
       secret: jwtConstants.secret,
     });
     expect(findSession).toHaveBeenCalledWith({
-      where: { id: sessionId, userId: 1, revokedAt: null },
+      where: {
+        id: sessionId,
+        userId: 1,
+        revokedAt: null,
+        mfaSetupRequired: false,
+      },
       select: { id: true },
     });
   });
@@ -132,7 +137,12 @@ describe('CompanyKnowledgeStatusGateway', () => {
 
     await expect(connect(socket)).rejects.toThrow('Unauthorized');
     expect(findSession).toHaveBeenCalledWith({
-      where: { id: sessionId, userId: 1, revokedAt: null },
+      where: {
+        id: sessionId,
+        userId: 1,
+        revokedAt: null,
+        mfaSetupRequired: false,
+      },
       select: { id: true },
     });
   });

@@ -30,6 +30,10 @@ export type SystemSettings = FeatureSettings & {
   backupEnabled: boolean
   /** Minutes after midnight, business time. */
   backupTimeMinute: number
+  /** Two-step sign-in for whole roles (admins always need it). */
+  mfaRequiredManagers: boolean
+  mfaRequiredAgents: boolean
+  mfaRequiredEmployees: boolean
 } & SlaSettings
 /** Default priority, response targets (minutes) and business hours. */
 export type SlaSettings = {

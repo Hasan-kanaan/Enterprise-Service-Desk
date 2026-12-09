@@ -1,5 +1,5 @@
 import api, { sessionCoordinator, getApiStatus } from '@/services/api'
-import type { AuthResponse } from '@/types/auth'
+import type { AuthResponse, MfaChallenge } from '@/types/auth'
 
 export type LoginInput = {
   email: string
@@ -14,10 +14,17 @@ export type SetupInput = {
   restart?: boolean
 }
 
+/** Signs in, or answers with the code step when the account has an authenticator. */
 export async function login(input: LoginInput) {
   return sessionCoordinator.login(async () =>
-    (await api.post<AuthResponse>('/auth/login', input)).data,
+    (await api.post<AuthResponse | MfaChallenge>('/auth/login', input)).data,
   )
+}
+
+export async function completeMfaLogin(challenge: string, code: string) {
+  return (await sessionCoordinator.login(async () =>
+    (await api.post<AuthResponse>('/auth/login/mfa', { challenge, code })).data,
+  )) as AuthResponse
 }
 
 export async function setupInitialAdmin(input: SetupInput) {

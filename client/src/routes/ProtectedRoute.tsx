@@ -13,6 +13,8 @@ export function ProtectedRoute({ roles }: { roles?: UserRole[] }) {
       />
     )
   if (user.passwordChangeRequired && location.pathname !== '/profile') return <Navigate to="/profile" replace />
+  if (!user.passwordChangeRequired && user.mfaSetupRequired && location.pathname !== '/two-step-setup')
+    return <Navigate to="/two-step-setup" replace />
   if (roles && !roles.includes(user.role))
     return (
       <div className="panel empty-state">

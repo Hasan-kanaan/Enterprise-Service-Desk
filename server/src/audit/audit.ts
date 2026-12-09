@@ -34,6 +34,15 @@ export const SECURITY_ACTIONS = [
   'password.reset_sent',
   'password.reset_completed',
   'setup.started',
+  'mfa.enabled',
+  'mfa.replaced',
+  'mfa.disabled',
+  'mfa.reset',
+  'mfa.recovery_codes_created',
+  'mfa.recovery_code_used',
+  'mfa.code_failed',
+  'mfa.locked',
+  'mfa.requirement_changed',
 ] as const;
 
 /** Never stored, whatever a caller passes: secrets and noise. */

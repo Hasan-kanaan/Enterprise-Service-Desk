@@ -8,6 +8,8 @@ import { AuthService } from './auth.service';
 import { AuthGuard } from './auth.guard';
 import { ProfileController } from './profile.controller';
 import { RolesGuard } from './roles.guard';
+import { MfaService } from './mfa/mfa.service';
+import { MfaController } from './mfa/mfa.controller';
 import { jwtConstants } from './auth.constants';
 
 @Module({
@@ -19,8 +21,14 @@ import { jwtConstants } from './auth.constants';
       signOptions: { expiresIn: '1h' },
     }),
   ],
-  controllers: [AuthController, ProfileController],
-  providers: [AccountSecurityService, AuthService, AuthGuard, RolesGuard],
-  exports: [AuthGuard, RolesGuard, AccountSecurityService],
+  controllers: [AuthController, ProfileController, MfaController],
+  providers: [
+    AccountSecurityService,
+    AuthService,
+    AuthGuard,
+    RolesGuard,
+    MfaService,
+  ],
+  exports: [AuthGuard, RolesGuard, AccountSecurityService, MfaService],
 })
 export class AuthModule {}

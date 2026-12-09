@@ -16,6 +16,7 @@ import type { Request as ExpressRequest, Response } from 'express';
 import { AuthService } from './auth.service';
 import { AuthGuard } from './auth.guard';
 import { LoginDto } from './dto/login.dto';
+import { MfaLoginDto } from './dto/mfa.dto';
 import { SetupDto } from './dto/setup.dto';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { Roles } from './roles.decorator';
@@ -180,8 +181,31 @@ export class AuthController {
       dto,
       request.headers['user-agent'],
     );
+    if ('mfaRequired' in result) return result;
     this.setRefreshCookie(response, result.refreshToken);
     return { accessToken: result.accessToken, user: result.user };
+  }
+
+  /** The code step after a correct password; only then is a session made. */
+  @Post('login/mfa')
+  async loginMfa(
+    @Body() dto: MfaLoginDto,
+    @Req() request: ExpressRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.completeMfaLogin(
+      dto.challenge,
+      dto.code,
+      request.headers['user-agent'],
+    );
+    this.setRefreshCookie(response, result.refreshToken);
+    return {
+      accessToken: result.accessToken,
+      user: result.user,
+      ...('recoveryCodesLeft' in result
+        ? { recoveryCodesLeft: result.recoveryCodesLeft }
+        : {}),
+    };
   }
 
   @Post('refresh')

@@ -117,3 +117,90 @@ export function passwordChangedEmail() {
       'You received this security notice because the password for your Kino Service Desk account was changed.',
   });
 }
+
+export type MfaNotice =
+  | { kind: 'enabled' }
+  | { kind: 'replaced' }
+  | { kind: 'disabled' }
+  | { kind: 'recovery-codes' }
+  | { kind: 'recovery-code-used'; left: number }
+  | { kind: 'locked'; minutes: number }
+  | { kind: 'reset'; by: string; reason: string }
+  | { kind: 'required'; by: string }
+  | { kind: 'not-required'; by: string };
+
+const MFA_NOTICES: Record<
+  MfaNotice['kind'],
+  (notice: never) => { subject: string; heading: string; introduction: string }
+> = {
+  enabled: () => ({
+    subject: 'Two-step sign-in turned on',
+    heading: 'Two-step sign-in is on',
+    introduction:
+      'Two-step sign-in was turned on for your Kino Service Desk account. Signing in now needs your password and a code from your authenticator app. Keep your recovery codes somewhere safe.',
+  }),
+  replaced: () => ({
+    subject: 'Authenticator app replaced',
+    heading: 'Your authenticator app was replaced',
+    introduction:
+      'A new authenticator app was set up for two-step sign-in on your Kino Service Desk account. Codes from the previous app no longer work.',
+  }),
+  disabled: () => ({
+    subject: 'Two-step sign-in turned off',
+    heading: 'Two-step sign-in is off',
+    introduction:
+      'Two-step sign-in was turned off for your Kino Service Desk account. Signing in now needs only your password.',
+  }),
+  'recovery-codes': () => ({
+    subject: 'New recovery codes created',
+    heading: 'New recovery codes were created',
+    introduction:
+      'New two-step sign-in recovery codes were created for your Kino Service Desk account. The previous codes no longer work.',
+  }),
+  'recovery-code-used': (notice: { left: number }) => ({
+    subject: 'A recovery code was used',
+    heading: 'A recovery code was used to sign in',
+    introduction: `A recovery code was used to sign in to your Kino Service Desk account. ${
+      notice.left === 1
+        ? '1 recovery code is left.'
+        : `${notice.left} recovery codes are left.`
+    } If you no longer have your authenticator app, set up a new one from your profile.`,
+  }),
+  locked: (notice: { minutes: number }) => ({
+    subject: 'Two-step sign-in locked',
+    heading: 'Two-step sign-in is locked',
+    introduction: `Too many wrong two-step sign-in codes were entered for your Kino Service Desk account, so codes are refused for ${notice.minutes} minutes. Someone may know your password: if it was not you, change your password.`,
+  }),
+  required: (notice: { by: string }) => ({
+    subject: 'Two-step sign-in is now required',
+    heading: 'Two-step sign-in is now required for your account',
+    introduction: `${notice.by} made two-step sign-in required for your Kino Service Desk account. If you have not set it up yet, you will be asked to set up an authenticator app before you can continue.`,
+  }),
+  'not-required': (notice: { by: string }) => ({
+    subject: 'Two-step sign-in is no longer required',
+    heading: 'Two-step sign-in is no longer required',
+    introduction: `${notice.by} stopped requiring two-step sign-in for your Kino Service Desk account. If you set it up, it stays on until you turn it off from your profile.`,
+  }),
+  reset: (notice: { by: string; reason: string }) => ({
+    subject: 'Two-step sign-in was reset',
+    heading: 'Your two-step sign-in was reset',
+    introduction: `${notice.by} reset two-step sign-in for your Kino Service Desk account and signed you out everywhere. Reason given: "${notice.reason}". The next time you sign in, set up an authenticator app again if your role requires it.`,
+  }),
+};
+
+export function mfaNoticeEmail(notice: MfaNotice) {
+  const { subject, heading, introduction } = MFA_NOTICES[notice.kind](
+    notice as never,
+  );
+  return {
+    subject,
+    ...securityEmail({
+      heading,
+      introduction,
+      guidance:
+        'If you did not expect this, contact company IT/security immediately.',
+      reason:
+        'You received this security notice because two-step sign-in changed on your Kino Service Desk account.',
+    }),
+  };
+}

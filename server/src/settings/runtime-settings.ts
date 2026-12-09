@@ -39,6 +39,9 @@ export type RuntimeSettings = {
   approvalEscalationDays: number;
   backupEnabled: boolean;
   backupTimeMinute: number;
+  mfaRequiredManagers: boolean;
+  mfaRequiredAgents: boolean;
+  mfaRequiredEmployees: boolean;
 };
 
 export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
@@ -83,6 +86,10 @@ export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
   // Daily database backup at 02:00 business time.
   backupEnabled: true,
   backupTimeMinute: 120,
+  // Two-step sign-in for these roles too (admins always need it).
+  mfaRequiredManagers: false,
+  mfaRequiredAgents: false,
+  mfaRequiredEmployees: false,
 });
 
 let current: RuntimeSettings = { ...SETTINGS_DEFAULTS };

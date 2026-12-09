@@ -84,6 +84,7 @@ api.interceptors.response.use(
       !original ||
       [
         '/auth/login',
+        '/auth/login/mfa',
         '/auth/refresh',
         '/auth/logout',
         '/auth/setup',

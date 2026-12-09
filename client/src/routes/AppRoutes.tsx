@@ -48,6 +48,7 @@ const HelpCenterPage = page(() => import('@/pages/HelpCenterPage'), 'HelpCenterP
 const HelpArticlePage = page(() => import('@/pages/HelpArticlePage'), 'HelpArticlePage')
 const HelpArticleEditorPage = page(() => import('@/pages/HelpArticleEditorPage'), 'HelpArticleEditorPage')
 const NotificationsPage = page(() => import('@/pages/NotificationsPage'), 'NotificationsPage')
+const TwoStepSetupPage = page(() => import('@/pages/TwoStepSetupPage'), 'TwoStepSetupPage')
 
 export function AppRoutes() {
   return (
@@ -59,6 +60,10 @@ export function AppRoutes() {
           <Route path="/unsubscribe" element={<UnsubscribePage />} />
         </Route>
         <Route element={<ProtectedRoute />}>
+          {/* Outside the workspace: nothing else answers until setup is done. */}
+          <Route element={<PublicLayout />}>
+            <Route path="/two-step-setup" element={<TwoStepSetupPage />} />
+          </Route>
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route

@@ -181,11 +181,13 @@ export class SessionCoordinator {
     })
   }
 
-  login(request: () => Promise<AuthResponse>) {
+  /** Publishes the session; any other answer (a code step) is returned as is. */
+  login<T extends object>(request: () => Promise<AuthResponse | T>) {
     return this.exclusive(async () => {
-      const session = await request()
-      if (!this.disposed) this.publish('session', session)
-      return session
+      const result = await request()
+      if (!this.disposed && 'accessToken' in result)
+        this.publish('session', result as AuthResponse)
+      return result
     })
   }
 

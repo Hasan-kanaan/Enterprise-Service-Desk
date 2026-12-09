@@ -78,7 +78,13 @@ export async function authenticateSocketToken(
     throw new UnauthorizedException();
 
   const session = await prisma.userSession.findFirst({
-    where: { id: payload.sid, userId: user.id, revokedAt: null },
+    // A session that must first set up two-step sign-in gets no live events.
+    where: {
+      id: payload.sid,
+      userId: user.id,
+      revokedAt: null,
+      mfaSetupRequired: false,
+    },
     select: { id: true },
   });
   if (!session) throw new UnauthorizedException();
@@ -118,6 +124,7 @@ export async function socketIdentityValidator(
     where: {
       id: { in: [...new Set(identities.map((i) => i.sessionId))] },
       revokedAt: null,
+      mfaSetupRequired: false,
     },
     select: { id: true, userId: true },
   });

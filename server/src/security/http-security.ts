@@ -151,6 +151,7 @@ export function configureHttpSecurity(
       req.method === 'POST' &&
       [
         '/auth/login',
+        '/auth/login/mfa',
         '/auth/refresh',
         '/auth/logout',
         '/auth/setup',
@@ -180,6 +181,7 @@ export function configureHttpSecurity(
         ? (
             {
               '/auth/login': 'login',
+              '/auth/login/mfa': 'login',
               '/auth/refresh': 'refresh',
               '/auth/setup': 'setup',
               '/auth/forgot-password': 'recovery',
