@@ -17,17 +17,10 @@ describe('CompanyKnowledgeController authorization', () => {
     'reject',
     'retrySearchIndex',
   ])('restricts %s to SUPER_ADMIN', (methodName) => {
-    const handler =
-      CompanyKnowledgeController.prototype[
-        methodName as
-          | 'retry'
-          | 'resolveUnknownDoclingAttempt'
-          | 'saveRevision'
-          | 'setFigureReviewed'
-          | 'publish'
-          | 'reject'
-          | 'retrySearchIndex'
-      ];
+    const handler = Object.getOwnPropertyDescriptor(
+      CompanyKnowledgeController.prototype,
+      methodName,
+    )!.value as () => unknown;
     expect(
       reflector.getAllAndOverride<string[]>(ROLES_KEY, [
         handler,

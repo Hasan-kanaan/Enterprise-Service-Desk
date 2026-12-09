@@ -167,6 +167,17 @@ The application manages authentication with JWT access tokens and rotating refre
 
 Authorization is based on explicit role policies and ticket/team relationships, not possession of an identifier or organization membership alone. Keep server secrets out of client `VITE_` variables. Use synthetic data for local evaluation.
 
+### Dependency audit
+
+Both apps are checked with `pnpm audit` (run it inside `server/` and inside `client/`). New versions must pass pnpm's minimum release age; never bypass it. Last reviewed 2026-12-09.
+
+**Temporary overrides** (`server/pnpm-workspace.yaml`):
+
+- `'@prisma/config>effect': 3.22.6`: Prisma 7.10 pins `effect` 3.20.0, which has a slow-regex issue (GHSA-7589-6fvf-x4pw). It runs only in Prisma's config loader (`prisma migrate`/`generate`), never in the running API. **Remove this override once Prisma ships a release that pins `effect` 3.22.1 or later.**
+- `'engine.io-client>ws': 8.23.1`: `engine.io-client` pins `ws ~8.21.0` (GHSA-37g9-w4hg-h9qr). On the server it is used only by the e2e tests through `socket.io-client`. Remove it once `engine.io-client` allows 8.23 or later.
+
+**Accepted findings (server, development tools only):** 5 moderate findings in `glob` (7, 10 and 13) and `minimatch` (9 and 10), pulled in by `@nestjs/cli` 11 (which pins `glob` 13.0.6) and by Jest (`glob` 7 and 10, which have no fixed release). They cover slow pattern expansion, an abort signal not stopping a scan, `ignore` patterns being weaker than expected, and braces in the working folder's path. These tools only scan this repository with patterns written in its own configuration, never user input, and none of them is part of the running API. Fixing them would mean moving to `@nestjs/cli` 12 (a major upgrade) or forcing `minimatch` 11 onto `glob` versions that were not built for it. Revisit when Nest CLI 12 or Jest 31 is adopted.
+
 ## Audit log, logs and monitoring
 
 **Audit log (business history).** Every change to accounts, roles, teams, organization records, categories, tags, routing, settings, announcements, published help articles and company documents is written to the `AuditEvent` table, together with sign-ins, failed sign-ins, sign-outs, session revocations and password changes. Each row records who did it, the action, the record, only the fields that changed (before and after), the time, the session and the request ID. The row is written in the same database transaction as the change: if either fails, both roll back. A database trigger refuses updates, deletes and truncation, the application included. Passwords, tokens and email bodies are never stored. Admins read business history at `/admin/audit-log`; the super admin also sees security events and technical setting changes. Ticket changes stay in each ticket's own history.

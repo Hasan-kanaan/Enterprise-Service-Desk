@@ -50,8 +50,11 @@ describe('NotificationsGateway', () => {
       },
       emit: jest.fn(),
       disconnect: jest.fn(),
-    } as unknown as Socket & { emit: jest.Mock; disconnect: jest.Mock };
-    sockets.set(`s${userId}-${sockets.size}`, socket);
+    } as unknown as Omit<Socket, 'emit' | 'disconnect'> & {
+      emit: jest.Mock;
+      disconnect: jest.Mock;
+    };
+    sockets.set(`s${userId}-${sockets.size}`, socket as unknown as Socket);
     return socket;
   };
 

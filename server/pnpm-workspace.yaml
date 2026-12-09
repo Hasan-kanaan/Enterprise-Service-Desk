@@ -13,3 +13,5 @@ overrides:
   '@prisma/config@7.10.0>deepmerge-ts': 8.0.0
   'prisma@7.10.0>mysql2': 3.23.1
   handlebars: 4.7.10
+  '@prisma/config>effect': 3.22.6
+  'engine.io-client>ws': 8.23.1
