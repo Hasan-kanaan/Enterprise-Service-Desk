@@ -76,7 +76,18 @@ export function analyticsFixture() {
             closed: count,
             reopenedTickets: empty ? 0 : 2,
             reopenEvents: empty ? 0 : 3,
+            declined: empty ? 0 : 2,
+            approverDeclined: empty ? 0 : 1,
           },
+          approvals: {
+            awaitingNow: empty ? 0 : 1,
+            approved: empty ? 0 : 3,
+            declined: empty ? 0 : 1,
+            skippedNoApprover: 0,
+            notRequestedMovedBySupport: 0,
+            medianWaitHours: empty ? null : 6,
+          },
+          declines: empty ? [] : [{ category: 'OUT_OF_SCOPE', count: 2 }],
           resolution: {
             eligibleCycles: count,
             medianHours: empty ? null : 24,
@@ -220,6 +231,10 @@ export async function analyticsBrowser({
       'teams',
       'expertise',
       'ratings',
+      'help',
+      'sla',
+      'approvals',
+      'declines',
     ])
     keys(body.range, ['days', 'from', 'to', 'timezone'])
     keys(body.current, ['open', 'awaitingTeam', 'awaitingAgent', 'statuses'])
@@ -230,7 +245,18 @@ export async function analyticsBrowser({
       'closed',
       'reopenedTickets',
       'reopenEvents',
+      'declined',
+      'approverDeclined',
     ])
+    keys(body.approvals, [
+      'awaitingNow',
+      'approved',
+      'declined',
+      'skippedNoApprover',
+      'notRequestedMovedBySupport',
+      'medianWaitHours',
+    ])
+    body.declines.forEach((row) => keys(row, ['category', 'count']))
     keys(body.resolution, ['eligibleCycles', 'medianHours', 'p90Hours'])
     body.trend.forEach((row) =>
       keys(row, ['date', 'created', 'resolved', 'closed']),
@@ -313,10 +339,10 @@ export async function analyticsBrowser({
     ),
     0,
   )
-  assert(await evaluate(`!!document.querySelector('.status-donut') && document.querySelectorAll('.status-legend tbody tr').length === 5`))
-  assert(await evaluate(`document.querySelector('.status-legend').textContent.includes('Waiting for employee') && !document.querySelector('.analytics-page').textContent.includes('Waiting for you')`))
-  assert.equal(await evaluate(`document.querySelectorAll('.status-legend td:last-child').length`), 5)
-  assert(await evaluate(`[...document.querySelectorAll('.status-legend td:last-child')].every(cell => cell.textContent === '20.0%')`))
+  assert(await evaluate(`!!document.querySelector('.status-donut') && document.querySelectorAll('[aria-label="Open ticket status composition"] .status-legend tbody tr').length === 5`))
+  assert(await evaluate(`document.querySelector('[aria-label="Open ticket status composition"] .status-legend').textContent.includes('Waiting for employee') && !document.querySelector('.analytics-page').textContent.includes('Waiting for you')`))
+  assert.equal(await evaluate(`document.querySelectorAll('[aria-label="Open ticket status composition"] .status-legend td:last-child').length`), 5)
+  assert(await evaluate(`[...document.querySelectorAll('[aria-label="Open ticket status composition"] .status-legend td:last-child')].every(cell => cell.textContent === '20.0%')`))
   assert(await evaluate(`!document.querySelector('.analytics-controls').classList.contains('panel') && ![...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Refresh')`))
   console.log('PASS: compact activity toolbar, open-only donut, exact counts/percentages and neutral waiting label')
   for (const days of ['7', '90']) {
