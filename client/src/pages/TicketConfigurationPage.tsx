@@ -7,7 +7,8 @@ import { AdminDialog } from '@/components/AdminDialog'
 import { ActionMenu } from '@/components/ActionMenu'
 import { ErrorState, LoadingState, EmptyState } from '@/components/TicketUI'
 import type { Reference } from '@/types/administration'
-import { Archive, ArchiveRestore, ListChecks, Pencil } from 'lucide-react'
+import { Archive, ArchiveRestore, ListChecks, Pencil, Stamp } from 'lucide-react'
+import { approvalRuleLabels, type ApprovalRule } from '@/services/approvals.service'
 import {
   CategoryFormEditor,
   type CategoryWithForm,
@@ -29,9 +30,11 @@ export function TicketConfigurationPage() {
   const resource = useResource(load)
   const [action, setAction] = useState<Action | null>(null)
   const [formFor, setFormFor] = useState<CategoryWithForm | null>(null)
+  const [approvalFor, setApprovalFor] = useState<CategoryWithForm | null>(null)
   const reload = () => {
     setAction(null)
     setFormFor(null)
+    setApprovalFor(null)
     resource.reload()
   }
   if (resource.loading && !resource.data)
@@ -96,6 +99,16 @@ export function TicketConfigurationPage() {
                     <Pencil size={16} aria-hidden="true" />
                   </button>
                   <ActionMenu label={`More options for ${catalog === 'categories' ? 'category' : 'tag'} ${record.name}`}>
+                  {catalog === 'categories' && (
+                    <button
+                      className="button secondary"
+                      title={`Approval for ${record.name}`}
+                      onClick={() => setApprovalFor(record as CategoryWithForm)}
+                    >
+                      <Stamp size={16} aria-hidden="true" />
+                      Approval
+                    </button>
+                  )}
                   <button
                     className="button secondary"
                     title={`Edit ${record.name}`}
@@ -135,6 +148,14 @@ export function TicketConfigurationPage() {
           )}
         </section>
       ))}
+      {approvalFor && (
+        <ApprovalDialog
+          key={approvalFor.id}
+          category={approvalFor}
+          onClose={() => setApprovalFor(null)}
+          onReload={reload}
+        />
+      )}
       {formFor && (
         <CategoryFormEditor
           key={formFor.id}
@@ -159,7 +180,57 @@ function formSummary(category: CategoryWithForm) {
   const questions = count
     ? `${count} question${count === 1 ? '' : 's'} (version ${category.form!.version})`
     : 'No request form'
-  return category.hint ? `${questions} · has hint` : questions
+  const parts = [questions]
+  if (category.hint) parts.push('has hint')
+  if (category.approvalRule)
+    parts.push(`needs approval: ${approvalRuleLabels[category.approvalRule].toLowerCase()}`)
+  return parts.join(' · ')
+}
+function ApprovalDialog({
+  category,
+  onClose,
+  onReload,
+}: {
+  category: CategoryWithForm
+  onClose: () => void
+  onReload: () => void
+}) {
+  const [rule, setRule] = useState<ApprovalRule | ''>(category.approvalRule ?? '')
+  return (
+    <AdminDialog
+      title={`Approval for ${category.name}`}
+      submit={() =>
+        api.put(`/ticket-configuration/categories/${category.id}/approval`, {
+          approvalRule: rule || null,
+        })
+      }
+      onClose={onClose}
+      onDone={() => {
+        toast.success('Approval rule saved')
+        onReload()
+      }}
+      onReload={onReload}
+    >
+      <label className="field">
+        <span>Who approves new requests in this category</span>
+        <select value={rule} onChange={(event) => setRule(event.target.value as ApprovalRule | '')}>
+          <option value="">No approval needed</option>
+          {(Object.keys(approvalRuleLabels) as ApprovalRule[]).map((value) => (
+            <option key={value} value={value}>
+              {approvalRuleLabels[value]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="small muted">
+        New requests wait for approval before support sees them, and the
+        response clock starts once approved. With no eligible line manager the
+        requester's department head approves; with neither, the request goes
+        straight to support and its history says why. Requests already
+        submitted keep the rule they were submitted under.
+      </p>
+    </AdminDialog>
+  )
 }
 function ConfigurationDialog({
   action,

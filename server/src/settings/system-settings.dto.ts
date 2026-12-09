@@ -181,4 +181,22 @@ export class UpdateSystemSettingsDto {
   @Min(0)
   @Max(8760)
   slaManagerEscalationHours?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(8760)
+  approvalReminderHours?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  approvalReminderMax?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  approvalEscalationDays?: number;
 }

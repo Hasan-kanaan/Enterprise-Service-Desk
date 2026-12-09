@@ -18,6 +18,8 @@ function page<P = any>(load: () => Promise<Record<string, unknown>>, name: strin
 }
 
 const ReplyTemplatesPage = page(() => import('@/pages/ReplyTemplatesPage'), 'ReplyTemplatesPage')
+const ApprovalsPage = page(() => import('@/pages/ApprovalsPage'), 'ApprovalsPage')
+const ApprovalPage = page(() => import('@/pages/ApprovalsPage'), 'ApprovalPage')
 const LoginPage = page(() => import('@/pages/LoginPage'), 'LoginPage')
 const SetupPage = page(() => import('@/pages/SetupPage'), 'SetupPage')
 const AccountSecurityPage = page(() => import('@/pages/AccountSecurityPage'), 'AccountSecurityPage')
@@ -147,6 +149,8 @@ export function AppRoutes() {
               />
             </Route>
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/approvals" element={<ApprovalsPage />} />
+            <Route path="/approvals/:ticketId" element={<ApprovalPage />} />
             <Route path="/settings" element={<Navigate to="/profile" replace />} />
           </Route>
         </Route>

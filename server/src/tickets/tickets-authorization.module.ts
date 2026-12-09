@@ -53,6 +53,9 @@ import { TicketLiveGateway } from './live/ticket-live.gateway';
 import { TicketLiveListener } from './live/ticket-live.listener';
 import { TicketRatingController } from './ticket-rating.controller';
 import { TicketRatingService } from './ticket-rating.service';
+import { ApprovalsController } from '../approvals/approvals.controller';
+import { ApprovalsService } from '../approvals/approvals.service';
+import { ApprovalRemindersService } from '../approvals/approval-reminders.service';
 @Module({
   imports: [
     JwtModule.register({ secret: jwtConstants.secret }),
@@ -76,8 +79,11 @@ import { TicketRatingService } from './ticket-rating.service';
     TicketOptionsController,
     TicketWorkspaceController,
     TicketRatingController,
+    ApprovalsController,
   ],
   providers: [
+    ApprovalsService,
+    ApprovalRemindersService,
     TicketLinksService,
     BulkTicketActionsService,
     ReplyTemplatesService,

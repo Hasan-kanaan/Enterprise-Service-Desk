@@ -9,15 +9,19 @@ WITH active AS MATERIALIZED (
   SELECT id, "categoryId", "allRegions", "allDepartments", "createdAt" FROM "Ticket"
   WHERE "createdAt" >= ${from} AND "createdAt" < ${to}
 ), resolved AS MATERIALIZED (
-  SELECT "ticketId", "startedAt", "endedAt" FROM "TicketWorkCycle"
-  WHERE outcome IN ('RESOLVED','CLOSED')
-    AND ("closeSource" IS NULL OR "closeSource" NOT IN ('NO_RESPONSE','DUPLICATE'))
-    AND "endedAt" >= ${from} AND "endedAt" < ${to}
+  SELECT w."ticketId", GREATEST(w."startedAt", COALESCE(t."approvedAt", w."startedAt")) AS "startedAt", w."endedAt"
+  FROM "TicketWorkCycle" w JOIN "Ticket" t ON t.id = w."ticketId"
+  WHERE w.outcome IN ('RESOLVED','CLOSED')
+    AND (w."closeSource" IS NULL OR w."closeSource" NOT IN ('NO_RESPONSE','DUPLICATE'))
+    AND w."endedAt" >= ${from} AND w."endedAt" < ${to}
 ), closed AS MATERIALIZED (
   SELECT "closedAt" FROM "TicketWorkCycle" WHERE "closedAt" >= ${from} AND "closedAt" < ${to}
 ), declined AS MATERIALIZED (
-  SELECT "declineCategory" AS category FROM "TicketWorkCycle"
+  SELECT "declineSource" AS source, "declineCategory" AS category FROM "TicketWorkCycle"
   WHERE outcome = 'DECLINED' AND "endedAt" >= ${from} AND "endedAt" < ${to}
+), approvals_decided AS MATERIALIZED (
+  SELECT state, "requestedAt", "decidedAt" FROM "TicketApproval"
+  WHERE state IN ('APPROVED','DECLINED') AND "decidedAt" >= ${from} AND "decidedAt" < ${to}
 ), reopened AS MATERIALIZED (
   SELECT "ticketId" FROM "TicketWorkCycle" WHERE type = 'REOPENED' AND "startedAt" >= ${from} AND "startedAt" < ${to}
 ), facts AS MATERIALIZED (
@@ -103,9 +107,20 @@ SELECT jsonb_build_object(
       FROM unnest(ARRAY['NEW','ASSIGNED','IN_PROGRESS','WAITING_FOR_EMPLOYEE','BLOCKED']) s)),
   'period', jsonb_build_object('created', (SELECT count(*) FROM created), 'resolved', (SELECT count(*) FROM resolved),
     'closed', (SELECT count(*) FROM closed), 'reopenedTickets', (SELECT count(DISTINCT "ticketId") FROM reopened), 'reopenEvents', (SELECT count(*) FROM reopened),
-    'declined', (SELECT count(*) FROM declined)),
+    'declined', (SELECT count(*) FROM declined WHERE source = 'SUPPORT'),
+    'approverDeclined', (SELECT count(*) FROM declined WHERE source = 'APPROVER')),
+  'approvals', jsonb_build_object(
+    'awaitingNow', (SELECT count(*) FROM "TicketApproval" WHERE state = 'PENDING' AND "requestedAt" < ${to}),
+    'approved', (SELECT count(*) FROM approvals_decided WHERE state = 'APPROVED'),
+    'declined', (SELECT count(*) FROM approvals_decided WHERE state = 'DECLINED'),
+    'skippedNoApprover', (SELECT count(*) FROM "TicketApproval" WHERE state = 'SKIPPED' AND "skipReason" = 'NO_APPROVER'
+      AND "requestedAt" >= ${from} AND "requestedAt" < ${to}),
+    'notRequestedMovedBySupport', (SELECT count(*) FROM "TicketApproval" WHERE state = 'SKIPPED' AND "skipReason" = 'MOVED_BY_SUPPORT'
+      AND "requestedAt" >= ${from} AND "requestedAt" < ${to}),
+    'medianWaitHours', (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM ("decidedAt" - "requestedAt")) / 3600)
+      FROM approvals_decided)),
   'declines', (SELECT jsonb_agg(jsonb_build_object('category', c,
-      'count', (SELECT count(*) FROM declined WHERE category::text = c)) ORDER BY ord)
+      'count', (SELECT count(*) FROM declined WHERE source = 'SUPPORT' AND category::text = c)) ORDER BY ord)
     FROM unnest(ARRAY['OUT_OF_SCOPE','NOT_SUPPORTED','AGAINST_POLICY','OTHER']) WITH ORDINALITY AS x(c, ord)),
   'resolution', (SELECT jsonb_build_object('eligibleCycles', count(*),
     'medianHours', percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM ("endedAt" - "startedAt")) / 3600),

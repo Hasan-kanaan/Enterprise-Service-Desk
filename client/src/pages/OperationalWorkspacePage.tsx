@@ -231,7 +231,7 @@ export function OperationalWorkspacePage({
                 allLabel={all ? 'All statuses' : 'Active statuses'}
                 selected={statuses}
                 onChange={(values) => filters.setMany('status', values)}
-                options={ticketStatuses.map((value) => ({
+                options={ticketStatuses.filter((value) => value !== 'PENDING_APPROVAL').map((value) => ({
                   value,
                   label: statusLabels[value],
                 }))}

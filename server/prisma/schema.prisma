@@ -32,9 +32,52 @@ enum TicketWorkCycleOutcome {
   DECLINED
 }
 
-/// Who declined a ticket. APPROVER arrives with approvals.
+/// Who declined a ticket.
 enum DeclineSource {
   SUPPORT
+  APPROVER
+}
+
+/// Who must approve a ticket in a category before support sees it.
+enum ApprovalRule {
+  /// The requester's primary line manager.
+  PRIMARY
+  /// Primary and additional line managers; the first decision wins.
+  ANY
+  /// Primary and additional line managers; everyone must approve.
+  ALL
+}
+
+enum TicketApprovalState {
+  PENDING
+  APPROVED
+  DECLINED
+  WITHDRAWN
+  SKIPPED
+}
+
+enum ApprovalSkipReason {
+  /// No eligible line manager and no department head.
+  NO_APPROVER
+  /// Support moved the ticket into an approval category: approval not requested.
+  MOVED_BY_SUPPORT
+}
+
+enum ApproverSource {
+  LINE_MANAGERS
+  DEPARTMENT_HEAD
+}
+
+enum ApproverSlot {
+  PRIMARY
+  ADDITIONAL
+  DEPARTMENT_HEAD
+  ESCALATION
+}
+
+enum ApproverDecision {
+  APPROVED
+  DECLINED
 }
 
 /// Why a ticket was declined: a fixed list, so analytics can group declines.
@@ -77,6 +120,8 @@ enum TicketStatus {
   CLOSED
   CANCELLED
   DECLINED
+  /// Waiting for line manager approval: no routing, no clock, not open work.
+  PENDING_APPROVAL
 }
 
 enum TicketPriority {
@@ -122,6 +167,21 @@ enum NotificationType {
   LINE_MANAGERS_CHANGED
   /// Support declined the ticket. Always emailed, whatever the preference.
   TICKET_DECLINED
+  /// To an approver: a request needs their decision.
+  APPROVAL_REQUESTED
+  APPROVAL_REMINDER
+  /// To the next line manager up: an approver has not decided in time.
+  APPROVAL_ESCALATED
+  /// To the requester: approved and passed to support.
+  APPROVAL_GRANTED
+  /// To the requester: still waiting and nobody is left to escalate to.
+  APPROVAL_STILL_WAITING
+  /// To pending approvers: the requester cancelled the request.
+  APPROVAL_WITHDRAWN
+  /// To pending approvers: another approver decided it.
+  APPROVAL_DECIDED
+  /// To approvers who approved: support later declined the ticket.
+  APPROVED_TICKET_DECLINED
 }
 
 enum SlaEscalationLevel {
@@ -333,6 +393,9 @@ model User {
   ticketPriorityChanges             TicketPriorityChange[]               @relation("TicketPriorityChanger")
   announcementsCreated              Announcement[]                       @relation("AnnouncementCreator")
   watchedTickets                    TicketWatcher[]                      @relation("TicketWatcherUser")
+  headOfDepartments                 Department[]                         @relation("DepartmentHead")
+  approverRows                      TicketApprover[]                     @relation("TicketApproverUser")
+  recordedApprovals                 TicketApproval[]                     @relation("TicketApprovalRecorder")
   savedTicketViews                  SavedTicketView[]
   replyTemplates                    ReplyTemplate[]                      @relation("ReplyTemplateOwner")
   replyTemplatesEdited              ReplyTemplate[]                      @relation("ReplyTemplateEditor")
@@ -420,6 +483,9 @@ model Department {
   archivedAt        DateTime?
   id                Int                @id @default(autoincrement())
   name              String             @unique @db.VarChar(100)
+  /// Approves when a requester has no eligible line manager. Optional.
+  headUserId        Int?
+  head              User?              @relation("DepartmentHead", fields: [headUserId], references: [id], onDelete: SetNull)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   users             User[]
@@ -522,6 +588,8 @@ model TicketCategory {
   helpArticles     HelpArticle[]
   /// Guidance shown to requesters under the category picker.
   hint             String?                   @db.VarChar(500)
+  /// Null: no approval. Applies to tickets submitted after a change.
+  approvalRule     ApprovalRule?
   formVersions     CategoryFormVersion[]
 }
 
@@ -639,6 +707,9 @@ model Ticket {
   lastActivityAt           DateTime                    @default(now())
   priorityChanges          TicketPriorityChange[]
   watchers                 TicketWatcher[]
+  approvals                TicketApproval[]
+  /// When approval completed; routing and the response clock start here.
+  approvedAt               DateTime?
   createdAt                DateTime                    @default(now())
   updatedAt                DateTime                    @updatedAt
   requester                User                        @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
@@ -1378,6 +1449,9 @@ model SystemSettings {
   /// Hours after the team lead is told about an overdue ticket before its
   /// manager is told too; 0 tells both at once.
   slaManagerEscalationHours     Int            @default(4)
+  approvalReminderHours         Int            @default(48)
+  approvalReminderMax           Int            @default(2)
+  approvalEscalationDays        Int            @default(5)
   updatedById                   Int?
   updatedAt                     DateTime       @default(now()) @updatedAt
 }
@@ -1533,4 +1607,50 @@ model WorkerHeartbeat {
   consecutiveFailures Int       @default(0)
   lastDurationMs      Int?
   updatedAt           DateTime  @default(now()) @updatedAt
+}
+
+/// One approval round for a ticket, or a record that approval was skipped.
+/// At most one is PENDING per ticket (partial unique index).
+model TicketApproval {
+  id           Int                 @id @default(autoincrement())
+  ticketId     Int
+  /// The category's rule when the ticket was submitted (or moved).
+  rule         ApprovalRule
+  state        TicketApprovalState
+  source       ApproverSource?
+  skipReason   ApprovalSkipReason?
+  requestedAt  DateTime            @default(now())
+  decidedAt    DateTime?
+  /// Who moved the ticket into the category (MOVED_BY_SUPPORT).
+  recordedById Int?
+  ticket       Ticket              @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  recordedBy   User?               @relation("TicketApprovalRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  approvers    TicketApprover[]
+
+  @@index([ticketId, id])
+}
+
+/// A person asked to approve, fixed at submission (escalations add rows).
+model TicketApprover {
+  id              Int               @id @default(autoincrement())
+  approvalId      Int
+  userId          Int
+  slot            ApproverSlot
+  askedAt         DateTime
+  decision        ApproverDecision?
+  decidedAt       DateTime?
+  comment         String?           @db.VarChar(2000)
+  remindersSent   Int               @default(0)
+  lastRemindedAt  DateTime?
+  /// Passed to their primary line manager, or the chain ended (requester told).
+  escalatedAt     DateTime?
+  chainEnded      Boolean           @default(false)
+  escalatedFromId Int?
+  approval        TicketApproval    @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  user            User              @relation("TicketApproverUser", fields: [userId], references: [id], onDelete: Restrict)
+  escalatedFrom   TicketApprover?   @relation("ApproverEscalation", fields: [escalatedFromId], references: [id], onDelete: Cascade)
+  escalations     TicketApprover[]  @relation("ApproverEscalation")
+
+  @@unique([approvalId, userId])
+  @@index([userId, decision])
 }

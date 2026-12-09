@@ -28,6 +28,7 @@ export class TicketConfigurationService {
       select: {
         ...select,
         hint: true,
+        approvalRule: true,
         formVersions: {
           orderBy: { version: 'desc' },
           take: 1,
@@ -114,6 +115,35 @@ export class TicketConfigurationService {
     });
     return (await this.list('categories')).find((c) => c.id === id);
   }
+  /** Which line managers must approve new tickets in this category. */
+  async saveApproval(
+    id: number,
+    approvalRule: 'PRIMARY' | 'ANY' | 'ALL' | null,
+    actor: Actor,
+  ) {
+    await serializable(this.prisma, async (db) => {
+      await requireActiveActor(db, actor);
+      await db.$queryRaw`SELECT id FROM "TicketCategory" WHERE id = ${id} FOR UPDATE`;
+      const category = await db.ticketCategory.findUnique({
+        where: { id },
+        select: { name: true, approvalRule: true },
+      });
+      if (!category)
+        throw new NotFoundException('Configuration record not found');
+      if (category.approvalRule === approvalRule) return;
+      await db.ticketCategory.update({ where: { id }, data: { approvalRule } });
+      await recordAudit(db, {
+        action: 'category.approval_changed',
+        entityType: 'Category',
+        entityId: id,
+        entityLabel: category.name,
+        before: { approvalRule: category.approvalRule },
+        after: { approvalRule },
+      });
+    });
+    return (await this.list('categories')).find((c) => c.id === id);
+  }
+
   async write(
     kind: ConfigurationKind,
     id: number | null,

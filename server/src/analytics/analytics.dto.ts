@@ -90,6 +90,20 @@ export interface AnalyticsResponse {
     reopenEvents: number;
     /** Tickets support declined in the period; never counted as resolved. */
     declined: number;
+    /** Tickets declined at line manager approval in the period. */
+    approverDeclined: number;
+  };
+  /** Line manager approval. Decisions count in the period they were made. */
+  approvals: {
+    awaitingNow: number;
+    approved: number;
+    declined: number;
+    /** No eligible line manager or department head: routed without approval. */
+    skippedNoApprover: number;
+    /** Support moved a ticket into an approval category. */
+    notRequestedMovedBySupport: number;
+    /** From submission to decision, for decisions in the period. */
+    medianWaitHours: number | null;
   };
   /** Declines in the period by reason category, in the fixed list's order. */
   declines: {

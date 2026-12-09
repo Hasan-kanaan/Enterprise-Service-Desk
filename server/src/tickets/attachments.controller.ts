@@ -108,7 +108,26 @@ export class AttachmentsController {
           where: { AND: [{ id: ticketId }, access] },
           select: { id: true },
         });
-        if (!ticket) throw new NotFoundException('Attachment not found');
+        // Approvers read the files attached at submission, nothing else.
+        const approver =
+          !ticket && file.ticketId !== null
+            ? await db.ticketApprover.findFirst({
+                where: {
+                  userId: actor.id,
+                  approval: {
+                    ticketId: file.ticketId,
+                    // Files added after the decision are support's business.
+                    OR: [
+                      { decidedAt: null },
+                      { decidedAt: { gte: file.createdAt } },
+                    ],
+                  },
+                },
+                select: { id: true },
+              })
+            : null;
+        if (!ticket && !approver)
+          throw new NotFoundException('Attachment not found');
         return {
           storageKey: file.storageKey,
           filename: file.filename,

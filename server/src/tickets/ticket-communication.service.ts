@@ -264,6 +264,10 @@ export class TicketCommunicationService {
           );
         }
       }
+      if (context.ticket.status === 'PENDING_APPROVAL')
+        throw new ConflictException(
+          'Messages open once the request is approved. Cancel it and submit a new request if something is wrong.',
+        );
       if (!context.canPost || context.cycle?.id !== dto.expectedCycleId)
         throw new ConflictException(
           'Work cycle changed or ended; reload and review before retrying',

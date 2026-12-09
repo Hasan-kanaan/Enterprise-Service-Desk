@@ -321,7 +321,7 @@ export function AnalyticsPage() {
                   'Created in period': data.period.created,
                   'Resolution events': data.period.resolved,
                   'Closure events': data.period.closed,
-                  'Declined in period': data.period.declined,
+                  'Declined by support': data.period.declined,
                 }).map(([label, value]) => (
                   <div className="panel" key={label}>
                     <dt>{label}</dt>
@@ -361,6 +361,33 @@ export function AnalyticsPage() {
               ) : (
                 <p className="muted">No tickets were declined in this period.</p>
               )}
+            </section>
+            <section className="panel analytics-section" aria-labelledby="analytics-approvals">
+              <h2 id="analytics-approvals">Line manager approval</h2>
+              <dl className="analytics-metrics">
+                {Object.entries({
+                  'Waiting for approval now': number(data.approvals.awaitingNow),
+                  'Approved in period': number(data.approvals.approved),
+                  'Declined at approval': number(data.approvals.declined),
+                  'Median wait for a decision':
+                    data.approvals.medianWaitHours === null
+                      ? 'No decisions'
+                      : `${data.approvals.medianWaitHours.toFixed(1)} h`,
+                }).map(([label, value]) => (
+                  <div className="panel" key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="muted">
+                Approval declines are counted here, not under declined by
+                support. {number(data.approvals.skippedNoApprover)} request(s)
+                skipped approval because nobody could approve, and{' '}
+                {number(data.approvals.notRequestedMovedBySupport)} were moved into
+                an approval category by support. Resolution time for approved
+                requests starts at approval.
+              </p>
             </section>
             <section className="panel analytics-section">
               <h2>Volume trend</h2>

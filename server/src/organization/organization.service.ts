@@ -52,7 +52,60 @@ export class OrganizationService {
   }
 
   listDepartments() {
-    return this.prisma.department.findMany({ orderBy: { name: 'asc' } });
+    return this.prisma.department.findMany({
+      orderBy: { name: 'asc' },
+      include: { head: { select: { id: true, displayName: true } } },
+    });
+  }
+
+  /**
+   * The department head approves when a requester has no eligible line
+   * manager. Any active, verified account may be chosen, admins included.
+   */
+  async setDepartmentHead(
+    departmentId: number,
+    userId: number | null,
+    actor: { id: number; role: UserRole; sessionVersion?: number },
+  ) {
+    return serializable(this.prisma, async (db) => {
+      await requireActiveActor(db, actor);
+      await db.$queryRaw`SELECT id FROM "Department" WHERE id = ${departmentId} FOR UPDATE`;
+      const department = await db.department.findUnique({
+        where: { id: departmentId },
+        include: { head: { select: { displayName: true } } },
+      });
+      if (!department) throw new NotFoundException('Department not found');
+      const head = userId === null ? null : await lockUser(db, userId);
+      if (userId !== null && !head)
+        throw new NotFoundException('User not found');
+      if (head && (head.status !== 'ACTIVE' || !head.activatedAt))
+        throw new BadRequestException(
+          'The department head must be an active account',
+        );
+      if (department.headUserId === userId)
+        return this.department(db, departmentId);
+      await db.department.update({
+        where: { id: departmentId },
+        data: { headUserId: userId },
+      });
+      await recordAudit(db, {
+        action: 'department.head_changed',
+        entityType: 'Department',
+        entityId: departmentId,
+        entityLabel: department.name,
+        before: { head: department.head?.displayName ?? null },
+        after: { head: head?.displayName ?? null },
+        ...(userId === null ? {} : { details: { headUserId: userId } }),
+      });
+      return this.department(db, departmentId);
+    });
+  }
+
+  private department(db: Prisma.TransactionClient, id: number) {
+    return db.department.findUniqueOrThrow({
+      where: { id },
+      include: { head: { select: { id: true, displayName: true } } },
+    });
   }
 
   createDepartment(name: string) {

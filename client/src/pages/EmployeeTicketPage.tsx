@@ -32,6 +32,10 @@ import { TicketCommunication } from '@/components/TicketCommunication'
 import { Modal } from '@/components/Modal'
 import { TicketRatingPanel } from '@/components/TicketRatingPanel'
 import { TicketWatchers } from '@/components/TicketWatchers'
+import {
+  PendingApprovalNotice,
+  TicketApprovals,
+} from '@/components/TicketApprovals'
 import { DuplicateNotice } from '@/components/TicketLinks'
 import { ExpectedTimeNotice } from '@/components/ExpectedTime'
 import type { NamedOption, TicketInput } from '@/types/tickets'
@@ -252,6 +256,7 @@ function TicketContent({ id }: { id: number }) {
               </dl>
             </section>
             <TicketWatchers ticket={ticket} canManage={false} onChanged={reload} />
+            <TicketApprovals approvals={ticket.approvals} />
           </aside>
         </div>
       </div></RefreshSurface>
@@ -302,6 +307,9 @@ function TicketContent({ id }: { id: number }) {
           </p>
         </div>
       </header>
+      {ticket.status === 'PENDING_APPROVAL' && (
+        <PendingApprovalNotice approvals={ticket.approvals} />
+      )}
       {ticket.status === 'RESOLVED' && (
         <div className="notice success">
           <Check size={20} />
@@ -325,7 +333,7 @@ function TicketContent({ id }: { id: number }) {
       {ticket.status === 'DECLINED' && ticket.currentCycle && (
         <div className="notice declined-notice" role="status">
           <strong>
-            Declined
+            {ticket.currentCycle.declineSource === 'APPROVER' ? 'Declined at approval' : 'Declined'}
             {ticket.currentCycle.endedBy ? ` by ${ticket.currentCycle.endedBy.displayName}` : ''} on{' '}
             {formatDate(ticket.currentCycle.endedAt)}
             {ticket.currentCycle.declineCategory
@@ -469,6 +477,7 @@ function TicketContent({ id }: { id: number }) {
         </div>
         <aside id="ticket-information" className="detail-aside">
           <TicketWatchers ticket={ticket} canManage onChanged={reload} />
+          <TicketApprovals approvals={ticket.approvals} />
           <section className="panel detail-body">
             <h2>Request information</h2>
             <dl className="metadata-grid">

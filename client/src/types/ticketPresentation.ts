@@ -1,5 +1,6 @@
 import type { DeclineCategory, TicketStatus, WorkCycle } from './tickets'
 export const statusLabels: Record<TicketStatus, string> = {
+  PENDING_APPROVAL: 'Waiting for approval',
   NEW: 'New',
   ASSIGNED: 'Assigned',
   IN_PROGRESS: 'In progress',
@@ -19,7 +20,7 @@ export const declineCategoryLabels: Record<DeclineCategory, string> = {
 export const isTerminal = (status: TicketStatus) =>
   ['RESOLVED', 'CLOSED', 'CANCELLED', 'DECLINED'].includes(status)
 export const canCancel = (status: TicketStatus) =>
-  status === 'NEW' || status === 'ASSIGNED'
+  status === 'NEW' || status === 'ASSIGNED' || status === 'PENDING_APPROVAL'
 export const canReopen = (status: TicketStatus) =>
   status === 'RESOLVED' || status === 'CLOSED'
 export const cycleLabel = (

@@ -5,6 +5,8 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 import { Avatar } from '@/components/Avatar'
 import { useResource } from '@/hooks/useResource'
 import { getWorkspace } from '@/services/operations.service'
+import { getApprovalSummary } from '@/services/approvals.service'
+import { useNotificationChanges } from '@/hooks/useNotificationChanges'
 import {
   ChevronRight,
   LayoutDashboard,
@@ -14,7 +16,7 @@ import {
   Settings,
   Ticket,
   Users,
-  X, BookOpen, Megaphone, MessageSquareText } from 'lucide-react'
+  X, BookOpen, Megaphone, MessageSquareText, Stamp } from 'lucide-react'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -132,8 +134,26 @@ export function AppLayout() {
       [userRole],
     ),
   )
-  const userNavigation = [
+  // Anyone, admins included, can be asked to approve a request.
+  const approvals = useResource(getApprovalSummary)
+  useNotificationChanges(() => void approvals.refresh())
+  const userNavigation: {
+    label: string
+    to: string
+    icon: typeof LayoutDashboard
+    count?: number
+  }[] = [
     { label: 'My Requests', to: '/tickets', icon: Ticket },
+    ...(approvals.data?.asked || location.pathname.startsWith('/approvals')
+      ? [
+          {
+            label: 'Approvals',
+            to: '/approvals',
+            icon: Stamp,
+            count: approvals.data?.pending,
+          },
+        ]
+      : []),
     ...navigation[userRole],
     ...(workspace.data?.ledTeams.length
       ? [{ label: 'Led-team tickets', to: '/work/team', icon: Ticket }]
@@ -165,7 +185,7 @@ export function AppLayout() {
             location.pathname === item.to ||
             location.pathname.startsWith(`${item.to}/`),
         )?.label ?? (location.pathname === '/notifications' ? 'Notifications' : 'Dashboard'))
-  const contextLabel = location.pathname.startsWith('/tickets') ? 'Personal' : viewLabel
+  const contextLabel = location.pathname.startsWith('/tickets') || location.pathname.startsWith('/approvals') ? 'Personal' : viewLabel
   const contextPath = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' ? '/admin' : '/dashboard'
   const breadcrumbs: Breadcrumb[] = []
   if (ticketDetail) {
@@ -229,7 +249,7 @@ export function AppLayout() {
         )}
       </div>
       <nav className="sidebar-nav" aria-label="Main navigation">
-        {userNavigation.map(({ label, to, icon: Icon }, index) => (
+        {userNavigation.map(({ label, to, icon: Icon, count }, index) => (
           <div key={to}>
             {index === 0 && <p className="nav-section-label">Personal</p>}
             {index === 1 && userRole !== 'EMPLOYEE' && (
@@ -239,6 +259,7 @@ export function AppLayout() {
               aria-current={to === ticketOriginPath ? 'page' : undefined}
               className={`nav-item ${to === ticketOriginPath ? 'active' : ''}`}>
               <Icon size={17} aria-hidden="true" />{label}
+              {!!count && <span className="nav-count" aria-label={`${count} waiting`}>{count}</span>}
             </Link> : <NavLink
               end={to === '/admin'}
               to={to}
@@ -249,6 +270,7 @@ export function AppLayout() {
             >
               <Icon size={17} aria-hidden="true" />
               {label}
+              {!!count && <span className="nav-count" aria-label={`${count} waiting`}>{count}</span>}
             </NavLink>}
           </div>
         ))}

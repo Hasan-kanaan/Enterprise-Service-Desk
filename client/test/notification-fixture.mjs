@@ -26,6 +26,9 @@ export function notificationFixture() {
     respond(request, userId) {
       const url = new URL(request.url)
       const path = url.pathname
+      // The navigation asks whether this person has approvals to show.
+      if (path === '/approvals/summary')
+        return [200, { pending: 0, asked: false }]
       if (!path.startsWith('/notifications')) return null
       if (path === '/notifications/unsubscribe' && request.method === 'POST') {
         const body = JSON.parse(request.postData ?? '{}')

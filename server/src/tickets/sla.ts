@@ -203,6 +203,8 @@ function warnAt(start: Date, due: Date) {
 type SlaTicket = {
   priority: TicketPriority;
   createdAt: Date;
+  /** Set once line manager approval completes; starts the response clock. */
+  approvedAt?: Date | null;
   firstRespondedAt: Date | null;
   resolutionClockStartedAt: Date | null;
   slaPausedMinutes: number;
@@ -217,10 +219,12 @@ export function dueTimes(ticket: SlaTicket, settings = runtimeSettings()) {
     resolutionStart,
     t.resolution + ticket.slaPausedMinutes,
   );
-  const firstResponseDueAt = c.add(ticket.createdAt, t.response);
+  // After an approval, the response clock starts when it was approved.
+  const responseStart = ticket.approvedAt ?? ticket.createdAt;
+  const firstResponseDueAt = c.add(responseStart, t.response);
   return {
     firstResponseDueAt,
-    firstResponseWarnAt: warnAt(ticket.createdAt, firstResponseDueAt),
+    firstResponseWarnAt: warnAt(responseStart, firstResponseDueAt),
     resolutionClockStartedAt: resolutionStart,
     resolutionDueAt,
     resolutionWarnAt: warnAt(resolutionStart, resolutionDueAt),

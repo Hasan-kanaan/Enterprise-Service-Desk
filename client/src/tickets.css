@@ -284,6 +284,7 @@ button:disabled {
   background: #e4f4f7;
   color: #116b7c;
 }
+.status-pending_approval,
 .status-waiting_for_employee,
 .status-blocked {
   background: #fff5df;
@@ -704,6 +705,7 @@ button:disabled {
     background: #173b43;
     color: #8ad5df;
   }
+  .status-pending_approval,
   .status-waiting_for_employee,
   .status-blocked {
     background: #42351c;
@@ -1439,3 +1441,105 @@ button:disabled {
 .import-action-problem { color: var(--danger, #b91c1c); }
 .import-problems { color: var(--danger, #b91c1c); }
 .table-scroll { overflow-x: auto; max-height: 55vh; overflow-y: auto; }
+
+/* Line manager approval */
+.nav-count {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+.approval-list,
+.approver-list,
+.approval-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.approval-list li {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+}
+.approval-list li p {
+  margin: 4px 0 8px;
+}
+.approver-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.approver-list li:first-child {
+  border-top: 0;
+}
+.approver-list li p {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+}
+.approver-decision {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.approver-approved {
+  color: #23744f;
+}
+.approver-declined {
+  color: #9b2c2c;
+}
+.approval-state {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.approval-pending {
+  background: #fff5df;
+  color: #906014;
+}
+.approval-approved {
+  background: #e7f6ee;
+  color: #23744f;
+}
+.approval-declined {
+  background: #fdecec;
+  color: #9b2c2c;
+}
+.approval-round + .approval-round {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.approval-files li {
+  padding: 4px 0;
+}
+:root[data-theme=dark] {
+  .approval-pending {
+    background: #42351c;
+    color: #e8c279;
+  }
+  .approval-approved,
+  .approver-approved {
+    background: #1c382e;
+    color: #9ed9b8;
+  }
+  .approver-approved {
+    background: none;
+  }
+  .approval-declined {
+    background: #4a2222;
+    color: #f2b8b8;
+  }
+  .approver-declined {
+    color: #f2b8b8;
+  }
+}

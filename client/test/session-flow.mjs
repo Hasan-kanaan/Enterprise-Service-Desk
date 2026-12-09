@@ -243,6 +243,8 @@ async function page(source = '', contextId = null) {
         } else if (path === '/profile') body = user
         else if (path === '/users/profile/line-managers')
           body = { primary: null, secondary: [] }
+        else if (path === '/approvals/summary')
+          body = { pending: 0, asked: false }
         else if (path === '/notifications/unread-count')
           body = { unreadCount: 0 }
         else

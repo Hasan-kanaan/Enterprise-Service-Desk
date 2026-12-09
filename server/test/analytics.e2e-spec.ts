@@ -54,6 +54,15 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       'help',
       'sla',
       'declines',
+      'approvals',
+    ]);
+    exactKeys(body.approvals, [
+      'awaitingNow',
+      'approved',
+      'declined',
+      'skippedNoApprover',
+      'notRequestedMovedBySupport',
+      'medianWaitHours',
     ]);
     expect(body.declines.map((row) => row.category)).toEqual([
       'OUT_OF_SCOPE',
@@ -128,6 +137,7 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       'reopenedTickets',
       'reopenEvents',
       'declined',
+      'approverDeclined',
     ]);
     exactKeys(body.resolution, ['eligibleCycles', 'medianHours', 'p90Hours']);
     for (const row of body.trend)
@@ -529,6 +539,7 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       reopenedTickets: 1,
       reopenEvents: 2,
       declined: 0,
+      approverDeclined: 0,
     });
     expect(data.trend.reduce((sum, row) => sum + row.created, 0)).toBe(7);
     expect(data.trend.reduce((sum, row) => sum + row.resolved, 0)).toBe(3);
@@ -629,6 +640,7 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       reopenedTickets: 0,
       reopenEvents: 0,
       declined: 0,
+      approverDeclined: 0,
     });
     expect(empty.resolution).toEqual({
       eligibleCycles: 0,

@@ -18,7 +18,19 @@ type EmailNotification = {
   watching?: boolean;
   /** Why support declined, for TICKET_DECLINED emails. Fixed labels only. */
   declineCategory?: DeclineCategory | null;
+  /** Who declined, for TICKET_DECLINED wording. */
+  declineSource?: 'SUPPORT' | 'APPROVER' | null;
 };
+
+/** Notifications for approvers: they open the approval page, not the ticket. */
+export const APPROVER_TYPES: readonly NotificationType[] = [
+  'APPROVAL_REQUESTED',
+  'APPROVAL_REMINDER',
+  'APPROVAL_ESCALATED',
+  'APPROVAL_WITHDRAWN',
+  'APPROVAL_DECIDED',
+  'APPROVED_TICKET_DECLINED',
+];
 
 export const DECLINE_CATEGORY_LABELS: Record<DeclineCategory, string> = {
   OUT_OF_SCOPE: 'Out of scope',
@@ -44,6 +56,8 @@ export const REQUESTER_TICKET_TYPES: readonly NotificationType[] = [
   'WATCHER_ADDED',
   'CLOSED_DUPLICATE',
   'TICKET_DECLINED',
+  'APPROVAL_GRANTED',
+  'APPROVAL_STILL_WAITING',
 ];
 
 /** Wording for someone following a ticket they did not request. */
@@ -70,7 +84,11 @@ function watchingSummary(n: EmailNotification) {
     case 'CLOSED_DUPLICATE':
       return `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was closed as a duplicate of another ticket.`;
     case 'TICKET_DECLINED':
-      return `Support declined ${ticket}, which you follow${declinedAs(n)}. Open it to read why.`;
+      return n.declineSource === 'APPROVER'
+        ? `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was declined at approval. Open it to read why.`
+        : `Support declined ${ticket}, which you follow${declinedAs(n)}. Open it to read why.`;
+    case 'APPROVAL_GRANTED':
+      return `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was approved and passed to support.`;
     default:
       return `There is an update on ${ticket}, which you follow.`;
   }
@@ -119,7 +137,31 @@ export function notificationSummary(n: EmailNotification) {
     case 'CLOSED_DUPLICATE':
       return `Ticket #${n.ticketId} was closed because the same issue is already being handled in another ticket. You now follow that ticket and will get its updates.`;
     case 'TICKET_DECLINED':
-      return `Support declined ticket #${n.ticketId}${declinedAs(n)}. Open the ticket to read why. If you still need help, you can raise a new request.`;
+      return n.declineSource === 'APPROVER'
+        ? `Ticket #${n.ticketId} was declined at approval. Open the ticket to read why. If you still need help, you can raise a new request.`
+        : `Support declined ticket #${n.ticketId}${declinedAs(n)}. Open the ticket to read why. If you still need help, you can raise a new request.`;
+    case 'APPROVAL_REQUESTED':
+      return actor
+        ? `${actor} asked for your approval on ${ticket}.`
+        : `${ticket[0].toUpperCase()}${ticket.slice(1)} needs your approval.`;
+    case 'APPROVAL_REMINDER':
+      return `Reminder: ${ticket} is still waiting for your approval.`;
+    case 'APPROVAL_ESCALATED':
+      return `${ticket[0].toUpperCase()}${ticket.slice(1)} has waited too long for approval and was passed to you.`;
+    case 'APPROVAL_GRANTED':
+      return actor
+        ? `${actor} approved ${ticket}. It is now with support.`
+        : `${ticket[0].toUpperCase()}${ticket.slice(1)} was approved. It is now with support.`;
+    case 'APPROVAL_STILL_WAITING':
+      return `${ticket[0].toUpperCase()}${ticket.slice(1)} is still waiting for approval and there is nobody else to ask. Contact your line manager, or cancel it.`;
+    case 'APPROVAL_WITHDRAWN':
+      return actor
+        ? `${actor} cancelled ${ticket}, so it no longer needs your approval.`
+        : `${ticket[0].toUpperCase()}${ticket.slice(1)} was cancelled and no longer needs your approval.`;
+    case 'APPROVAL_DECIDED':
+      return `${ticket[0].toUpperCase()}${ticket.slice(1)} no longer needs your decision: another approver decided it.`;
+    case 'APPROVED_TICKET_DECLINED':
+      return `Support declined ${ticket}, which you approved.`;
     case 'LOW_RATING':
       return actor
         ? `${actor} gave ${ticket} a low rating. It may need a follow-up.`
@@ -139,6 +181,8 @@ export function notificationSummary(n: EmailNotification) {
 
 /** Same routing as the web client's notification links. */
 export function notificationPath(n: EmailNotification, role: UserRole) {
+  if (n.ticketId && APPROVER_TYPES.includes(n.type))
+    return `/approvals/${n.ticketId}`;
   if (
     n.ticketId &&
     (n.watching ||

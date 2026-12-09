@@ -11,6 +11,15 @@ const requesterTypes: NotificationType[] = [
   NotificationType.CLOSED_NO_RESPONSE,
   NotificationType.WATCHER_ADDED,
   NotificationType.CLOSED_DUPLICATE,
+  NotificationType.APPROVAL_GRANTED,
+  NotificationType.APPROVAL_STILL_WAITING,
+  // Anyone, whatever their role, can be asked to approve.
+  NotificationType.APPROVAL_REQUESTED,
+  NotificationType.APPROVAL_REMINDER,
+  NotificationType.APPROVAL_ESCALATED,
+  NotificationType.APPROVAL_WITHDRAWN,
+  NotificationType.APPROVAL_DECIDED,
+  NotificationType.APPROVED_TICKET_DECLINED,
 ];
 
 const managerTypes: NotificationType[] = [

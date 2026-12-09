@@ -694,11 +694,20 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
         'CLOSED_NO_RESPONSE',
         'WATCHER_ADDED',
         'CLOSED_DUPLICATE',
+        // Anyone can be a requester waiting for approval, or an approver.
+        'APPROVAL_GRANTED',
+        'APPROVAL_STILL_WAITING',
+        'APPROVAL_REQUESTED',
+        'APPROVAL_REMINDER',
+        'APPROVAL_ESCALATED',
+        'APPROVAL_WITHDRAWN',
+        'APPROVAL_DECIDED',
+        'APPROVED_TICKET_DECLINED',
       ].map((type) => ({ type, email: true })),
     );
     const agent = (await get('/notifications/preferences', 'agent').expect(200))
       .body.items;
-    expect(agent).toHaveLength(14);
+    expect(agent).toHaveLength(22);
 
     const put = (who: string, body: object) =>
       request(app.getHttpServer())

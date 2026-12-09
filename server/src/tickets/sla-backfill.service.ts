@@ -40,7 +40,9 @@ export class SlaBackfillService implements OnModuleInit, OnModuleDestroy {
     let updated = 0;
     for (;;) {
       const tickets = await this.prisma.ticket.findMany({
-        where: { firstResponseDueAt: null },
+        // Tickets that went through approval have no due times on purpose
+        // until approved (and never, if declined or withdrawn).
+        where: { firstResponseDueAt: null, approvals: { none: {} } },
         take: batch,
         orderBy: { id: 'asc' },
         select: {

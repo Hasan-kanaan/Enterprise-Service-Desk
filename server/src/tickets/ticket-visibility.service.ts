@@ -270,10 +270,16 @@ export class TicketVisibilityService {
         query.statuses
           ? { status: { in: parseTicketStatusFilters(query.statuses) } }
           : {},
+        // A request waiting for approval is still active for its requester
+        // (support never sees it, so this changes nothing for them).
         query.active === 'true'
-          ? { status: { in: [...operationalStatuses] } }
+          ? { status: { in: [...operationalStatuses, 'PENDING_APPROVAL'] } }
           : query.active === 'false'
-            ? { status: { notIn: [...operationalStatuses] } }
+            ? {
+                status: {
+                  notIn: [...operationalStatuses, 'PENDING_APPROVAL'],
+                },
+              }
             : {},
         query.categoryId ? { categoryId: query.categoryId } : {},
         query.priorities
@@ -598,6 +604,37 @@ export class TicketVisibilityService {
           include: submissionInclude,
         });
         const current = submissions.find((item) => !item.supersededAt);
+        // Approval rounds and skips, for the requester and support alike.
+        // Approvers' comments stay among the approvers.
+        const approvals = await db.ticketApproval.findMany({
+          where: { ticketId },
+          orderBy: { id: 'asc' },
+          select: {
+            id: true,
+            rule: true,
+            state: true,
+            source: true,
+            skipReason: true,
+            requestedAt: true,
+            decidedAt: true,
+            recordedBy: { select: { id: true, displayName: true } },
+            approvers: {
+              orderBy: { id: 'asc' },
+              select: {
+                slot: true,
+                askedAt: true,
+                decision: true,
+                decidedAt: true,
+                user: { select: { id: true, displayName: true } },
+                escalatedFrom: {
+                  select: {
+                    user: { select: { id: true, displayName: true } },
+                  },
+                },
+              },
+            },
+          },
+        });
         const priorityChanges = support
           ? await db.ticketPriorityChange.findMany({
               where: { ticketId },
@@ -621,6 +658,13 @@ export class TicketVisibilityService {
             .slice(0, 20)
             .map(presentSubmission),
           ...(requester ? { requesterStatus: requester.status } : {}),
+          approvals: approvals.map(({ approvers, ...approval }) => ({
+            ...approval,
+            approvers: approvers.map(({ escalatedFrom, ...approver }) => ({
+              ...approver,
+              escalatedFrom: escalatedFrom?.user ?? null,
+            })),
+          })),
           watchers,
           /** Following only: read the ticket, never change it. */
           watching:

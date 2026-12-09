@@ -86,7 +86,9 @@ export function TicketHistory({
                   {cycle.outcome === 'CANCELLED'
                     ? 'Cancelled'
                     : cycle.outcome === 'DECLINED'
-                      ? 'Declined'
+                      ? cycle.declineSource === 'APPROVER'
+                        ? 'Declined at approval'
+                        : 'Declined'
                       : 'Resolved'}{' '}
                   {formatDate(cycle.endedAt, true)}
                   {cycle.endedBy ? ` by ${cycle.endedBy.displayName}` : ''}

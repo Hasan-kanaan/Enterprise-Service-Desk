@@ -27,6 +27,7 @@ import { TicketForm } from '@/components/TicketForm'
 import { TicketAnswers } from '@/components/TicketAnswers'
 import { TicketSlaPanel } from '@/components/TicketSlaPanel'
 import { TicketWatchers } from '@/components/TicketWatchers'
+import { TicketApprovals } from '@/components/TicketApprovals'
 import { TicketLinksPanel } from '@/components/TicketLinks'
 import { TicketHistory } from '@/components/TicketHistory'
 import { TicketCommunication } from '@/components/TicketCommunication'
@@ -305,6 +306,7 @@ function OperationalTicket({ id }: { id: number }) {
           </section>
         </div>
         <aside id="ticket-information" className="detail-aside">
+          <TicketApprovals approvals={ticket.approvals} />
           <TicketSlaPanel
             key={ticket.updatedAt}
             ticket={ticket}

@@ -36,6 +36,14 @@ function stillRelevant(
     return n.ticket?.status === 'WAITING_FOR_EMPLOYEE';
   if (n.type === 'CLOSED_NO_RESPONSE' || n.type === 'CLOSED_DUPLICATE')
     return n.ticket?.status === 'CLOSED';
+  // Asking for a decision is pointless once the request was decided.
+  if (
+    n.type === 'APPROVAL_REQUESTED' ||
+    n.type === 'APPROVAL_REMINDER' ||
+    n.type === 'APPROVAL_ESCALATED' ||
+    n.type === 'APPROVAL_STILL_WAITING'
+  )
+    return n.ticket?.status === 'PENDING_APPROVAL';
   return true;
 }
 
@@ -137,7 +145,7 @@ export class NotificationEmailService {
                 workCycles: {
                   orderBy: { sequenceNumber: 'desc' },
                   take: 1,
-                  select: { declineCategory: true },
+                  select: { declineCategory: true, declineSource: true },
                 },
               },
             },
@@ -186,6 +194,8 @@ export class NotificationEmailService {
         watching: notification.watching,
         declineCategory:
           notification.ticket?.workCycles[0]?.declineCategory ?? null,
+        declineSource:
+          notification.ticket?.workCycles[0]?.declineSource ?? null,
       },
       recipient.role,
       {

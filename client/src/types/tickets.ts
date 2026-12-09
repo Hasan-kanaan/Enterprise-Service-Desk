@@ -1,4 +1,6 @@
+import type { TicketApprovalRecord } from '@/services/approvals.service'
 export const ticketStatuses = [
+  'PENDING_APPROVAL',
   'NEW',
   'ASSIGNED',
   'IN_PROGRESS',
@@ -139,7 +141,7 @@ export type WorkCycle = {
   closedBy: Person | null
   closeSource: 'MANUAL' | 'AUTO_TIMEOUT' | 'NO_RESPONSE' | 'DUPLICATE' | null
   resolutionSummary: string | null
-  declineSource: 'SUPPORT' | null
+  declineSource: 'SUPPORT' | 'APPROVER' | null
   declineCategory: DeclineCategory | null
   declineReason: string | null
   ownership: Ownership & {
@@ -170,6 +172,8 @@ export type TicketDetail = Omit<TicketSummary, 'sla'> & {
   watchers?: TicketWatcher[]
   /** The viewer only follows this ticket: read it, never change it. */
   watching?: boolean
+  /** Line manager approval rounds and skips, oldest first. */
+  approvals?: TicketApprovalRecord[]
 }
 export type TicketWatcher = {
   createdAt: string

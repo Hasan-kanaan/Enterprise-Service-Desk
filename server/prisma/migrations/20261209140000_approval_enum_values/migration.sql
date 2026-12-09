@@ -1,0 +1,18 @@
+-- New enum values live in their own migration: PostgreSQL cannot use a value
+-- in the same transaction that added it (the next migration does).
+ALTER TYPE "TicketStatus" ADD VALUE 'PENDING_APPROVAL';
+ALTER TYPE "DeclineSource" ADD VALUE 'APPROVER';
+ALTER TYPE "NotificationType" ADD VALUE 'APPROVAL_REQUESTED';
+ALTER TYPE "NotificationType" ADD VALUE 'APPROVAL_REMINDER';
+ALTER TYPE "NotificationType" ADD VALUE 'APPROVAL_ESCALATED';
+ALTER TYPE "NotificationType" ADD VALUE 'APPROVAL_GRANTED';
+ALTER TYPE "NotificationType" ADD VALUE 'APPROVAL_STILL_WAITING';
+ALTER TYPE "NotificationType" ADD VALUE 'APPROVAL_WITHDRAWN';
+ALTER TYPE "NotificationType" ADD VALUE 'APPROVAL_DECIDED';
+ALTER TYPE "NotificationType" ADD VALUE 'APPROVED_TICKET_DECLINED';
+CREATE TYPE "ApprovalRule" AS ENUM ('PRIMARY', 'ANY', 'ALL');
+CREATE TYPE "TicketApprovalState" AS ENUM ('PENDING', 'APPROVED', 'DECLINED', 'WITHDRAWN', 'SKIPPED');
+CREATE TYPE "ApprovalSkipReason" AS ENUM ('NO_APPROVER', 'MOVED_BY_SUPPORT');
+CREATE TYPE "ApproverSource" AS ENUM ('LINE_MANAGERS', 'DEPARTMENT_HEAD');
+CREATE TYPE "ApproverSlot" AS ENUM ('PRIMARY', 'ADDITIONAL', 'DEPARTMENT_HEAD', 'ESCALATION');
+CREATE TYPE "ApproverDecision" AS ENUM ('APPROVED', 'DECLINED');

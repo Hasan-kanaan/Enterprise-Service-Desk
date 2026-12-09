@@ -76,6 +76,17 @@ export interface AnalyticsResponse {
     reopenEvents: number
     /** Declined by support in the period; never counted as resolved. */
     declined: number
+    /** Declined at line manager approval in the period. */
+    approverDeclined: number
+  }
+  /** Line manager approval; decisions count in the period they were made. */
+  approvals: {
+    awaitingNow: number
+    approved: number
+    declined: number
+    skippedNoApprover: number
+    notRequestedMovedBySupport: number
+    medianWaitHours: number | null
   }
   /** Declines in the period by reason category. */
   declines: { category: DeclineCategory; count: number }[]

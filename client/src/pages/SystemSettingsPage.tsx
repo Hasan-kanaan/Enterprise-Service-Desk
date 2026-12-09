@@ -36,6 +36,11 @@ const ticketTimings: NumberField[] = [
   { key: 'staleTicketDays', label: 'Flag tickets with no activity after', unit: 'days', min: 0, max: 365, help: 'Support work lists mark active tickets nobody has worked on for this long, even if they are on time. Waiting on the requester does not count. 0 turns this off.' },
   { key: 'slaManagerEscalationHours', label: 'Escalate overdue tickets to the manager after', unit: 'hours', min: 0, max: 8760, help: "When a ticket misses its response target, its team lead is told right away. If it is still overdue this long after, its responsible manager is told too (straight away when the team has no lead). 0 tells both at once." },
 ]
+const approvalTimings: NumberField[] = [
+  { key: 'approvalReminderHours', label: 'Remind approvers every', unit: 'hours', min: 1, max: 8760, help: 'For requests in categories that need line manager approval.' },
+  { key: 'approvalReminderMax', label: 'Reminders per approver', unit: 'reminders', min: 0, max: 10, help: '0 turns reminders off.' },
+  { key: 'approvalEscalationDays', label: 'Pass undecided approvals up after', unit: 'days', min: 1, max: 365, help: "The approver's own primary line manager is asked too. With nobody above, the requester is told it is still waiting." },
+]
 const emailTimings: NumberField[] = [
   { key: 'notificationEmailDelaySeconds', label: 'Email notifications after', unit: 'seconds', min: 0, max: 86400, help: 'Grace period: notifications already read in the app are not emailed.' },
 ]
@@ -155,6 +160,13 @@ export function SystemSettingsPage() {
             <NumberSettings
               title="Ticket timing"
               fields={ticketTimings}
+              values={current}
+              saving={saving}
+              onSave={save}
+            />
+            <NumberSettings
+              title="Approval timing"
+              fields={approvalTimings}
               values={current}
               saving={saving}
               onSave={save}

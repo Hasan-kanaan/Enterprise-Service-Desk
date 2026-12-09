@@ -21,6 +21,14 @@ export const notificationTypes = [
   'SLA_ESCALATED',
   'LINE_MANAGERS_CHANGED',
   'TICKET_DECLINED',
+  'APPROVAL_REQUESTED',
+  'APPROVAL_REMINDER',
+  'APPROVAL_ESCALATED',
+  'APPROVAL_GRANTED',
+  'APPROVAL_STILL_WAITING',
+  'APPROVAL_WITHDRAWN',
+  'APPROVAL_DECIDED',
+  'APPROVED_TICKET_DECLINED',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -54,8 +62,26 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   SLA_BREACHED: 'Missed response targets',
   SLA_ESCALATED: 'Escalated overdue tickets',
   LINE_MANAGERS_CHANGED: 'Line manager changes',
-  TICKET_DECLINED: 'Declined by support',
+  TICKET_DECLINED: 'Declined',
+  APPROVAL_REQUESTED: 'Approval requests',
+  APPROVAL_REMINDER: 'Approval reminders',
+  APPROVAL_ESCALATED: 'Approvals passed to you',
+  APPROVAL_GRANTED: 'Request approved',
+  APPROVAL_STILL_WAITING: 'Approval still waiting',
+  APPROVAL_WITHDRAWN: 'Approval no longer needed',
+  APPROVAL_DECIDED: 'Decided by another approver',
+  APPROVED_TICKET_DECLINED: 'Approved request declined by support',
 }
+
+/** Anyone can be asked to approve; these open the approval page. */
+const approverTypes: NotificationType[] = [
+  'APPROVAL_REQUESTED',
+  'APPROVAL_REMINDER',
+  'APPROVAL_ESCALATED',
+  'APPROVAL_WITHDRAWN',
+  'APPROVAL_DECIDED',
+  'APPROVED_TICKET_DECLINED',
+]
 
 const employeeTypes: NotificationType[] = [
   'SUPPORT_MESSAGE',
@@ -68,6 +94,9 @@ const employeeTypes: NotificationType[] = [
   'WATCHER_ADDED',
   'CLOSED_DUPLICATE',
   'LINE_MANAGERS_CHANGED',
+  'APPROVAL_GRANTED',
+  'APPROVAL_STILL_WAITING',
+  ...approverTypes,
 ]
 const managerTypes: NotificationType[] = ['LOW_RATING', 'SLA_ESCALATED']
 /** Always emailed, so they have no setting. */
@@ -115,10 +144,14 @@ const requesterTicketTypes: NotificationType[] = [
   'CLOSED_NO_RESPONSE',
   'CLOSED_DUPLICATE',
   'TICKET_DECLINED',
+  'APPROVAL_GRANTED',
+  'APPROVAL_STILL_WAITING',
 ]
 
 export function notificationDestination(record: Notification, role: UserRole) {
   if (record.type === 'LINE_MANAGERS_CHANGED') return '/profile'
+  if (record.ticketId && approverTypes.includes(record.type))
+    return `/approvals/${record.ticketId}`
   if (
     record.ticketId &&
     (record.watching ||
@@ -158,7 +191,9 @@ function watchingText(record: Notification) {
     case 'CLOSED_DUPLICATE':
       return `${Ticket}, which you follow, was closed as a duplicate of another ticket.`
     case 'TICKET_DECLINED':
-      return `Support declined ${ticket}, which you follow. Open it to see why.`
+      return `${Ticket}, which you follow, was declined. Open it to see why.`
+    case 'APPROVAL_GRANTED':
+      return `${Ticket}, which you follow, was approved and passed to support.`
     default:
       return `There is an update on ${ticket}, which you follow.`
   }
@@ -204,7 +239,29 @@ export function notificationText(record: Notification) {
     case 'CLOSED_DUPLICATE':
       return `Ticket #${record.ticketId} was closed because the same issue is being handled in another ticket, which you now follow.`
     case 'TICKET_DECLINED':
-      return `Support declined ticket #${record.ticketId}. Open it to see why.`
+      return `Ticket #${record.ticketId} was declined. Open it to see why.`
+    case 'APPROVAL_REQUESTED':
+      return actor
+        ? `${actor} asked for your approval on ${ticket}.`
+        : `Ticket #${record.ticketId} needs your approval.`
+    case 'APPROVAL_REMINDER':
+      return `Reminder: ${ticket} is still waiting for your approval.`
+    case 'APPROVAL_ESCALATED':
+      return `Ticket #${record.ticketId} waited too long for approval and was passed to you.`
+    case 'APPROVAL_GRANTED':
+      return actor
+        ? `${actor} approved ${ticket}. It is now with support.`
+        : `Ticket #${record.ticketId} was approved. It is now with support.`
+    case 'APPROVAL_STILL_WAITING':
+      return `Ticket #${record.ticketId} is still waiting for approval and there is nobody else to ask. Contact your line manager, or cancel it.`
+    case 'APPROVAL_WITHDRAWN':
+      return actor
+        ? `${actor} cancelled ${ticket}, so it no longer needs your approval.`
+        : `Ticket #${record.ticketId} was cancelled and no longer needs your approval.`
+    case 'APPROVAL_DECIDED':
+      return `Ticket #${record.ticketId} no longer needs your decision: another approver decided it.`
+    case 'APPROVED_TICKET_DECLINED':
+      return `Support declined ${ticket}, which you approved.`
     case 'MANAGER_TRANSFERRED':
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`
@@ -246,7 +303,15 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   SLA_BREACHED: 'A ticket on the team you lead misses its response target.',
   SLA_ESCALATED: 'A ticket you are responsible for is still overdue after its team lead was told.',
   LINE_MANAGERS_CHANGED: 'Your line managers change. Shown in the app only, never emailed.',
-  TICKET_DECLINED: 'Support declines a request you raised or follow. Always emailed.',
+  TICKET_DECLINED: 'A request you raised or follow is declined. Always emailed.',
+  APPROVAL_REQUESTED: 'Someone asks for your approval on their request.',
+  APPROVAL_REMINDER: 'Reminders about a request still waiting for your approval.',
+  APPROVAL_ESCALATED: 'A request waited too long for approval and is passed to you.',
+  APPROVAL_GRANTED: 'Your request is approved and passed to support.',
+  APPROVAL_STILL_WAITING: 'Your request is still waiting for approval and there is nobody else to ask.',
+  APPROVAL_WITHDRAWN: 'A request you were asked to approve is cancelled.',
+  APPROVAL_DECIDED: 'Another approver decided a request you were asked to approve.',
+  APPROVED_TICKET_DECLINED: 'Support declines a request you approved.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

@@ -20,7 +20,11 @@ import {
   type TeamAction,
 } from '@/components/OrganizationForms'
 import type { Catalog } from '@/types/administration'
-import { Archive, ArchiveRestore, Pencil } from 'lucide-react'
+import { Archive, ArchiveRestore, Pencil, Stamp } from 'lucide-react'
+import {
+  DepartmentHeadDialog,
+  type DepartmentWithHead,
+} from '@/components/DepartmentHeadDialog'
 export function OrganizationPage() {
   const { teamId } = useParams()
   const [params, setParams] = useSearchParams()
@@ -30,6 +34,7 @@ export function OrganizationPage() {
     [creating, setCreating] = useState(false),
     [action, setAction] = useState<TeamAction | null>(null)
   const [maintenance, setMaintenance] = useState<MaintenanceAction | null>(null)
+  const [headFor, setHeadFor] = useState<DepartmentWithHead | null>(null)
   const [coverage, setCoverage] = useState(false)
   const [memberSearch, setMemberSearch] = useState('')
   const [memberSpecialtyIds, setMemberSpecialtyIds] = useState<string[]>([])
@@ -55,6 +60,7 @@ export function OrganizationPage() {
     setCoverage(false)
     members.reload()
     setMaintenance(null)
+    setHeadFor(null)
     setCreating(false)
     setAction(null)
     resource.reload()
@@ -443,6 +449,13 @@ export function OrganizationPage() {
                         </p>
                       )}
                     </div>
+                  ) : tab === 'departments' ? (
+                    <div>
+                      <span>{item.name}</span>
+                      <p className="quiet-note">
+                        Head: {(item as DepartmentWithHead).head?.displayName ?? 'None'}
+                      </p>
+                    </div>
                   ) : (
                     <span>{item.name}</span>
                   )}
@@ -485,6 +498,16 @@ export function OrganizationPage() {
                       <Pencil size={16} aria-hidden="true" />
                     </button>
                     <ActionMenu label={`More options for ${item.name}`}>
+                    {tab === 'departments' && (
+                      <button
+                        className="button secondary"
+                        title={`Head of ${item.name}`}
+                        onClick={() => setHeadFor(item as DepartmentWithHead)}
+                      >
+                        <Stamp size={16} aria-hidden="true" />
+                        Department head
+                      </button>
+                    )}
                     <button
                       className="button secondary"
                       title={`Edit ${item.name}`}
@@ -538,6 +561,18 @@ export function OrganizationPage() {
             />
           )}
         </>
+      )}
+      {headFor && (
+        <DepartmentHeadDialog
+          key={headFor.id}
+          department={headFor}
+          onClose={() => setHeadFor(null)}
+          onReload={reload}
+          onDone={() => {
+            toast.success('Department head saved')
+            reload()
+          }}
+        />
       )}
       {maintenance && (
         <OrganizationMaintenanceForm

@@ -29,6 +29,7 @@ describe('TicketVisibilityService', () => {
       action({
         ticket: { findMany, findFirst, count },
         ticketFormSubmission: { findMany: jest.fn().mockResolvedValue([]) },
+        ticketApproval: { findMany: jest.fn().mockResolvedValue([]) },
         ticketWatcher: { findMany: jest.fn().mockResolvedValue([]) },
       }),
     ticket: { findMany, findFirst, count },

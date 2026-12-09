@@ -263,7 +263,7 @@ describe('Service desk configuration (focused PostgreSQL and HTTP)', () => {
         expect(row.archivedAt).toBeTruthy();
         expect(Object.keys(row).sort()).toEqual(
           kind === 'categories'
-            ? ['archivedAt', 'form', 'hint', 'id', 'name']
+            ? ['approvalRule', 'archivedAt', 'form', 'hint', 'id', 'name']
             : ['archivedAt', 'id', 'name'],
         );
         await config(kind, id, 'reactivate').expect(201);

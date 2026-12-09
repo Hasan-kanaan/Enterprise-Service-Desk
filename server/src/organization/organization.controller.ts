@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Post,
   Patch,
+  Put,
   UseGuards,
   Req,
   Query,
@@ -22,6 +23,7 @@ import { CreateNameDto, RenameTeamDto } from './dto/create-name.dto';
 import { CreateTeamDto } from './dto/create-team.dto';
 import { ChangeTeamCoverageDto } from './dto/change-team-coverage.dto';
 import { OrganizationService } from './organization.service';
+import { SetDepartmentHeadDto } from './dto/save-category-form.dto';
 
 class OrganizationLookupQuery extends ListQuery {
   @IsIn(['member', 'lead', 'manager'])
@@ -140,6 +142,18 @@ export class OrganizationController {
         sessionVersion: req.user.sessionVersion,
       },
     );
+  }
+  @Put('departments/:id/head')
+  setDepartmentHead(
+    @Req() req: ActorRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SetDepartmentHeadDto,
+  ) {
+    return this.organizationService.setDepartmentHead(id, dto.userId, {
+      id: req.user.sub,
+      role: req.user.role,
+      sessionVersion: req.user.sessionVersion,
+    });
   }
   @Post('departments/:id/archive')
   archiveDepartment(

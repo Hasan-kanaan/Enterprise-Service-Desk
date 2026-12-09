@@ -23,6 +23,13 @@ import {
   serializable,
 } from '../prisma/transactions';
 import { DeclineTicketDto } from './dto/decline-ticket.dto';
+import {
+  notifyApproversOfSupportDecline,
+  planApproval,
+  recordApproval,
+  recordApprovalNotRequested,
+  withdrawApproval,
+} from '../approvals/approval-flow';
 import { ReopenTicketDto } from './dto/reopen-ticket.dto';
 import { AssignTicketDto } from './dto/assign-ticket.dto';
 import { UpdateTicketManagerDto } from './dto/update-ticket-manager.dto';
@@ -127,7 +134,14 @@ export class TicketsService {
         await requireActiveActor(db, user);
         const existing = await replay(db);
         if (existing) return existing;
-        await this.requireCategory(dto.categoryId, db);
+        const category = await this.requireCategory(dto.categoryId, db);
+        // An approval category waits for line manager approval before
+        // routing and the response clock start.
+        const approvalRule = category.approvalRule;
+        const plan = approvalRule
+          ? await planApproval(db, approvalRule, user.id)
+          : null;
+        const pending = plan?.kind === 'pending';
         const form = await answersForCurrentForm(
           db,
           dto.categoryId,
@@ -137,19 +151,20 @@ export class TicketsService {
         await this.requireTags(dto.tagIds ?? [], db);
         await this.requireRegions(dto.affectedRegionIds, db);
         await this.requireDepartments(dto.affectedDepartmentIds, db);
-        const assignedManagerId = await this.routing.assignManager(
-          db,
-          dto.categoryId,
-        );
+        const assignedManagerId = pending
+          ? null
+          : await this.routing.assignManager(db, dto.categoryId);
         const now = new Date();
         const priority = runtimeSettings().defaultPriority;
-        const due = dueTimes({
-          priority,
-          createdAt: now,
-          firstRespondedAt: null,
-          resolutionClockStartedAt: now,
-          slaPausedMinutes: 0,
-        });
+        const due = pending
+          ? {}
+          : dueTimes({
+              priority,
+              createdAt: now,
+              firstRespondedAt: null,
+              resolutionClockStartedAt: now,
+              slaPausedMinutes: 0,
+            });
         const ticket = await db.ticket.create({
           data: {
             priority,
@@ -177,7 +192,7 @@ export class TicketsService {
             assignedManagerId,
             assignedTeamId: null,
             assignedAgentId: null,
-            status: TicketStatus.NEW,
+            status: pending ? TicketStatus.PENDING_APPROVAL : TicketStatus.NEW,
             categoryId: dto.categoryId,
             allRegions,
             allDepartments,
@@ -204,6 +219,8 @@ export class TicketsService {
               : {}),
           },
         });
+        if (approvalRule && plan)
+          await recordApproval(db, ticket.id, approvalRule, plan, user.id, now);
         created = true;
         return ticket;
       });
@@ -251,7 +268,24 @@ export class TicketsService {
       this.validateScope(allDepartments, departmentIds, 'departments');
       const categoryChanged =
         dto.categoryId !== undefined && dto.categoryId !== ticket.categoryId;
-      if (categoryChanged) await this.requireCategory(dto.categoryId!, db);
+      const newCategory = categoryChanged
+        ? await this.requireCategory(dto.categoryId!, db)
+        : null;
+      const approvalRule = newCategory?.approvalRule ?? null;
+      // A requester can't skip approval by switching category after
+      // submitting; support may move a ticket, and history says it skipped.
+      if (approvalRule && !this.authorization.isSupportActor(user, ticket))
+        throw new ConflictException(
+          'This category needs approval. Please submit a new request.',
+        );
+      if (approvalRule)
+        await recordApprovalNotRequested(
+          db,
+          ticketId,
+          approvalRule,
+          user.id,
+          new Date(),
+        );
       if (dto.priority !== undefined && dto.priority !== ticket.priority)
         this.authorization.assertCanSetPriority(user, ticket);
       if (categoryChanged || dto.formAnswers !== undefined)
@@ -816,6 +850,8 @@ export class TicketsService {
       this.authorization.assertCanCancel(user, ticket);
       const now = new Date();
       await this.endCycle(db, ticket, user.id, 'CANCELLED', now);
+      if (ticket.status === TicketStatus.PENDING_APPROVAL)
+        await withdrawApproval(db, ticketId, user.id, now);
       return db.ticket.update({
         where: { id: ticketId },
         data: { status: 'CANCELLED' },
@@ -869,6 +905,7 @@ export class TicketsService {
         ticketId,
         requesterId: ticket.requesterId,
       });
+      await notifyApproversOfSupportDecline(db, ticketId, user.id);
       return result;
     });
   }
@@ -998,6 +1035,7 @@ export class TicketsService {
     if (!category) throw new NotFoundException('Ticket category not found');
     if (category.archivedAt)
       throw new ConflictException('Ticket category is archived');
+    return category;
   }
 
   private async requireRegions(ids: number[], db: Database = this.prisma) {

@@ -7,6 +7,7 @@ import {
 import { TICKET_REMINDER_SWEEP_INTERVAL_MS } from './ticket-reminders.config';
 import { TicketRemindersService } from './ticket-reminders.service';
 import { SlaEscalationService } from './sla-escalation.service';
+import { ApprovalRemindersService } from '../approvals/approval-reminders.service';
 import { trackWorkerRun } from '../observability/worker-runs';
 
 @Injectable()
@@ -18,6 +19,7 @@ export class TicketRemindersScheduler implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly reminders: TicketRemindersService,
     private readonly escalations: SlaEscalationService,
+    private readonly approvals: ApprovalRemindersService,
   ) {}
 
   onModuleInit() {
@@ -34,18 +36,32 @@ export class TicketRemindersScheduler implements OnModuleInit, OnModuleDestroy {
       return {
         ...(await this.reminders.runSweep(now)),
         ...(await this.escalations.runSweep(now)),
+        ...(await this.approvals.runSweep(now)),
       };
     })
-      .then(({ warnings, reminders, leads, managers }) => {
-        if (warnings || reminders)
-          this.logger.log(
-            `Sent ${warnings} auto-close warnings and ${reminders} waiting reminders`,
-          );
-        if (leads || managers)
-          this.logger.log(
-            `Escalated overdue tickets: ${leads} to team leads, ${managers} to managers`,
-          );
-      })
+      .then(
+        ({
+          warnings,
+          reminders,
+          leads,
+          managers,
+          approvalReminders,
+          approvalEscalations,
+        }) => {
+          if (approvalReminders || approvalEscalations)
+            this.logger.log(
+              `Approvals: ${approvalReminders} reminders, ${approvalEscalations} escalations`,
+            );
+          if (warnings || reminders)
+            this.logger.log(
+              `Sent ${warnings} auto-close warnings and ${reminders} waiting reminders`,
+            );
+          if (leads || managers)
+            this.logger.log(
+              `Escalated overdue tickets: ${leads} to team leads, ${managers} to managers`,
+            );
+        },
+      )
       .catch((error: unknown) => {
         this.logger.error('Ticket reminder sweep failed', error);
       })

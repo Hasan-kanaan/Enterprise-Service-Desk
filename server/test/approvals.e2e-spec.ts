@@ -1,0 +1,603 @@
+import { MailProvider } from '../src/auth/mail.provider';
+import { FakeMailProvider } from './fake-mail.provider';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { configureTestSecurity } from './security-test-app';
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { JwtService } from '@nestjs/jwt';
+import request from './http-test';
+import { randomUUID } from 'node:crypto';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { jwtConstants } from '../src/auth/auth.constants';
+import { ApprovalRemindersService } from '../src/approvals/approval-reminders.service';
+import { SlaBackfillService } from '../src/tickets/sla-backfill.service';
+import {
+  runtimeSettings,
+  setRuntimeSettings,
+} from '../src/settings/runtime-settings';
+import { removeFixtures } from './fixture-cleanup';
+import {
+  ApprovalRule,
+  NotificationType,
+  User,
+  UserRole,
+} from '../generated/prisma/client';
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const REASON = 'This purchase is not in this quarter budget.';
+
+describe('Line manager approval (PostgreSQL and HTTP)', () => {
+  let app: INestApplication<import('node:http').Server>, db: PrismaService;
+  let sweep: ApprovalRemindersService;
+  let users: Record<string, User>;
+  let categoryId: number, plainCategoryId: number, departmentId: number;
+  const original = runtimeSettings();
+  const sessionIds: Record<string, string> = {};
+  const jwt = new JwtService({ secret: jwtConstants.secret });
+  const auth = (name: string) =>
+    `Bearer ${jwt.sign({
+      sub: users[name].id,
+      sid: sessionIds[name],
+      sessionVersion: users[name].sessionVersion,
+    })}`;
+  const server = () => request(app.getHttpServer());
+  /** The fields this suite reads from the routes it calls. */
+  type Body = {
+    id: number;
+    status: string;
+    message: string;
+    updatedAt: string;
+    canDecide: boolean;
+    ticket: Record<string, unknown> & { status: string };
+    approval: {
+      state: string;
+      rule: string;
+      approvers: {
+        user: { id: number };
+        slot: string;
+        decision: string | null;
+      }[];
+    };
+    approvals: { state: string; skipReason: string | null }[];
+    items: { ticketId: number; myDecision: string | null }[];
+    count: number;
+    currentCycle: { id: number };
+    period: { declined: number; approverDeclined: number };
+  };
+  const json = (response: { body: unknown }) => response.body as Body;
+  const get = (path: string, who: string) =>
+    server().get(path).set('Authorization', auth(who));
+  const post = (path: string, who: string, body: object = {}) =>
+    server().post(path).set('Authorization', auth(who)).send(body);
+  const put = (path: string, who: string, body: object) =>
+    server().put(path).set('Authorization', auth(who)).send(body);
+  const patch = (path: string, who: string, body: object) =>
+    server().patch(path).set('Authorization', auth(who)).send(body);
+  const submit = (who = 'employee', category = categoryId) =>
+    post('/tickets', who, {
+      clientRequestId: randomUUID(),
+      title: 'New laptop',
+      description: 'My laptop is five years old',
+      categoryId: category,
+      allRegions: true,
+      allDepartments: true,
+      affectedRegionIds: [],
+      affectedDepartmentIds: [],
+    }).expect(201);
+  const notified = (who: string, type: NotificationType, ticketId: number) =>
+    db.notification.count({
+      where: { recipientUserId: users[who].id, type, ticketId },
+    });
+  const setRule = (rule: ApprovalRule | null) =>
+    db.ticketCategory.update({
+      where: { id: categoryId },
+      data: { approvalRule: rule },
+    });
+  const lineManager = (
+    who: string,
+    manager: string,
+    type: 'PRIMARY' | 'SECONDARY',
+  ) =>
+    db.userLineManager.create({
+      data: { userId: users[who].id, managerId: users[manager].id, type },
+    });
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(MailProvider)
+      .useValue(new FakeMailProvider())
+      .compile();
+    app = module.createNestApplication<NestExpressApplication>({
+      bodyParser: false,
+    });
+    configureTestSecurity(app as NestExpressApplication);
+    await app.init();
+    db = app.get(PrismaService);
+    sweep = app.get(ApprovalRemindersService);
+  });
+  afterAll(async () => {
+    setRuntimeSettings(original);
+    await app?.close();
+  });
+  beforeEach(async () => {
+    setRuntimeSettings({
+      ...original,
+      approvalReminderHours: 48,
+      approvalReminderMax: 2,
+      approvalEscalationDays: 5,
+    });
+    users = {};
+    const prefix = randomUUID();
+    departmentId = (
+      await db.department.create({ data: { name: `approvals-${prefix}` } })
+    ).id;
+    for (const [name, role] of Object.entries({
+      employee: 'EMPLOYEE',
+      boss: 'EMPLOYEE',
+      second: 'EMPLOYEE',
+      grandBoss: 'EMPLOYEE',
+      head: 'EMPLOYEE',
+      stranger: 'EMPLOYEE',
+      manager: 'MANAGER',
+      agent: 'AGENT',
+      admin: 'ADMIN',
+    })) {
+      sessionIds[name] = randomUUID();
+      users[name] = await db.user.create({
+        data: {
+          sessions: { create: { id: sessionIds[name] } },
+          displayName: `${name}-${prefix}`.slice(0, 50),
+          email: `${name}-${prefix}@test.invalid`,
+          password: 'unused',
+          activatedAt: new Date(),
+          role: role as UserRole,
+          status: 'ACTIVE',
+          departmentId: name === 'employee' ? departmentId : null,
+        },
+      });
+    }
+    categoryId = (
+      await db.ticketCategory.create({
+        data: { name: `approve-${prefix}`, approvalRule: 'PRIMARY' },
+      })
+    ).id;
+    plainCategoryId = (
+      await db.ticketCategory.create({ data: { name: `plain-${prefix}` } })
+    ).id;
+    await lineManager('employee', 'boss', 'PRIMARY');
+  });
+  afterEach(async () => {
+    await db.department.updateMany({
+      where: { id: departmentId },
+      data: { headUserId: null },
+    });
+    await db.userLineManager.deleteMany({
+      where: { userId: { in: Object.values(users).map((u) => u.id) } },
+    });
+    await removeFixtures(db, {
+      users: Object.values(users).map((u) => u.id),
+      categories: [categoryId, plainCategoryId],
+    });
+    await db.department.delete({ where: { id: departmentId } });
+  });
+
+  it('holds a new ticket for approval: no routing and no deadlines yet', async () => {
+    const id = json(await submit()).id;
+    const ticket = await db.ticket.findUniqueOrThrow({ where: { id } });
+    expect(ticket).toMatchObject({
+      status: 'PENDING_APPROVAL',
+      assignedManagerId: null,
+      firstResponseDueAt: null,
+      resolutionDueAt: null,
+      approvedAt: null,
+    });
+    expect(await notified('boss', 'APPROVAL_REQUESTED', id)).toBe(1);
+    // The start-up backfill of old tickets' due times leaves it alone.
+    await app.get(SlaBackfillService).run();
+    expect(
+      (await db.ticket.findUniqueOrThrow({ where: { id } })).firstResponseDueAt,
+    ).toBeNull();
+    const detail = json(await get(`/tickets/${id}`, 'employee').expect(200));
+    expect(detail.status).toBe('PENDING_APPROVAL');
+    expect(detail.approvals).toEqual([
+      expect.objectContaining({ state: 'PENDING', skipReason: null }),
+    ]);
+    // Support doesn't see it until it is approved.
+    await get(`/tickets/${id}`, 'manager').expect(404);
+    await get(`/tickets/${id}`, 'agent').expect(404);
+  });
+
+  it('lets only approvers read the request, without the conversation or notes', async () => {
+    await db.userLineManager.deleteMany({
+      where: { userId: users.employee.id },
+    });
+    await lineManager('employee', 'admin', 'PRIMARY');
+    const id = json(await submit()).id;
+    // An admin account approves through the approver row, not its role.
+    const view = json(await get(`/approvals/${id}`, 'admin').expect(200));
+    expect(view.canDecide).toBe(true);
+    expect(view.ticket.title).toBe('New laptop');
+    expect(Object.keys(view.ticket).sort()).toEqual(
+      [
+        'attachments',
+        'category',
+        'departments',
+        'description',
+        'form',
+        'id',
+        'regions',
+        'requester',
+        'status',
+        'submittedAt',
+        'title',
+      ].sort(),
+    );
+    expect((await get('/approvals/summary', 'admin')).body).toEqual({
+      pending: 1,
+      asked: true,
+    });
+    expect((await get('/approvals/summary', 'stranger')).body).toEqual({
+      pending: 0,
+      asked: false,
+    });
+    expect(json(await get('/approvals', 'admin')).items).toEqual([
+      expect.objectContaining({ ticketId: id, myDecision: null }),
+    ]);
+    for (const who of ['employee', 'boss', 'stranger', 'manager', 'agent'])
+      await get(`/approvals/${id}`, who).expect(404);
+    await post(`/approvals/${id}/approve`, 'stranger').expect(404);
+    await post(`/approvals/${id}/approve`, 'employee').expect(404);
+    // Being an approver gives no general ticket access.
+    await get(`/tickets/${id}`, 'admin').expect(404);
+    await get(`/tickets/${id}/messages`, 'admin').expect(404);
+  });
+
+  it('lets approvers download the files attached at submission', async () => {
+    const created = await server()
+      .post('/tickets')
+      .set('Authorization', auth('employee'))
+      .field(
+        'payload',
+        JSON.stringify({
+          clientRequestId: randomUUID(),
+          title: 'New laptop',
+          description: 'Quote attached',
+          categoryId,
+          allRegions: true,
+          allDepartments: true,
+          affectedRegionIds: [],
+          affectedDepartmentIds: [],
+        }),
+      )
+      .attach('files', Buffer.from('quote'), 'quote.txt')
+      .expect(201);
+    const id = json(created).id;
+    const files = json(await get(`/approvals/${id}`, 'boss')).ticket
+      .attachments as { id: number }[];
+    expect(files).toHaveLength(1);
+    const download = `/tickets/attachments/${files[0].id}/download`;
+    await get(download, 'boss').expect(200);
+    await get(download, 'stranger').expect(404);
+  });
+
+  it('starts routing and the response clock on approval', async () => {
+    const id = json(await submit()).id;
+    const before = Date.now();
+    const result = json(
+      await post(`/approvals/${id}/approve`, 'boss', {
+        comment: 'Fine',
+      }).expect(201),
+    );
+    expect(result.approval.state).toBe('APPROVED');
+    expect(result.canDecide).toBe(false);
+    const ticket = await db.ticket.findUniqueOrThrow({ where: { id } });
+    expect(ticket.status).toBe('NEW');
+    expect(ticket.approvedAt!.getTime()).toBeGreaterThanOrEqual(before);
+    expect(ticket.firstResponseDueAt).not.toBeNull();
+    expect(ticket.firstResponseDueAt!.getTime()).toBeGreaterThan(
+      ticket.approvedAt!.getTime(),
+    );
+    expect(ticket.resolutionClockStartedAt).toEqual(ticket.approvedAt);
+    expect(await notified('employee', 'APPROVAL_GRANTED', id)).toBe(1);
+    const again = await post(`/approvals/${id}/approve`, 'boss').expect(409);
+    expect(json(again).message).toMatch(/already been decided/);
+  });
+
+  it('ends the ticket when an approver declines, counted apart from support declines', async () => {
+    const id = json(await submit()).id;
+    await post(`/approvals/${id}/decline`, 'boss', {
+      reason: 'short',
+    }).expect(400);
+    await post(`/approvals/${id}/decline`, 'boss', {
+      reason: 'x'.repeat(2001),
+    }).expect(400);
+    await post(`/approvals/${id}/decline`, 'boss', { reason: REASON }).expect(
+      201,
+    );
+    const ticket = await db.ticket.findUniqueOrThrow({
+      where: { id },
+      include: { workCycles: true },
+    });
+    expect(ticket.status).toBe('DECLINED');
+    expect(ticket.workCycles[0]).toMatchObject({
+      outcome: 'DECLINED',
+      declineSource: 'APPROVER',
+      declineCategory: null,
+      declineReason: REASON,
+    });
+    expect(await notified('employee', 'TICKET_DECLINED', id)).toBe(1);
+    const reopen = await post(`/tickets/${id}/reopen`, 'employee', {
+      reason: 'Please look at this again',
+    }).expect(409);
+    expect(json(reopen).message).toMatch(/declined ticket cannot be reopened/);
+    const analytics = json(
+      await get('/analytics?days=7', 'manager').expect(200),
+    );
+    expect(analytics.period.approverDeclined).toBeGreaterThanOrEqual(1);
+  });
+
+  it('ALL waits for everyone; ANY takes the first and tells the rest', async () => {
+    await lineManager('employee', 'second', 'SECONDARY');
+    await setRule('ALL');
+    const all = json(await submit()).id;
+    const first = json(
+      await post(`/approvals/${all}/approve`, 'boss').expect(201),
+    );
+    expect(first.approval.state).toBe('PENDING');
+    expect(
+      (await db.ticket.findUniqueOrThrow({ where: { id: all } })).status,
+    ).toBe('PENDING_APPROVAL');
+    await post(`/approvals/${all}/approve`, 'second').expect(201);
+    expect(
+      (await db.ticket.findUniqueOrThrow({ where: { id: all } })).status,
+    ).toBe('NEW');
+
+    await setRule('ANY');
+    const any = json(await submit()).id;
+    await post(`/approvals/${any}/approve`, 'second').expect(201);
+    expect(
+      (await db.ticket.findUniqueOrThrow({ where: { id: any } })).status,
+    ).toBe('NEW');
+    expect(await notified('boss', 'APPROVAL_DECIDED', any)).toBe(1);
+    await post(`/approvals/${any}/approve`, 'boss').expect(409);
+  });
+
+  it('takes simultaneous decisions one at a time', async () => {
+    await lineManager('employee', 'second', 'SECONDARY');
+    await setRule('ANY');
+    const id = json(await submit()).id;
+    const results = await Promise.all([
+      post(`/approvals/${id}/approve`, 'boss'),
+      post(`/approvals/${id}/decline`, 'second', { reason: REASON }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const approval = await db.ticketApproval.findFirstOrThrow({
+      where: { ticketId: id },
+      include: { approvers: true },
+    });
+    expect(approval.approvers.filter((a) => a.decision)).toHaveLength(1);
+  });
+
+  it('falls back to the department head, else skips approval and says why', async () => {
+    await db.userLineManager.deleteMany({
+      where: { userId: users.employee.id },
+    });
+    await db.department.update({
+      where: { id: departmentId },
+      data: { headUserId: users.head.id },
+    });
+    const viaHead = json(await submit()).id;
+    expect(await notified('head', 'APPROVAL_REQUESTED', viaHead)).toBe(1);
+    expect(
+      json(await get(`/approvals/${viaHead}`, 'head')).approval.approvers,
+    ).toEqual([expect.objectContaining({ slot: 'DEPARTMENT_HEAD' })]);
+
+    // The requester never approves their own request.
+    await db.department.update({
+      where: { id: departmentId },
+      data: { headUserId: users.employee.id },
+    });
+    const skipped = json(await submit()).id;
+    const ticket = await db.ticket.findUniqueOrThrow({
+      where: { id: skipped },
+      include: { approvals: true },
+    });
+    expect(ticket.status).toBe('NEW');
+    expect(ticket.firstResponseDueAt).not.toBeNull();
+    expect(ticket.approvals).toEqual([
+      expect.objectContaining({ state: 'SKIPPED', skipReason: 'NO_APPROVER' }),
+    ]);
+  });
+
+  it('keeps a pending request read-only; cancelling withdraws it and tells approvers', async () => {
+    const created = json(await submit());
+    const id = created.id;
+    const edit = await patch(`/tickets/${id}`, 'employee', {
+      title: 'Changed',
+      expectedUpdatedAt: created.updatedAt,
+    }).expect(409);
+    expect(json(edit).message).toMatch(/waiting for approval/);
+    const cycleId = json(await get(`/tickets/${id}`, 'employee')).currentCycle
+      .id;
+    const message = await post(`/tickets/${id}/messages`, 'employee', {
+      clientRequestId: randomUUID(),
+      content: 'Any news?',
+      expectedCycleId: cycleId,
+    }).expect(409);
+    expect(json(message).message).toMatch(/once the request is approved/);
+    await post(`/tickets/${id}/cancel`, 'employee').expect(201);
+    expect(
+      (await db.ticketApproval.findFirstOrThrow({ where: { ticketId: id } }))
+        .state,
+    ).toBe('WITHDRAWN');
+    expect(await notified('boss', 'APPROVAL_WITHDRAWN', id)).toBe(1);
+    await post(`/approvals/${id}/approve`, 'boss').expect(409);
+  });
+
+  it('tells approvers when support declines a ticket they approved', async () => {
+    const id = json(await submit()).id;
+    await post(`/approvals/${id}/approve`, 'boss').expect(201);
+    const ticket = await db.ticket.update({
+      where: { id },
+      data: { assignedManagerId: users.manager.id },
+    });
+    await post(`/tickets/${id}/decline`, 'manager', {
+      category: 'OUT_OF_SCOPE',
+      reason: 'Laptops are ordered through purchasing instead.',
+      expectedUpdatedAt: ticket.updatedAt.toISOString(),
+    }).expect(201);
+    expect(await notified('boss', 'APPROVED_TICKET_DECLINED', id)).toBe(1);
+    const analytics = json(
+      await get('/analytics?days=7', 'manager').expect(200),
+    );
+    expect(analytics.period.declined).toBeGreaterThanOrEqual(1);
+  });
+
+  it('reminds every 48 hours at most twice, then escalates up the chain', async () => {
+    await lineManager('boss', 'grandBoss', 'PRIMARY');
+    const id = json(await submit()).id;
+    const asked = (
+      await db.ticketApprover.findFirstOrThrow({
+        where: { approval: { ticketId: id } },
+      })
+    ).askedAt.getTime();
+    const at = (ms: number) => sweep.runSweep(new Date(asked + ms));
+    await at(47 * HOUR);
+    expect(await notified('boss', 'APPROVAL_REMINDER', id)).toBe(0);
+    await at(49 * HOUR);
+    await at(50 * HOUR);
+    expect(await notified('boss', 'APPROVAL_REMINDER', id)).toBe(1);
+    await at(98 * HOUR);
+    await at(4 * DAY + 23 * HOUR);
+    expect(await notified('boss', 'APPROVAL_REMINDER', id)).toBe(2);
+    expect(await notified('grandBoss', 'APPROVAL_ESCALATED', id)).toBe(0);
+
+    await at(5 * DAY + HOUR);
+    expect(await notified('grandBoss', 'APPROVAL_ESCALATED', id)).toBe(1);
+    const view = json(await get(`/approvals/${id}`, 'grandBoss').expect(200));
+    expect(view.approval.approvers.map((a) => a.slot)).toEqual([
+      'PRIMARY',
+      'ESCALATION',
+    ]);
+    // Nobody above the grand boss: after their own 5 days, tell the requester once.
+    await at(10 * DAY + 2 * HOUR);
+    await at(16 * DAY);
+    expect(await notified('employee', 'APPROVAL_STILL_WAITING', id)).toBe(1);
+    // The original approver can still decide.
+    await post(`/approvals/${id}/approve`, 'boss').expect(201);
+  });
+
+  it('escalates a deactivated approver straight away', async () => {
+    await lineManager('boss', 'grandBoss', 'PRIMARY');
+    const id = json(await submit()).id;
+    await db.user.update({
+      where: { id: users.boss.id },
+      data: { status: 'INACTIVE' },
+    });
+    await sweep.runSweep(new Date(Date.now() + HOUR));
+    expect(await notified('grandBoss', 'APPROVAL_ESCALATED', id)).toBe(1);
+    await post(`/approvals/${id}/approve`, 'grandBoss').expect(201);
+    expect((await db.ticket.findUniqueOrThrow({ where: { id } })).status).toBe(
+      'NEW',
+    );
+  });
+
+  it('refuses a requester switching into an approval category', async () => {
+    const created = json(await submit('employee', plainCategoryId));
+    const refused = await patch(`/tickets/${created.id}`, 'employee', {
+      categoryId,
+      expectedUpdatedAt: created.updatedAt,
+    }).expect(409);
+    expect(json(refused).message).toBe(
+      'This category needs approval. Please submit a new request.',
+    );
+    expect(
+      (await db.ticket.findUniqueOrThrow({ where: { id: created.id } }))
+        .categoryId,
+    ).toBe(plainCategoryId);
+  });
+
+  it('lets support move a ticket into an approval category and records approval not requested', async () => {
+    const created = json(await submit('employee', plainCategoryId));
+    const ticket = await db.ticket.update({
+      where: { id: created.id },
+      data: { assignedManagerId: users.manager.id },
+    });
+    await patch(`/tickets/${created.id}`, 'manager', {
+      categoryId,
+      expectedUpdatedAt: ticket.updatedAt.toISOString(),
+    }).expect(200);
+    const after = await db.ticket.findUniqueOrThrow({
+      where: { id: created.id },
+      include: { approvals: true },
+    });
+    expect(after.categoryId).toBe(categoryId);
+    expect(after.status).toBe('NEW');
+    expect(after.approvals).toEqual([
+      expect.objectContaining({
+        state: 'SKIPPED',
+        skipReason: 'MOVED_BY_SUPPORT',
+        recordedById: users.manager.id,
+      }),
+    ]);
+    expect(
+      json(await get(`/tickets/${created.id}`, 'employee')).approvals,
+    ).toEqual([expect.objectContaining({ skipReason: 'MOVED_BY_SUPPORT' })]);
+  });
+
+  it('lets admins set the category rule and department head, audited', async () => {
+    await put(
+      `/ticket-configuration/categories/${categoryId}/approval`,
+      'manager',
+      {
+        approvalRule: 'ALL',
+      },
+    ).expect(403);
+    await put(
+      `/ticket-configuration/categories/${categoryId}/approval`,
+      'admin',
+      {
+        approvalRule: 'SOMETIMES',
+      },
+    ).expect(400);
+    await put(
+      `/ticket-configuration/categories/${categoryId}/approval`,
+      'admin',
+      {
+        approvalRule: 'ALL',
+      },
+    ).expect(200);
+    expect(
+      (await db.ticketCategory.findUniqueOrThrow({ where: { id: categoryId } }))
+        .approvalRule,
+    ).toBe('ALL');
+    await put(`/organization/departments/${departmentId}/head`, 'manager', {
+      userId: users.head.id,
+    }).expect(403);
+    const department = await put(
+      `/organization/departments/${departmentId}/head`,
+      'admin',
+      { userId: users.head.id },
+    ).expect(200);
+    expect(department.body).toMatchObject({ head: { id: users.head.id } });
+    expect(
+      await db.auditEvent.findMany({
+        where: {
+          OR: [
+            {
+              action: 'category.approval_changed',
+              entityId: String(categoryId),
+            },
+            {
+              action: 'department.head_changed',
+              entityId: String(departmentId),
+            },
+          ],
+        },
+        select: { action: true },
+      }),
+    ).toHaveLength(2);
+  });
+});

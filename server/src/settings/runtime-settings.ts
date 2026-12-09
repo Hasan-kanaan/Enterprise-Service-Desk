@@ -34,6 +34,9 @@ export type RuntimeSettings = {
   businessDayEndMinute: number;
   staleTicketDays: number;
   slaManagerEscalationHours: number;
+  approvalReminderHours: number;
+  approvalReminderMax: number;
+  approvalEscalationDays: number;
 };
 
 export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
@@ -70,6 +73,11 @@ export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
   staleTicketDays: 3,
   // An overdue ticket's team lead is told at once, its manager this much later.
   slaManagerEscalationHours: 4,
+  // Undecided approvers are reminded this often, this many times, and
+  // escalated to their primary line manager after this many days.
+  approvalReminderHours: 48,
+  approvalReminderMax: 2,
+  approvalEscalationDays: 5,
 });
 
 let current: RuntimeSettings = { ...SETTINGS_DEFAULTS };

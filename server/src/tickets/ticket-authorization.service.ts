@@ -70,19 +70,30 @@ export class TicketAuthorizationService {
     }
   }
 
+  /** The assigned agent, the team's lead or the responsible manager. */
+  isSupportActor(
+    user: TicketAuthorizationUser,
+    ticket: TicketAuthorizationSubject,
+  ) {
+    return (
+      (user.role === UserRole.AGENT && ticket.assignedAgentId === user.id) ||
+      this.isTeamLead(user, ticket.assignedTeam) ||
+      this.isResponsibleManager(user, ticket)
+    );
+  }
+
   assertCanMutateTicket(
     user: TicketAuthorizationUser,
     ticket: TicketAuthorizationSubject,
   ) {
     this.assertServiceDeskUser(user);
     this.assertActive(ticket);
-    if (
-      (user.role === UserRole.AGENT && ticket.assignedAgentId === user.id) ||
-      this.isTeamLead(user, ticket.assignedTeam) ||
-      this.isResponsibleManager(user, ticket)
-    )
-      return;
+    if (this.isSupportActor(user, ticket)) return;
     if (ticket.requesterId === user.id) {
+      if (ticket.status === TicketStatus.PENDING_APPROVAL)
+        throw new ConflictException(
+          'This request is waiting for approval and can no longer be changed. Cancel it and submit a new request if something is wrong.',
+        );
       if (
         ticket.status === TicketStatus.NEW ||
         ticket.status === TicketStatus.ASSIGNED
@@ -260,9 +271,12 @@ export class TicketAuthorizationService {
       throw new ForbiddenException('Only the requester may cancel');
     if (
       ticket.status !== TicketStatus.NEW &&
-      ticket.status !== TicketStatus.ASSIGNED
+      ticket.status !== TicketStatus.ASSIGNED &&
+      ticket.status !== TicketStatus.PENDING_APPROVAL
     )
-      throw new ConflictException('Cancellation requires NEW or ASSIGNED');
+      throw new ConflictException(
+        'Cancellation requires NEW, ASSIGNED or PENDING_APPROVAL',
+      );
   }
 
   assertCanTransitionStatus(
@@ -285,6 +299,7 @@ export class TicketAuthorizationService {
       CLOSED: [],
       CANCELLED: [],
       DECLINED: [],
+      PENDING_APPROVAL: [],
     };
     if (!transitions[ticket.status].includes(to)) {
       throw new ConflictException(

@@ -11,6 +11,8 @@ export type CategoryWithForm = {
   archivedAt: string | null
   hint?: string | null
   form?: { id: number; version: number; fields: FormField[]; createdAt: string } | null
+  /** Line manager approval before support starts; null for none. */
+  approvalRule?: 'PRIMARY' | 'ANY' | 'ALL' | null
 }
 
 const typeLabels: Record<FormFieldType, string> = {
