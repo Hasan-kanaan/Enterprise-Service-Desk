@@ -16,8 +16,11 @@ import {
 } from './ai-contract';
 
 export abstract class AiRecommendationProvider {
-  abstract generate(input: AiInput): Promise<unknown>;
-  abstract generateDraft(input: DraftAiInput): Promise<unknown>;
+  abstract generate(input: AiInput, usage?: UsageReport): Promise<unknown>;
+  abstract generateDraft(
+    input: DraftAiInput,
+    usage?: UsageReport,
+  ): Promise<unknown>;
 }
 
 export function requestBody(input: unknown, prompt: string, schema: object) {
@@ -27,41 +30,77 @@ export function requestBody(input: unknown, prompt: string, schema: object) {
     generationConfig: {
       responseMimeType: 'application/json',
       responseJsonSchema: schema,
-      maxOutputTokens: 2048,
+      maxOutputTokens: AI_MAX_OUTPUT_TOKENS,
       temperature: 0,
     },
   });
 }
+/** Most output tokens a call may produce (generationConfig.maxOutputTokens). */
+export const AI_MAX_OUTPUT_TOKENS = 2048;
+
+/**
+ * Tokens to hold before a call: about four characters per token for the
+ * request, plus the most the answer can use. Reconciled afterwards with the
+ * usage Gemini reports.
+ */
+export const estimateTokens = (body: string) =>
+  Math.ceil(body.length / 4) + AI_MAX_OUTPUT_TOKENS;
 export const routingTokenReservation = (input: AiInput) =>
-  Buffer.byteLength(requestBody(input, SYSTEM_PROMPT, responseSchema)) + 2048;
+  estimateTokens(requestBody(input, SYSTEM_PROMPT, responseSchema));
 export const draftTokenReservation = (input: DraftAiInput) =>
-  Buffer.byteLength(
-    requestBody(input, DRAFT_SYSTEM_PROMPT, draftResponseSchema),
-  ) + 2048;
+  estimateTokens(requestBody(input, DRAFT_SYSTEM_PROMPT, draftResponseSchema));
+
+/** Receives Gemini's reported token total as soon as a response arrives. */
+export type UsageReport = (totalTokens: number) => void;
 
 @Injectable()
 export class GeminiRecommendationProvider extends AiRecommendationProvider {
-  generate(input: AiInput): Promise<unknown> {
-    return this.request(input, SYSTEM_PROMPT, responseSchema);
+  generate(input: AiInput, usage?: UsageReport): Promise<unknown> {
+    return requestGeminiJson(input, SYSTEM_PROMPT, responseSchema, usage);
   }
 
-  generateDraft(input: DraftAiInput): Promise<unknown> {
-    return this.request(input, DRAFT_SYSTEM_PROMPT, draftResponseSchema);
+  generateDraft(input: DraftAiInput, usage?: UsageReport): Promise<unknown> {
+    return requestGeminiJson(
+      input,
+      DRAFT_SYSTEM_PROMPT,
+      draftResponseSchema,
+      usage,
+    );
   }
+}
 
-  private request(
-    input: AiInput | DraftAiInput,
-    prompt: string,
-    schema: object,
-  ): Promise<unknown> {
-    return requestGeminiJson(input, prompt, schema);
-  }
+type GeminiUsage = {
+  totalTokenCount?: unknown;
+  promptTokenCount?: unknown;
+  candidatesTokenCount?: unknown;
+  thoughtsTokenCount?: unknown;
+};
+
+/** Gemini's total for a call, or null when the response doesn't say. */
+export function reportedTokens(usage: GeminiUsage | undefined): number | null {
+  const count = (value: unknown) =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0
+      ? value
+      : null;
+  const total = count(usage?.totalTokenCount);
+  if (total !== null) return total;
+  const parts = [
+    count(usage?.promptTokenCount),
+    count(usage?.candidatesTokenCount),
+  ];
+  if (parts.some((part) => part === null)) return null;
+  return (
+    (parts[0] as number) +
+    (parts[1] as number) +
+    (count(usage?.thoughtsTokenCount) ?? 0)
+  );
 }
 
 export async function requestGeminiJson(
   input: unknown,
   prompt: string,
   schema: object,
+  usage?: UsageReport,
 ): Promise<unknown> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key || (process.env.AI_MODEL && process.env.AI_MODEL !== AI_MODEL))
@@ -111,7 +150,11 @@ export async function requestGeminiJson(
         finishReason?: string;
         content?: { parts?: { text?: string; thought?: boolean }[] };
       }[];
+      usageMetadata?: GeminiUsage;
     };
+    // Reported before the answer is checked: tokens are spent either way.
+    const total = reportedTokens(envelope.usageMetadata);
+    if (total !== null) usage?.(total);
     const candidate = envelope.candidates?.[0];
     if (candidate?.finishReason !== 'STOP')
       throw new AiProviderError('rejected');

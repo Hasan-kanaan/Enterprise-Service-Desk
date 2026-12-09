@@ -122,18 +122,23 @@ export class TicketAssistanceService {
       },
       candidates: fitCandidates(candidates),
     };
-    this.limiter.consumeRequester(
+    const reservation = this.limiter.consumeRequester(
       actor.id,
       undefined,
       draftTokenReservation(input),
     );
+    let used: number | null = null;
+    let answered = false;
     let result: ReturnType<typeof validateDraftResult>;
     try {
-      result = validateDraftResult(
-        await this.provider.generateDraft(input),
-        input,
-      );
+      const raw = await this.provider.generateDraft(input, (tokens) => {
+        used = tokens;
+      });
+      answered = true;
+      reservation.settle(used, true);
+      result = validateDraftResult(raw, input);
     } catch (error) {
+      if (!answered) reservation.settle(used, false);
       if (error instanceof AiProviderError) {
         this.logger.warn(
           `Gemini draft request failed: category=${error.category} httpStatus=${error.httpStatus ?? 'none'}`,

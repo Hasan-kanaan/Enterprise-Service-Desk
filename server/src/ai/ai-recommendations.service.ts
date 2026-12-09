@@ -192,17 +192,25 @@ export class AiRecommendationsService {
 
   async generate(ticketId: number, actor: TicketAuthorizationUser) {
     const before = await this.snapshot(ticketId, actor);
-    this.limiter.consume(
+    const reservation = this.limiter.consume(
       actor.id,
       undefined,
       routingTokenReservation(before.input),
     );
+    let used: number | null = null;
+    let raw: unknown;
+    try {
+      raw = await this.provider.generate(before.input, (tokens) => {
+        used = tokens;
+      });
+    } catch {
+      reservation.settle(used, false);
+      throw new AiUnavailableException();
+    }
+    reservation.settle(used, true);
     let result: ReturnType<typeof validateResult>;
     try {
-      result = validateResult(
-        await this.provider.generate(before.input),
-        before.input,
-      );
+      result = validateResult(raw, before.input);
     } catch {
       throw new AiUnavailableException();
     }

@@ -22,7 +22,11 @@ import { HelpSearchService } from '../help/help-search.service';
 import { AI_MODEL, redact } from './ai-contract';
 import { AiRateLimiter } from './ai-rate-limiter';
 import { AiUnavailableException } from './ai-unavailable.exception';
-import { requestBody, requestGeminiJson } from './gemini.provider';
+import {
+  estimateTokens,
+  requestBody,
+  requestGeminiJson,
+} from './gemini.provider';
 import {
   KNOWLEDGE_PROMPT_VERSION,
   KNOWLEDGE_SYSTEM_PROMPT,
@@ -319,23 +323,32 @@ export class TicketKnowledgeSuggestionsService {
       ),
     };
 
-    this.limiter.consumeKnowledge(
+    const reservation = this.limiter.consumeKnowledge(
       actor.id,
       undefined,
-      Buffer.byteLength(
+      estimateTokens(
         requestBody(input, KNOWLEDGE_SYSTEM_PROMPT, knowledgeResponseSchema),
-      ) + 2048,
+      ),
     );
+    let used: number | null = null;
+    let raw: unknown;
+    try {
+      raw = await requestGeminiJson(
+        input,
+        KNOWLEDGE_SYSTEM_PROMPT,
+        knowledgeResponseSchema,
+        (tokens) => {
+          used = tokens;
+        },
+      );
+    } catch {
+      reservation.settle(used, false);
+      throw new AiUnavailableException();
+    }
+    reservation.settle(used, true);
     let result: KnowledgeAiResult;
     try {
-      result = validateKnowledgeResult(
-        await requestGeminiJson(
-          input,
-          KNOWLEDGE_SYSTEM_PROMPT,
-          knowledgeResponseSchema,
-        ),
-        passages.length,
-      );
+      result = validateKnowledgeResult(raw, passages.length);
     } catch {
       throw new AiUnavailableException();
     }

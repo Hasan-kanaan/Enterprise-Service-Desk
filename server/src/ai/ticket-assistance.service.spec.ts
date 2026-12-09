@@ -26,6 +26,7 @@ describe('Requester AI provider boundary', () => {
     action(db),
   );
   const generateDraft = jest.fn();
+  let limiter = new AiRateLimiter();
   const service = () =>
     new TicketAssistanceService(
       { $transaction: transaction } as unknown as PrismaService,
@@ -33,7 +34,7 @@ describe('Requester AI provider boundary', () => {
         assertCanCreateTicket: jest.fn(),
       } as unknown as TicketAuthorizationService,
       { generateDraft } as unknown as AiRecommendationProvider,
-      new AiRateLimiter(),
+      limiter,
     );
   const actor = { id: 7, role: UserRole.EMPLOYEE };
   const dto = {
@@ -42,6 +43,7 @@ describe('Requester AI provider boundary', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    limiter = new AiRateLimiter();
     findMany.mockResolvedValue([]);
     db.user.findUnique.mockResolvedValue(activeUser);
     generateDraft.mockRejectedValue(new Error('synthetic provider failure'));
@@ -56,6 +58,7 @@ describe('Requester AI provider boundary', () => {
           description: 'VPN fails on my laptop; call [phone] for details.',
         },
       }),
+      expect.any(Function),
     );
   });
 
@@ -68,5 +71,21 @@ describe('Requester AI provider boundary', () => {
       status: 429,
     });
     expect(generateDraft).toHaveBeenCalledTimes(5);
+  });
+
+  it('releases the token reservation when the provider fails', async () => {
+    await expect(service().assist(actor, dto)).rejects.toThrow();
+    expect(limiter.tokensUsedThisMinute()).toBe(0);
+  });
+
+  it('counts the tokens Gemini reported, even if the answer is then refused', async () => {
+    generateDraft.mockImplementation(
+      (_input: unknown, usage: (tokens: number) => void) => {
+        usage(1_500);
+        return Promise.resolve({ not: 'a valid draft' });
+      },
+    );
+    await expect(service().assist(actor, dto)).rejects.toThrow();
+    expect(limiter.tokensUsedThisMinute()).toBe(1_500);
   });
 });

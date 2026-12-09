@@ -6,9 +6,54 @@ const FEATURE_LIMITS = {
   knowledge: { hour: 15, day: 40 },
 } as const;
 
+/** Gemini's per-minute token pool this server keeps itself within. */
+export const GLOBAL_TOKENS_PER_MINUTE = 225000;
+
+type Entry = { count: number; expires: number };
+
+/**
+ * Tokens held for one call. Settle it once the call is over: the pool then
+ * counts what Gemini reported using instead of the estimate. Request counts
+ * (per person, per minute, per day) are never given back.
+ */
+export class TokenReservation {
+  private settled = false;
+  constructor(
+    readonly tokens: number,
+    private readonly pool: Entry | null,
+    private readonly current: () => Entry | undefined,
+  ) {}
+
+  /**
+   * `usedTokens` is Gemini's reported total, or null when unknown. A call
+   * that failed without a report releases everything (Gemini returned no
+   * answer, so it spent nothing we can see); a successful call without a
+   * report keeps the estimate.
+   */
+  settle(usedTokens: number | null, succeeded: boolean) {
+    if (this.settled) return;
+    this.settled = true;
+    const used =
+      usedTokens !== null && Number.isFinite(usedTokens) && usedTokens >= 0
+        ? usedTokens
+        : succeeded
+          ? this.tokens
+          : 0;
+    // Only the window the tokens were taken from; a new minute starts at zero.
+    if (this.pool && this.current() === this.pool)
+      this.pool.count = Math.max(0, this.pool.count - this.tokens + used);
+  }
+}
+
 @Injectable()
 export class AiRateLimiter {
-  private entries = new Map<string, { count: number; expires: number }>();
+  private entries = new Map<string, Entry>();
+
+  /** Tokens held or reported in the current minute's shared pool. */
+  tokensUsedThisMinute(now = Date.now()) {
+    const pool = this.entries.get('tokens:global');
+    return pool && pool.expires > now ? pool.count : 0;
+  }
   consume(managerId: number, now = Date.now(), tokens = 2048) {
     return this.consumeFeature(managerId, 'manager', now, tokens);
   }
@@ -34,7 +79,7 @@ export class AiRateLimiter {
       [`${feature}:day:${userId}`, FEATURE_LIMITS[feature].day, 86400000, 1],
       ['minute:global', 12, 60000, 1],
       ['day:global', 400, 86400000, 1],
-      ['tokens:global', 225000, 60000, tokens],
+      ['tokens:global', GLOBAL_TOKENS_PER_MINUTE, 60000, tokens],
     ];
     const retry = Math.max(
       0,
@@ -66,5 +111,10 @@ export class AiRateLimiter {
       entry.count += weight;
       this.entries.set(key, entry);
     }
+    return new TokenReservation(
+      tokens,
+      this.entries.get('tokens:global') ?? null,
+      () => this.entries.get('tokens:global'),
+    );
   }
 }
