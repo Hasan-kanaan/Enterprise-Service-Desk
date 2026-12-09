@@ -313,6 +313,7 @@ pnpm --dir server lint
 pnpm --dir server typecheck
 pnpm --dir server test
 pnpm --dir server test:e2e --runInBand
+pnpm --dir server test:db:reset
 pnpm --dir server test:dependencies
 pnpm --dir client lint
 pnpm --dir client build
@@ -320,4 +321,4 @@ pnpm --dir client test:phone
 pnpm --dir client test:browser
 ```
 
-Server end-to-end tests require a separately configured isolated PostgreSQL test database (`TEST_DATABASE_URL`). Do not point tests at a development or production database. `pnpm --dir client test:browser` runs browser workflows and needs a running local API and a built client. `pnpm --dir server test:dependencies` is an offline compatibility check.
+Server end-to-end tests require a separately configured isolated PostgreSQL test database (`TEST_DATABASE_URL`). Do not point tests at a development or production database. Every e2e suite deletes what it creates; `pnpm --dir server test:db:reset` empties the test database and applies all migrations again (it refuses any database whose name doesn't end in `_test`, or that is also `DATABASE_URL`). Prisma asks for explicit confirmation when an AI agent runs it. `pnpm --dir client test:browser` runs browser workflows and needs a running local API and a built client. `pnpm --dir server test:dependencies` is an offline compatibility check.

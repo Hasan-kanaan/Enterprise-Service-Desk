@@ -101,12 +101,8 @@ export type AuditInput = {
 
 type AuditWriter = Pick<Prisma.TransactionClient, 'auditEvent'>;
 
-/**
- * Writes one audit row. Pass the transaction client of the change itself, so
- * the row is saved exactly when the change is: if either fails, both roll
- * back. An update that changed nothing writes nothing.
- */
-export async function recordAudit(db: AuditWriter, input: AuditInput) {
+/** The row for one audit entry, or null when an update changed nothing. */
+function auditRow(input: AuditInput): Prisma.AuditEventCreateManyInput | null {
   const context = requestContext();
   const actor = input.actor === undefined ? context?.actor : input.actor;
   const compared = input.before !== undefined || input.after !== undefined;
@@ -125,26 +121,60 @@ export async function recordAudit(db: AuditWriter, input: AuditInput) {
     ((SECURITY_ACTIONS as readonly string[]).includes(input.action)
       ? 'SECURITY'
       : 'BUSINESS');
-  return db.auditEvent.create({
-    data: {
-      scope,
-      action: input.action,
-      entityType: input.entityType,
-      entityId:
-        input.entityId === undefined || input.entityId === null
-          ? null
-          : String(input.entityId),
-      entityLabel: input.entityLabel?.slice(0, 200) ?? null,
-      actorId: actor?.id ?? null,
-      actorName: actor?.displayName?.slice(0, 100) ?? null,
-      actorRole: actor?.role ?? null,
-      sessionId: actor?.sessionId ?? null,
-      requestId: context?.requestId ?? null,
-      ipAddress: context?.ipAddress?.slice(0, 64) ?? null,
-      changes: Object.keys(changes).length
-        ? (changes as Prisma.InputJsonValue)
-        : undefined,
-      details: details as Prisma.InputJsonValue | undefined,
-    },
-  });
+  return {
+    scope,
+    action: input.action,
+    entityType: input.entityType,
+    entityId:
+      input.entityId === undefined || input.entityId === null
+        ? null
+        : String(input.entityId),
+    entityLabel: input.entityLabel?.slice(0, 200) ?? null,
+    actorId: actor?.id ?? null,
+    actorName: actor?.displayName?.slice(0, 100) ?? null,
+    actorRole: actor?.role ?? null,
+    sessionId: actor?.sessionId ?? null,
+    requestId: context?.requestId ?? null,
+    ipAddress: context?.ipAddress?.slice(0, 64) ?? null,
+    changes: Object.keys(changes).length
+      ? (changes as Prisma.InputJsonValue)
+      : undefined,
+    details: details as Prisma.InputJsonValue | undefined,
+  };
+}
+
+/**
+ * Writes one audit row. Pass the transaction client of the change itself, so
+ * the row is saved exactly when the change is: if either fails, both roll
+ * back. An update that changed nothing writes nothing.
+ */
+export async function recordAudit(db: AuditWriter, input: AuditInput) {
+  const data = auditRow(input);
+  return data ? db.auditEvent.create({ data }) : null;
+}
+
+/** Writes many audit rows in a few statements (bulk changes such as imports). */
+export async function recordAudits(
+  db: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  inputs: AuditInput[],
+) {
+  const rows = inputs
+    .map(auditRow)
+    .filter((row): row is Prisma.AuditEventCreateManyInput => row !== null);
+  // One JSON parameter per statement: createMany binds every column of every
+  // row, which takes Prisma around 400 ms per thousand rows.
+  for (let i = 0; i < rows.length; i += 2000)
+    await db.$executeRaw`
+      INSERT INTO "AuditEvent" ("scope", "action", "entityType", "entityId",
+        "entityLabel", "actorId", "actorName", "actorRole", "sessionId",
+        "requestId", "ipAddress", "changes", "details")
+      SELECT r."scope"::"AuditScope", r."action", r."entityType", r."entityId",
+        r."entityLabel", r."actorId", r."actorName", r."actorRole"::"UserRole",
+        r."sessionId"::uuid, r."requestId", r."ipAddress", r."changes", r."details"
+      FROM jsonb_to_recordset(${JSON.stringify(rows.slice(i, i + 2000))}::jsonb) AS r(
+        "scope" text, "action" text, "entityType" text, "entityId" text,
+        "entityLabel" text, "actorId" int, "actorName" text, "actorRole" text,
+        "sessionId" text, "requestId" text, "ipAddress" text,
+        "changes" jsonb, "details" jsonb)`;
+  return rows.length;
 }

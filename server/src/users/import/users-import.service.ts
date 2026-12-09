@@ -17,12 +17,13 @@ import {
   requireActiveActor,
   serializable,
 } from '../../prisma/transactions';
-import { recordAudit } from '../../audit/audit';
+import { recordAudits, type AuditInput } from '../../audit/audit';
+import { notify } from '../../notifications/notification-events';
 import { normalizePhone } from '../../auth/phone';
 import { manageableRoles } from '../account-authority';
 import {
+  diffLineManagers,
   lockLineManagerGraph,
-  writeLineManagerSet,
 } from '../line-managers.service';
 import { MAX_SECONDARY_LINE_MANAGERS } from '../dto/update-line-managers.dto';
 import {
@@ -50,7 +51,10 @@ type UploadedFile = { buffer: Buffer; originalname: string };
 
 const IMPORTABLE_ROLES: UserRole[] = ['EMPLOYEE', 'AGENT', 'MANAGER', 'ADMIN'];
 const PHONE = /^\+[1-9]\d{7,14}$/;
+/** Upper bound only: a 2,000-row import takes a few seconds. */
 const COMMIT_TIMEOUT_MS = 120_000;
+/** Rows per bulk statement (keeps bind parameters well under PostgreSQL's limit). */
+const CHUNK = 500;
 
 export type ImportChange = { field: string; from: string; to: string };
 export type ImportRowResult = {
@@ -109,6 +113,8 @@ type Planned = {
   phone?: string;
   regionId?: number;
   departmentId?: number;
+  regionName?: string;
+  departmentName?: string;
   primary?: string;
   additional?: string[];
 };
@@ -383,8 +389,13 @@ export class UsersImportService {
         if (!match) fail(field, `Unknown ${label} "${text}".`);
         else if (match.archivedAt)
           fail(field, `The ${label} "${match.name}" is archived.`);
-        else if (field === 'department') p.departmentId = match.id;
-        else p.regionId = match.id;
+        else if (field === 'department') {
+          p.departmentId = match.id;
+          p.departmentName = match.name;
+        } else {
+          p.regionId = match.id;
+          p.regionName = match.name;
+        }
       }
 
       // Line managers are matched by email only: names are not unique.
@@ -564,35 +575,51 @@ export class UsersImportService {
     };
   }
 
+  /**
+   * Saves a checked import in a handful of bulk statements (a 2,000-row
+   * import must not hold the serializable transaction and the reporting-line
+   * lock for long): accounts and invitations with createMany, changed
+   * accounts with one UPDATE per chunk, line-manager links as one set of
+   * deletes, retypes and inserts, and audit rows with createMany.
+   */
   private async write(
     db: Db,
     actor: Actor,
     planned: Planned[],
     preview: ImportPreview,
   ) {
+    const now = new Date();
+    const audits: AuditInput[] = [];
     const idOf = new Map<string, number>();
-    const labelOf = new Map<number, string>();
-    let invitations = 0;
-    for (const p of planned) {
+    const nameOf = new Map<number, string>();
+    for (const p of planned)
       if (p.existing) {
         idOf.set(p.result.email, p.existing.id);
-        labelOf.set(p.existing.id, p.displayName ?? p.existing.displayName);
+        nameOf.set(p.existing.id, p.displayName ?? p.existing.displayName);
       }
-    }
-    // Managers who are existing accounts outside the file.
-    const outside = planned
-      .flatMap((p) => [p.primary, ...(p.additional ?? [])])
-      .filter((e): e is string => !!e && !idOf.has(e));
-    if (outside.length)
+    // Line managers who are existing accounts outside the file.
+    const outside = [
+      ...new Set(
+        planned
+          .flatMap((p) => [p.primary, ...(p.additional ?? [])])
+          .filter((e): e is string => !!e && !idOf.has(e)),
+      ),
+    ];
+    for (let i = 0; i < outside.length; i += CHUNK)
       for (const u of await db.user.findMany({
-        where: { email: { in: [...new Set(outside)] } },
-        select: { id: true, email: true },
-      }))
+        where: { email: { in: outside.slice(i, i + CHUNK) } },
+        select: { id: true, email: true, displayName: true },
+      })) {
         idOf.set(u.email, u.id);
+        nameOf.set(u.id, u.displayName);
+      }
 
-    for (const p of planned.filter((x) => x.result.action === 'create')) {
-      const user = await db.user.create({
-        data: {
+    // New accounts, their audit rows and their activation emails.
+    const creating = planned.filter((p) => p.result.action === 'create');
+    for (let i = 0; i < creating.length; i += CHUNK) {
+      const chunk = creating.slice(i, i + CHUNK);
+      const made = await db.user.createManyAndReturn({
+        data: chunk.map((p) => ({
           email: p.result.email,
           displayName: p.displayName!,
           jobTitle: p.jobTitle!,
@@ -600,96 +627,140 @@ export class UsersImportService {
           phoneNumber: p.phone,
           regionId: p.regionId,
           departmentId: p.departmentId,
-        },
-        select: { id: true, displayName: true },
+        })),
+        select: { id: true, email: true, displayName: true },
       });
-      idOf.set(p.result.email, user.id);
-      labelOf.set(user.id, user.displayName);
-      await recordAudit(db, {
+      for (const u of made) {
+        idOf.set(u.email, u.id);
+        nameOf.set(u.id, u.displayName);
+      }
+      // Sent by the notification-email worker once this transaction commits.
+      await db.accountInvitationEmail.createMany({
+        data: made.map((u) => ({
+          userId: u.id,
+          nextAttemptAt: now,
+          createdById: actor.id,
+        })),
+      });
+    }
+    for (const p of creating)
+      audits.push({
         action: 'account.created',
         entityType: 'User',
-        entityId: user.id,
-        entityLabel: user.displayName,
+        entityId: idOf.get(p.result.email)!,
+        entityLabel: p.displayName!,
         after: {
-          displayName: user.displayName,
-          jobTitle: p.jobTitle,
+          displayName: p.displayName!,
+          jobTitle: p.jobTitle!,
           email: p.result.email,
           role: p.role ?? 'EMPLOYEE',
         },
         details: { source: 'user import', row: p.result.row },
       });
-      // Sent by the notification-email worker once this transaction commits.
-      await db.accountInvitationEmail.create({
-        data: {
-          userId: user.id,
-          nextAttemptAt: new Date(),
-          createdById: actor.id,
-        },
-      });
-      invitations++;
-    }
 
-    for (const p of planned.filter((x) => x.result.action === 'update')) {
-      const e = p.existing!;
-      const data: Prisma.UserUncheckedUpdateInput = {};
-      if (p.displayName !== undefined && p.displayName !== e.displayName)
-        data.displayName = p.displayName;
-      if (p.jobTitle !== undefined && p.jobTitle !== e.jobTitle)
-        data.jobTitle = p.jobTitle;
-      if (p.phone !== undefined && p.phone !== e.phoneNumber) {
-        data.phoneNumber = p.phone;
-        data.phoneVerifiedAt = null;
-      }
-      if (p.departmentId !== undefined && p.departmentId !== e.departmentId)
-        data.departmentId = p.departmentId;
-      if (p.regionId !== undefined && p.regionId !== e.regionId)
-        data.regionId = p.regionId;
-      if (!Object.keys(data).length) continue;
-      const updated = await db.user.update({
-        where: { id: e.id },
-        data,
-        select: {
-          displayName: true,
-          jobTitle: true,
-          phoneNumber: true,
-          region: { select: { name: true } },
-          department: { select: { name: true } },
-        },
-      });
-      const snapshot = (u: {
-        displayName: string;
-        jobTitle: string | null;
-        phoneNumber: string | null;
-        region: { name: string } | null;
-        department: { name: string } | null;
-      }) => ({
-        displayName: u.displayName,
-        jobTitle: u.jobTitle,
-        phone: maskedPhone(u.phoneNumber),
-        region: u.region?.name ?? null,
-        department: u.department?.name ?? null,
-      });
-      await recordAudit(db, {
+    // Changed accounts. A blank cell never clears a field, so NULL in a
+    // values row means "keep what is there".
+    const snapshot = (u: {
+      displayName: string;
+      jobTitle: string | null;
+      phoneNumber: string | null;
+      region: string | null;
+      department: string | null;
+    }) => ({
+      displayName: u.displayName,
+      jobTitle: u.jobTitle,
+      phone: maskedPhone(u.phoneNumber),
+      region: u.region,
+      department: u.department,
+    });
+    const changes = planned
+      .filter((p) => p.result.action === 'update')
+      .map((p) => {
+        const e = p.existing!;
+        const pick = <T>(next: T | undefined, current: T) =>
+          next !== undefined && next !== current ? next : null;
+        return {
+          p,
+          e,
+          displayName: pick(p.displayName, e.displayName),
+          jobTitle: pick(p.jobTitle, e.jobTitle),
+          phone: pick(p.phone, e.phoneNumber),
+          departmentId: pick(p.departmentId, e.departmentId),
+          regionId: pick(p.regionId, e.regionId),
+        };
+      })
+      .filter(
+        (c) =>
+          c.displayName !== null ||
+          c.jobTitle !== null ||
+          c.phone !== null ||
+          c.departmentId !== null ||
+          c.regionId !== null,
+      );
+    for (let i = 0; i < changes.length; i += CHUNK) {
+      const rows = changes
+        .slice(i, i + CHUNK)
+        .map(
+          (c) =>
+            Prisma.sql`(${c.e.id}::int, ${c.displayName}::varchar, ${c.jobTitle}::varchar, ${c.phone}::varchar, ${c.departmentId}::int, ${c.regionId}::int)`,
+        );
+      // A changed phone number has to be verified again.
+      await db.$executeRaw`
+        UPDATE "User" AS u SET
+          "displayName" = COALESCE(v.name, u."displayName"),
+          "jobTitle" = COALESCE(v.title, u."jobTitle"),
+          "phoneVerifiedAt" = CASE WHEN v.phone IS NULL THEN u."phoneVerifiedAt" ELSE NULL END,
+          "phoneNumber" = COALESCE(v.phone, u."phoneNumber"),
+          "departmentId" = COALESCE(v.department, u."departmentId"),
+          "regionId" = COALESCE(v.region, u."regionId"),
+          "updatedAt" = ${now}
+        FROM (VALUES ${Prisma.join(rows)}) AS v(id, name, title, phone, department, region)
+        WHERE u.id = v.id`;
+    }
+    for (const c of changes)
+      audits.push({
         action: 'account.updated',
         entityType: 'User',
-        entityId: e.id,
-        entityLabel: updated.displayName,
-        before: snapshot(e),
-        after: snapshot(updated),
-        details: { source: 'user import', row: p.result.row },
+        entityId: c.e.id,
+        entityLabel: c.displayName ?? c.e.displayName,
+        before: snapshot({
+          ...c.e,
+          region: c.e.region?.name ?? null,
+          department: c.e.department?.name ?? null,
+        }),
+        after: snapshot({
+          displayName: c.displayName ?? c.e.displayName,
+          jobTitle: c.jobTitle ?? c.e.jobTitle,
+          phoneNumber: c.phone ?? c.e.phoneNumber,
+          region:
+            c.regionId !== null ? c.p.regionName! : (c.e.region?.name ?? null),
+          department:
+            c.departmentId !== null
+              ? c.p.departmentName!
+              : (c.e.department?.name ?? null),
+        }),
+        details: { source: 'user import', row: c.p.result.row },
       });
-    }
 
+    // Line managers: work out every person's change, then apply them all.
+    const removed: number[] = [];
+    const demoted: number[] = [];
+    const promoted: number[] = [];
+    const added: Prisma.UserLineManagerCreateManyInput[] = [];
+    const told: number[] = [];
+    const names = (links: { managerId: number; type: LineManagerType }[]) => ({
+      primaryLineManager:
+        nameOf.get(links.find((l) => l.type === 'PRIMARY')?.managerId ?? -1) ??
+        null,
+      additionalLineManagers: links
+        .filter((l) => l.type === 'SECONDARY')
+        .map((l) => nameOf.get(l.managerId) ?? '?')
+        .sort((a, b) => a.localeCompare(b)),
+    });
     for (const p of planned) {
       if (p.primary === undefined && p.additional === undefined) continue;
       const userId = idOf.get(p.result.email)!;
-      const current = p.existing
-        ? p.existing.lineManagers.map(({ id, managerId, type }) => ({
-            id,
-            managerId,
-            type,
-          }))
-        : [];
+      const current = p.existing?.lineManagers ?? [];
       const primary =
         p.primary !== undefined
           ? idOf.get(p.primary)!
@@ -704,17 +775,75 @@ export class UsersImportService {
         ...secondary.map((id) => [id, 'SECONDARY'] as const),
         ...(primary !== undefined ? [[primary, 'PRIMARY'] as const] : []),
       ]);
-      await writeLineManagerSet(db, {
-        userId,
-        userLabel: labelOf.get(userId) ?? p.result.name,
-        current,
-        wanted,
-        actorId: actor.id,
-        notifyPerson: !!p.existing,
+      const change = diffLineManagers(current, wanted);
+      if (!change.changed) continue;
+      // Names before the import, as the person's managers were then called.
+      const before = {
+        primaryLineManager:
+          current.find((l) => l.type === 'PRIMARY')?.manager.displayName ??
+          null,
+        additionalLineManagers: current
+          .filter((l) => l.type === 'SECONDARY')
+          .map((l) => l.manager.displayName)
+          .sort((a, b) => a.localeCompare(b)),
+      };
+      removed.push(...change.removed.map((l) => l.id));
+      demoted.push(
+        ...change.retyped
+          .filter((l) => wanted.get(l.managerId) === 'SECONDARY')
+          .map((l) => l.id),
+      );
+      promoted.push(
+        ...change.retyped
+          .filter((l) => wanted.get(l.managerId) === 'PRIMARY')
+          .map((l) => l.id),
+      );
+      added.push(
+        ...change.added.map((managerId) => ({
+          userId,
+          managerId,
+          type: wanted.get(managerId)!,
+          createdById: actor.id,
+        })),
+      );
+      audits.push({
+        action: 'account.line_managers_changed',
+        entityType: 'User',
+        entityId: userId,
+        entityLabel: nameOf.get(userId) ?? p.result.name,
+        before,
+        after: names(
+          [...wanted].map(([managerId, type]) => ({ managerId, type })),
+        ),
+        details: { source: 'user import' },
       });
+      if (p.existing) told.push(userId);
     }
+    for (let i = 0; i < removed.length; i += CHUNK)
+      await db.userLineManager.deleteMany({
+        where: { id: { in: removed.slice(i, i + CHUNK) } },
+      });
+    // Every demotion before any promotion: the one-primary index never sees two.
+    for (let i = 0; i < demoted.length; i += CHUNK)
+      await db.userLineManager.updateMany({
+        where: { id: { in: demoted.slice(i, i + CHUNK) } },
+        data: { type: 'SECONDARY' },
+      });
+    for (let i = 0; i < promoted.length; i += CHUNK)
+      await db.userLineManager.updateMany({
+        where: { id: { in: promoted.slice(i, i + CHUNK) } },
+        data: { type: 'PRIMARY' },
+      });
+    for (let i = 0; i < added.length; i += CHUNK)
+      await db.userLineManager.createMany({ data: added.slice(i, i + CHUNK) });
+    // Existing people hear about it in the app; new people don't.
+    for (let i = 0; i < told.length; i += CHUNK)
+      await notify(db, told.slice(i, i + CHUNK), {
+        type: 'LINE_MANAGERS_CHANGED',
+        actorUserId: actor.id,
+      });
 
-    await recordAudit(db, {
+    audits.push({
       action: 'account.import',
       entityType: 'User',
       entityLabel: `Import of ${planned.length} rows`,
@@ -725,11 +854,12 @@ export class UsersImportService {
         unchanged: preview.counts.unchanged,
       },
     });
+    await recordAudits(db, audits);
     return {
       created: preview.counts.create,
       updated: preview.counts.update,
       unchanged: preview.counts.unchanged,
-      invitationsQueued: invitations,
+      invitationsQueued: creating.length,
     };
   }
 }

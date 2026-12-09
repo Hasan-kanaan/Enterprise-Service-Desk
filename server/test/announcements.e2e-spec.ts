@@ -9,6 +9,7 @@ import request from './http-test';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { removeFixtures } from './fixture-cleanup';
 import { jwtConstants } from '../src/auth/auth.constants';
 import { User, UserRole } from '../generated/prisma/client';
 
@@ -81,6 +82,16 @@ describe('Announcements (PostgreSQL and HTTP)', () => {
         },
       });
     }
+  });
+
+  afterEach(async () => {
+    const ids = Object.values(users).map((user) => user.id);
+    await db.announcement.deleteMany({
+      where: {
+        OR: [{ createdById: { in: ids } }, { updatedById: { in: ids } }],
+      },
+    });
+    await removeFixtures(db, { users: ids });
   });
 
   it('lets admins publish, and shows it to everyone without author details', async () => {

@@ -281,7 +281,8 @@ describe('Ticket assignment board and knowledge suggestions (PostgreSQL and HTTP
       });
       type Board = { teams: Array<{ id: number }>; teamsTruncated: boolean };
       try {
-        const full = (await board('manager').expect(200)).body as unknown as Board;
+        const full = (await board('manager').expect(200))
+          .body as unknown as Board;
         expect(full.teams).toHaveLength(30);
         expect(full.teamsTruncated).toBe(true);
         // Own team first, then the best specialty match, then by name.

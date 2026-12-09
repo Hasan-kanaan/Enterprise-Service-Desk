@@ -17,6 +17,7 @@ import { User, UserRole } from '../generated/prisma/client';
 import { LocalAttachmentStorage } from '../src/tickets/attachment-storage';
 import { COMPANY_KNOWLEDGE_UPLOAD_LIMIT } from '../src/company-knowledge/company-knowledge-upload.interceptor';
 import { CompanyKnowledgeStorage } from '../src/company-knowledge/company-knowledge.storage';
+import { removeFixtures, removeKnowledgeDocuments } from './fixture-cleanup';
 
 // The test database keeps earlier runs' documents and identical files are
 // refused as duplicates, so each run uploads its own bytes.
@@ -118,15 +119,9 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
   afterEach(async () => {
     jest.restoreAllMocks();
     const ids = Object.values(users).map((user) => user.id);
-    // Extraction revisions are append-only (a database trigger refuses
-    // deletes), so documents that have one stay, as do the users they name.
+    // Everything this test uploaded goes, append-only revisions included.
     const documents = await db.companyKnowledgeDocument.findMany({
-      where: {
-        versions: {
-          some: { uploadedById: { in: ids } },
-          none: { extractionRevisions: { some: {} } },
-        },
-      },
+      where: { versions: { some: { uploadedById: { in: ids } } } },
       select: {
         id: true,
         versions: { select: { storageKey: true } },
@@ -137,18 +132,11 @@ describe('Company knowledge documents (PostgreSQL and HTTP)', () => {
         document.versions.map((version) => storage.remove(version.storageKey)),
       ),
     );
-    if (documents.length)
-      await db.companyKnowledgeDocument.deleteMany({
-        where: { id: { in: documents.map((document) => document.id) } },
-      });
-    await db.user.deleteMany({
-      where: {
-        id: { in: ids },
-        companyKnowledgeUploads: { none: {} },
-        companyKnowledgeApprovals: { none: {} },
-        companyKnowledgeRevisionsCreated: { none: {} },
-      },
-    });
+    await removeKnowledgeDocuments(
+      db,
+      documents.map((document) => document.id),
+    );
+    await removeFixtures(db, { users: ids });
     for (const name of Object.keys(users)) delete users[name];
     await rm(storageDir, { recursive: true, force: true });
   });

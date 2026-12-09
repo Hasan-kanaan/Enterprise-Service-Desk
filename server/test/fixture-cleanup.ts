@@ -45,8 +45,59 @@ export async function removeFixtures(
   if (fixtures.teams?.length)
     await db.team.deleteMany({ where: { id: { in: fixtures.teams } } });
   await db.user.deleteMany({ where: { id: { in: users } } });
-  if (categories.length)
+  if (categories.length) {
+    // Form versions keep their category; their submissions went with the tickets.
+    await db.categoryFormVersion.deleteMany({
+      where: { categoryId: { in: categories } },
+    });
     await db.ticketCategory.deleteMany({ where: { id: { in: categories } } });
+  }
   if (fixtures.regions?.length)
     await db.region.deleteMany({ where: { id: { in: fixtures.regions } } });
+}
+
+/**
+ * Deletes test documents with everything under them, append-only revisions
+ * included. The app never deletes these (triggers refuse it, and the keys
+ * between versions and revisions restrict and point at each other), so for
+ * tests only, one transaction sets `session_replication_role = replica`,
+ * which pauses triggers and foreign-key checks until it ends, and deletes
+ * the rows of every Company Knowledge table explicitly. Needs a superuser,
+ * as the local test database's role is.
+ */
+export async function removeKnowledgeDocuments(
+  db: PrismaService,
+  documentIds: number[],
+) {
+  if (!documentIds.length) return;
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+    const versions = (
+      await tx.$queryRaw<{ id: number }[]>`
+        SELECT id FROM "CompanyKnowledgeDocumentVersion"
+        WHERE "documentId" = ANY(${documentIds})`
+    ).map((row) => row.id);
+    const revisions = (
+      await tx.$queryRaw<{ id: number }[]>`
+        SELECT id FROM "CompanyKnowledgeExtractionRevision"
+        WHERE "versionId" = ANY(${versions})`
+    ).map((row) => row.id);
+    for (const table of [
+      'CompanyKnowledgeChunkEmbedding',
+      'CompanyKnowledgeChunkSourceAssociation',
+      'CompanyKnowledgeChunk',
+      'CompanyKnowledgeChunkingRun',
+      'CompanyKnowledgeRevisionSourceSpan',
+      'CompanyKnowledgeFigure',
+    ])
+      await tx.$executeRawUnsafe(
+        `DELETE FROM "${table}" WHERE "revisionId" = ANY($1)`,
+        revisions,
+      );
+    await tx.$executeRaw`DELETE FROM "CompanyKnowledgePublicationEvent" WHERE "versionId" = ANY(${versions})`;
+    await tx.$executeRaw`DELETE FROM "CompanyKnowledgeExtractionRevision" WHERE id = ANY(${revisions})`;
+    await tx.$executeRaw`DELETE FROM "CompanyKnowledgeDoclingAttempt" WHERE "versionId" = ANY(${versions})`;
+    await tx.$executeRaw`DELETE FROM "CompanyKnowledgeDocumentVersion" WHERE id = ANY(${versions})`;
+    await tx.$executeRaw`DELETE FROM "CompanyKnowledgeDocument" WHERE id = ANY(${documentIds})`;
+  });
 }

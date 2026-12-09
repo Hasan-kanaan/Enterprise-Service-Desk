@@ -319,6 +319,28 @@ describe('User import (PostgreSQL and HTTP)', () => {
       },
       select: { action: true, entityId: true },
     });
+    // Bulk-written rows look exactly like single ones.
+    const created = await db.auditEvent.findFirstOrThrow({
+      where: { action: 'account.created', entityId: String(newHire.id) },
+    });
+    expect(created).toMatchObject({
+      scope: 'BUSINESS',
+      entityType: 'User',
+      entityLabel: 'New Hire',
+      actorId: users.admin.id,
+      actorRole: 'ADMIN',
+      details: { source: 'user import', row: 2 },
+    });
+    expect((created.changes as Record<string, unknown>).jobTitle).toEqual({
+      from: null,
+      to: 'Analyst',
+    });
+    expect(created.sessionId).toBe(sessions.admin);
+    const summary = await db.auditEvent.findFirstOrThrow({
+      where: { action: 'account.import', actorId: users.admin.id },
+      orderBy: { id: 'desc' },
+    });
+    expect(summary.changes).toBeNull();
     expect(audit).toEqual(
       expect.arrayContaining([
         { action: 'account.import', entityId: null },

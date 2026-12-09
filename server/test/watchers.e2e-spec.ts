@@ -9,6 +9,7 @@ import request from './http-test';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { removeFixtures } from './fixture-cleanup';
 import { jwtConstants } from '../src/auth/auth.constants';
 import { User, UserRole } from '../generated/prisma/client';
 
@@ -23,6 +24,9 @@ describe('Ticket watchers (PostgreSQL and HTTP)', () => {
   let db: PrismaService;
   let users: Record<string, User>;
   let categoryId: number, regionId: number, ticketId: number, cycleId: number;
+  /** People and departments a test makes on top of the shared fixtures. */
+  let extraUsers: number[] = [];
+  let departments: number[] = [];
   const sessions: Record<string, string> = {};
   const jwt = new JwtService({ secret: jwtConstants.secret });
   const auth = (name: string) =>
@@ -69,6 +73,18 @@ describe('Ticket watchers (PostgreSQL and HTTP)', () => {
   });
   afterAll(async () => {
     await app?.close();
+  });
+
+  afterEach(async () => {
+    await removeFixtures(db, {
+      users: [...Object.values(users).map((user) => user.id), ...extraUsers],
+      categories: [categoryId],
+      regions: [regionId],
+    });
+    if (departments.length)
+      await db.department.deleteMany({ where: { id: { in: departments } } });
+    extraUsers = [];
+    departments = [];
   });
 
   beforeEach(async () => {
@@ -237,6 +253,7 @@ describe('Ticket watchers (PostgreSQL and HTTP)', () => {
     const department = await db.department.create({
       data: { name: `Finance ${randomUUID().slice(0, 8)}` },
     });
+    departments.push(department.id);
     await db.user.update({
       where: { id: users.boss.id },
       data: { departmentId: department.id },
@@ -268,7 +285,8 @@ describe('Ticket watchers (PostgreSQL and HTTP)', () => {
       (await search(users.boss.email.toUpperCase())).map((p) => p.id),
     ).toEqual([users.boss.id]);
     const shared = `many-${randomUUID().slice(0, 8)}`;
-    await db.user.createMany({
+    const many = await db.user.createManyAndReturn({
+      select: { id: true },
       data: Array.from({ length: 7 }, (_, i) => ({
         displayName: `${shared}-${i}`,
         email: `${shared}-${i}@test.invalid`,
@@ -277,6 +295,7 @@ describe('Ticket watchers (PostgreSQL and HTTP)', () => {
         role: UserRole.EMPLOYEE,
       })),
     });
+    extraUsers.push(...many.map((u) => u.id));
     expect(await search(shared)).toHaveLength(5);
   });
 
@@ -294,6 +313,7 @@ describe('Ticket watchers (PostgreSQL and HTTP)', () => {
         }),
       ),
     );
+    extraUsers.push(...extra.map((u) => u.id));
     await db.ticketWatcher.createMany({
       data: extra.map((u) => ({ ticketId, userId: u.id })),
     });

@@ -9,6 +9,7 @@ import request from './http-test';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { removeFixtures } from './fixture-cleanup';
 import { jwtConstants } from '../src/auth/auth.constants';
 import {
   TicketPriority,
@@ -145,6 +146,13 @@ describe('Work queues: sorting, stale flag and saved views', () => {
     }
     categoryId = (await db.ticketCategory.create({ data: { name: prefix } }))
       .id;
+  });
+
+  afterEach(async () => {
+    await removeFixtures(db, {
+      users: Object.values(users).map((user) => user.id),
+      categories: [categoryId],
+    });
   });
 
   it('lists work due before the business day ends and builds the home page', async () => {

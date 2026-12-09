@@ -9,6 +9,7 @@ import request from './http-test';
 import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { removeFixtures } from './fixture-cleanup';
 import { jwtConstants } from '../src/auth/auth.constants';
 import { User, UserRole } from '../generated/prisma/client';
 
@@ -120,6 +121,14 @@ describe('Category forms (PostgreSQL and HTTP)', () => {
         },
       });
     }
+  });
+
+  afterEach(async () => {
+    await removeFixtures(db, {
+      users: Object.values(users).map((user) => user.id),
+      categories: [laptop, network],
+      regions: [regionId],
+    });
   });
 
   it('lets only admins edit forms, and versions every change', async () => {

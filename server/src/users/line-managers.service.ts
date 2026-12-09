@@ -120,6 +120,26 @@ async function namesOf(db: Db, userId: number) {
   };
 }
 
+/** Which stored links go, change type or are new for a wanted set. */
+export function diffLineManagers<L extends Link>(
+  current: L[],
+  wanted: Map<number, LineManagerType>,
+) {
+  const removed = current.filter((l) => !wanted.has(l.managerId));
+  const retyped = current.filter(
+    (l) => wanted.has(l.managerId) && wanted.get(l.managerId) !== l.type,
+  );
+  const added = [...wanted.keys()].filter(
+    (id) => !current.some((l) => l.managerId === id),
+  );
+  return {
+    removed,
+    retyped,
+    added,
+    changed: removed.length + retyped.length + added.length > 0,
+  };
+}
+
 /**
  * Makes someone's stored line managers match `wanted` (manager id → type),
  * audits the change and, for an existing account, tells them in the app.
@@ -138,14 +158,11 @@ export async function writeLineManagerSet(
   },
 ) {
   const { userId, current, wanted } = input;
-  const removed = current.filter((l) => !wanted.has(l.managerId));
-  const retyped = current.filter(
-    (l) => wanted.has(l.managerId) && wanted.get(l.managerId) !== l.type,
+  const { removed, retyped, added, changed } = diffLineManagers(
+    current,
+    wanted,
   );
-  const added = [...wanted.keys()].filter(
-    (id) => !current.some((l) => l.managerId === id),
-  );
-  if (!removed.length && !retyped.length && !added.length) return false;
+  if (!changed) return false;
   const before = await namesOf(db, userId);
   if (removed.length)
     await db.userLineManager.deleteMany({
