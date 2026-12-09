@@ -18,11 +18,12 @@ server/dist
 /.qa-checkpoint/
 /docs-local/qa-accounts.local.md
 
-docs/
+docs/*
 *.md
 !/README.md
 !/status.md
 !server/test/fixtures/README.md
+!/docs/role-features.md
 
 CLAUDE.md
 
