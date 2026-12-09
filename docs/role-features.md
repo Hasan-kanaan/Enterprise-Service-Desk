@@ -2,7 +2,7 @@
 
 What each role can do in the app today, and what's planned but not built yet. It's written from the code (routes, permission checks, settings), so when something here and the code disagree, the code wins and this file needs fixing.
 
-Last updated: 2026-12-09 (next round order agreed).
+Last updated: 2026-12-09 (dependency audit done).
 
 Legend: ✅ built · 🟡 partly built · ⬜ not built yet (planned)
 
@@ -226,8 +226,8 @@ Decided not to build: merging two tickets' conversations into one (linking cover
 
 | Step | What | Status |
 | --- | --- | --- |
-| 1 | Dependency audit: server and client findings split into runtime vs dev-only, upgrades/overrides, the rest explained | ⬜ Planning |
-| 2 | Backups | ⬜ |
+| 1 | Dependency audit: server and client findings split into runtime vs dev-only, upgrades/overrides, the rest explained | ✅ Done (server 25 → 5 dev-only, client 19 → 0; see README) |
+| 2 | Backups (database only, into the existing GCS bucket) | ⬜ Design |
 | 3 | MFA (TOTP) for ADMIN and SUPER_ADMIN | ⬜ |
 | 4 | Admin tools: approve/skip stuck approvals (audited), "No line manager" filter, transfer ownership, emergency recovery command, real SMTP reachability check | ⬜ |
 | 5 | Admin home overview | ⬜ |
