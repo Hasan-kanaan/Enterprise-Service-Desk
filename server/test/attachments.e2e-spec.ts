@@ -317,6 +317,20 @@ describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
     await request(app.getHttpServer()).get(`/${stored.storageKey}`).expect(404);
   });
 
+  it('says "This file is no longer available" when the record outlives its file (restored database)', async () => {
+    const record = (await upload().expect(201)).body;
+    const file = await db.attachment.findUniqueOrThrow({
+      where: { id: record.attachments[0].id },
+    });
+    // A database restored from a backup can name files that were never
+    // backed up: the bytes are gone, the record is not.
+    await rm(join(storageDir, file.storageKey));
+    const response = await download(file.id).expect(404);
+    expect(JSON.parse(response.text)).toMatchObject({
+      message: 'This file is no longer available',
+    });
+  });
+
   it('enforces current message attachment visibility including collaborator completion and access loss', async () => {
     const message = (await upload().expect(201)).body;
     const file = message.attachments[0];

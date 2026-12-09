@@ -18,12 +18,13 @@ export const IN_APP_ONLY_TYPES: readonly NotificationType[] = [
  */
 export const ALWAYS_EMAILED_TYPES: readonly NotificationType[] = [
   NotificationType.TICKET_DECLINED,
+  NotificationType.BACKUP_FAILED,
 ];
 type Event = {
   type: NotificationType;
   /** null for system-generated notifications such as reminders. */
   actorUserId: number | null;
-  /** Absent only for account-level, in-app-only types. */
+  /** Absent for account-level and system notices (line managers, backups). */
   ticketId?: number;
   subtaskId?: number;
   /** Sent to followers of the ticket; worded for someone who is not the requester. */

@@ -23,7 +23,7 @@ const aiSwitches: { key: FeatureKey; label: string; help: string }[] = [
 
 type NumberKey = Exclude<
   keyof SystemSettings,
-  FeatureKey | 'helpSearchMode' | keyof SlaSettings
+  FeatureKey | 'helpSearchMode' | 'backupEnabled' | 'backupTimeMinute' | keyof SlaSettings
 >
 type NumberField = { key: NumberKey; label: string; unit: string; min: number; max: number; help: string }
 
@@ -82,7 +82,7 @@ export function SystemSettingsPage() {
           <p className="muted">
             Changes apply immediately, with no restart.{' '}
             {locked
-              ? 'AI, search and email settings are shown for reference; only the super admin can change them.'
+              ? 'AI, search, email and backup settings are shown for reference; only the super admin can change them.'
               : 'Disabled AI features show "Disabled by administration".'}
           </p>
         </div>
@@ -184,9 +184,90 @@ export function SystemSettingsPage() {
               onSave={save}
             />
           </section>
+          <section className="panel" aria-labelledby="backup-settings">
+            <h2 id="backup-settings">Database backup</h2>
+            {locked && <p className="muted small">Only the super admin can change these.</p>}
+            <label className="check-option settings-switch">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Daily database backup"
+                checked={current.backupEnabled}
+                disabled={saving || locked}
+                onChange={(event) => void save({ backupEnabled: event.target.checked })}
+              />
+              <span>
+                <strong>Daily database backup</strong>
+                <br />
+                <span className="muted">
+                  An encrypted copy of the database is stored every day (Sundays in weekly/). Files and attachments are
+                  not included. System health shows the result.
+                </span>
+              </span>
+            </label>
+            <BackupTime
+              key={current.backupTimeMinute}
+              minute={current.backupTimeMinute}
+              timezone={current.businessTimezone}
+              saving={saving}
+              locked={locked}
+              onSave={(backupTimeMinute) => save({ backupTimeMinute })}
+            />
+          </section>
         </>
       )}
     </div>
+  )
+}
+
+function BackupTime({
+  minute,
+  timezone,
+  saving,
+  locked,
+  onSave,
+}: {
+  minute: number
+  timezone: string
+  saving: boolean
+  locked: boolean
+  onSave: (minute: number) => Promise<boolean>
+}) {
+  const asText = (value: number) =>
+    `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
+  const [draft, setDraft] = useState(asText(minute))
+  const match = /^(\d{2}):(\d{2})$/.exec(draft)
+  const value = match ? Number(match[1]) * 60 + Number(match[2]) : null
+  return (
+    <form
+      className="settings-numbers"
+      aria-label="Backup time"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (value !== null && value !== minute) void onSave(value)
+      }}
+    >
+      <label className="field">
+        Start the backup at
+        <span className="settings-number">
+          <input
+            type="time"
+            aria-label="Start the backup at"
+            value={draft}
+            required
+            disabled={saving || locked}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <span className="muted">{timezone}</span>
+        </span>
+        <span className="small muted">In the business time zone. Pick a quiet hour.</span>
+      </label>
+      {!locked && (
+        <button className="button primary" disabled={saving || value === null || value === minute}>
+          Save backup time
+        </button>
+      )}
+    </form>
   )
 }
 

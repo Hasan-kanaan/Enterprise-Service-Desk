@@ -286,7 +286,12 @@ describe('Automatic closure (PostgreSQL)', () => {
       await db.ticket.count({ where: { id: { in: ids }, status: 'CLOSED' } }),
     ).toBe(ids.length);
     const plan = await db.$transaction(async (tx) => {
+      // With almost no rows (the shared test database is kept clean), the
+      // plain status index plus a sort costs the same as the eligibility
+      // index. Without sorting, the plan shows the index serves the ordered
+      // batch query, whatever the row counts are.
       await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
+      await tx.$executeRaw`SET LOCAL enable_sort = off`;
       return tx.$queryRaw`EXPLAIN SELECT id FROM "Ticket" WHERE status = 'RESOLVED' AND "resolvedAt" <= ${cutoff} ORDER BY "resolvedAt" LIMIT 100 FOR UPDATE SKIP LOCKED`;
     });
     expect(JSON.stringify(plan)).toContain('Ticket_status_resolvedAt_idx');

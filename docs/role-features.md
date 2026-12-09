@@ -189,9 +189,10 @@ Everything an admin can do, plus:
 | --- | --- | --- |
 | Initial setup (`/setup`, needs the setup secret) | ✅ | |
 | Manage ADMIN accounts too | ✅ | Including their line managers |
-| Technical settings (`/admin/settings`), apply with no restart | ✅ | AI feature switches and AI search limits, help search mode, email delay. Business settings are shared with admins |
+| Technical settings (`/admin/settings`), apply with no restart | ✅ | AI feature switches and AI search limits, help search mode, email delay, daily backup on/off and time. Business settings are shared with admins |
 | Company knowledge: upload documents, review extraction, publish, reject, retry | ✅ | Feeds AI solution suggestions. Admins only read |
 | System health page (`/admin/system-health`) | ✅ | Each worker's last run and failures, queue backlogs (emails, activation emails from imports, documents, embeddings), mail settings, Docling and Gemini reachability. Refreshes every 30 s |
+| Database backups | ✅ | Daily encrypted `pg_dump` (AES-256-GCM, key from env) to a separate write-only GCS bucket (`daily/` 7 days, Sunday `weekly/` 28 days, by bucket lifecycle rules) or a local folder in development. "Database backup" section on System health (last success, size, next run, red after 26 h, last restore test, `pg_dump` version check, storage estimate with a warning past 4 GB), audited "Back up now", in-app notice and email on failure, status email after each success. Terminal only: `backup:run`, `backup:list`, `backup:restore`, `backup:verify`. Locally `pg_dump`/`pg_restore` run inside the Docker database container (`PG_DOCKER_CONTAINER`); deployments ship the client tools. Attachments and company document files are not backed up |
 | Audit log (everything, including security events) | ✅ | Adds sign-ins, failed sign-ins, sign-outs, session revocations, password changes and resets, technical setting changes, plus IP, session and request ID per entry |
 | Metrics (Prometheus and Grafana) | ⬜ | Optional extra infrastructure; not decided |
 | Transfer ownership: hand the SUPER_ADMIN role to an active ADMIN | ⬜ | Next round, step 4. One transaction (target becomes SUPER_ADMIN, current becomes ADMIN, always exactly one). Password re-entry (plus MFA code once MFA exists), signs out both accounts' other sessions, notifies both, audited |
@@ -227,7 +228,7 @@ Decided not to build: merging two tickets' conversations into one (linking cover
 | Step | What | Status |
 | --- | --- | --- |
 | 1 | Dependency audit: server and client findings split into runtime vs dev-only, upgrades/overrides, the rest explained | ✅ Done (server 25 → 5 dev-only, client 19 → 0; see README) |
-| 2 | Backups (database only, into the existing GCS bucket) | ⬜ Design |
+| 2 | Backups (database only, separate write-only GCS bucket, Always Free tier) | ✅ Done |
 | 3 | MFA (TOTP) for ADMIN and SUPER_ADMIN | ⬜ |
 | 4 | Admin tools: approve/skip stuck approvals (audited), "No line manager" filter, transfer ownership, emergency recovery command, real SMTP reachability check | ⬜ |
 | 5 | Admin home overview | ⬜ |

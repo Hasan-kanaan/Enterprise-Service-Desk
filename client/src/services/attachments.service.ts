@@ -44,6 +44,19 @@ function attachmentTimeoutMs(byteSize: number | null) {
   )
 }
 
+/**
+ * A file whose record exists but whose bytes are gone (for example after the
+ * database was restored from a backup: files are not backed up). Shown as a
+ * plain note, not as an error.
+ */
+export const FILE_NO_LONGER_AVAILABLE = 'This file is no longer available'
+export class FileUnavailableError extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super(FILE_NO_LONGER_AVAILABLE, options)
+    this.name = 'FileUnavailableError'
+  }
+}
+
 async function fetchAttachmentBytes(
   file: Pick<Attachment, 'id' | 'contentType' | 'byteSize'>,
   signal: AbortSignal,
@@ -89,8 +102,11 @@ async function fetchAttachmentBytes(
         payload !== null &&
         'message' in payload &&
         typeof payload.message === 'string'
-      )
+      ) {
+        if (payload.message === FILE_NO_LONGER_AVAILABLE)
+          throw new FileUnavailableError({ cause: failure })
         throw new Error(payload.message, { cause: failure })
+      }
       if (failure.response.status === 404)
         throw new Error(
           'Attachment is unavailable or you no longer have access.',

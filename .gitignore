@@ -14,6 +14,7 @@ server/dist
 
 *.log
 .attachments/
+.backups/
 
 /.qa-checkpoint/
 /docs-local/qa-accounts.local.md

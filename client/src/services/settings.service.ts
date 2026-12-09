@@ -26,6 +26,10 @@ export type SystemSettings = FeatureSettings & {
   approvalReminderHours: number
   approvalReminderMax: number
   approvalEscalationDays: number
+  /** Daily database backup (super admin only). */
+  backupEnabled: boolean
+  /** Minutes after midnight, business time. */
+  backupTimeMinute: number
 } & SlaSettings
 /** Default priority, response targets (minutes) and business hours. */
 export type SlaSettings = {

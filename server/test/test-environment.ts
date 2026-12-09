@@ -13,6 +13,11 @@ if (process.env.TEST_DATABASE_URL === undefined && existsSync(serverEnvPath)) {
   const fromFile = parseEnv(readFileSync(serverEnvPath, 'utf8'));
   if (fromFile.TEST_DATABASE_URL)
     process.env.TEST_DATABASE_URL = fromFile.TEST_DATABASE_URL;
+  // Where pg_dump and pg_restore are is machine setup, not an app setting:
+  // the backup suite needs it (a container locally, or a folder).
+  for (const name of ['PG_DOCKER_CONTAINER', 'PG_BIN_DIR'] as const)
+    if (process.env[name] === undefined && fromFile[name])
+      process.env[name] = fromFile[name];
 }
 
 const testUrl = process.env.TEST_DATABASE_URL;
@@ -23,3 +28,5 @@ if (!testUrl || !new URL(testUrl).pathname.endsWith('_test')) {
 }
 process.env.DATABASE_URL = testUrl;
 process.env.STORAGE_PROVIDER = 'local';
+// Backup suites run backups themselves; the daily timer stays off in tests.
+process.env.BACKUP_SCHEDULER = 'off';

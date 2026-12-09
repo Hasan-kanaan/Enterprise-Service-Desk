@@ -25,7 +25,7 @@ describe('Attachment file boundaries', () => {
     );
     await expect(storage.read(randomUUID())).rejects.toMatchObject({
       status: 404,
-      message: 'Attachment unavailable',
+      message: 'This file is no longer available',
     });
   });
   it.each([

@@ -174,6 +174,8 @@ export function notificationSummary(n: EmailNotification) {
       return `Ticket #${n.ticketId} missed its response target. Check in with whoever is working on it.`;
     case 'SLA_ESCALATED':
       return `Ticket #${n.ticketId} is still past its response target and was escalated to you.`;
+    case 'BACKUP_FAILED':
+      return 'The database backup failed. Open System health to see why and back up again.';
     default:
       return 'You have a new service desk update.';
   }
@@ -181,6 +183,7 @@ export function notificationSummary(n: EmailNotification) {
 
 /** Same routing as the web client's notification links. */
 export function notificationPath(n: EmailNotification, role: UserRole) {
+  if (n.type === 'BACKUP_FAILED') return '/admin/system-health';
   if (n.ticketId && APPROVER_TYPES.includes(n.type))
     return `/approvals/${n.ticketId}`;
   if (
@@ -221,13 +224,20 @@ export function notificationEmail(
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
         }
       : { 'List-Unsubscribe': `<${unsubscribe}>` };
-  const reason = always
-    ? 'You received this email because it is a decision about a ticket you raised or follow. These emails are always sent.'
-    : 'You received this email because email notifications are on for this kind of update.';
+  const reason =
+    n.type === 'BACKUP_FAILED'
+      ? 'You received this email because you are the super admin. Backup alerts are always sent.'
+      : always
+        ? 'You received this email because it is a decision about a ticket you raised or follow. These emails are always sent.'
+        : 'You received this email because email notifications are on for this kind of update.';
   const footerLinks = always
     ? `<a href="${escapeHtml(settings)}" style="color:#155e75;">All email settings</a>`
     : `<a href="${escapeHtml(unsubscribe)}" style="color:#155e75;">Unsubscribe</a> · <a href="${escapeHtml(settings)}" style="color:#155e75;">All email settings</a>`;
-  const label = n.ticketId ? 'Open ticket' : 'View notifications';
+  const label = n.ticketId
+    ? 'Open ticket'
+    : n.type === 'BACKUP_FAILED'
+      ? 'Open System health'
+      : 'View notifications';
   const text = [
     'Kino Service Desk',
     summary,

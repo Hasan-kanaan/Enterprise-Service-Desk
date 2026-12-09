@@ -2,7 +2,16 @@ import { useEffect, useState } from 'react'
 import '@/monitoring.css'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
 import { useResource } from '@/hooks/useResource'
-import { getSystemHealth, type ServiceCheck, type SystemHealth, type WorkerStatus } from '@/services/system-health.service'
+import { toast } from 'sonner'
+import { getApiErrorMessage } from '@/services/api'
+import {
+  getSystemHealth,
+  startBackup,
+  type BackupHealth,
+  type ServiceCheck,
+  type SystemHealth,
+  type WorkerStatus,
+} from '@/services/system-health.service'
 
 const REFRESH_MS = 30_000
 
@@ -70,16 +79,18 @@ export function SystemHealthPage() {
       ) : !report ? (
         <ErrorState error={resource.error} onRetry={resource.reload} resourceName="system health" />
       ) : (
-        <HealthReport report={report} />
+        <HealthReport report={report} onChange={resource.reload} />
       )}
     </div>
   )
 }
 
-function HealthReport({ report }: { report: SystemHealth }) {
+function HealthReport({ report, onChange }: { report: SystemHealth; onChange: () => void }) {
   const now = new Date(report.checkedAt).getTime()
-  const { queues, services } = report
+  const { queues, services, backup } = report
   const problems = [
+    ...(backup.alert ? [`Database backup: ${backupProblem(backup)}`] : []),
+    ...(backup.storage.warning ? ['Backups would take more than 4 GB of storage'] : []),
     ...report.workers
       .filter((worker) => tone[worker.status] === 'bad')
       .map((worker) => `${worker.label}: ${statusText[worker.status].toLowerCase()}`),
@@ -116,6 +127,8 @@ function HealthReport({ report }: { report: SystemHealth }) {
           {report.database.ok && ` · database answered in ${report.database.latencyMs} ms`}
         </span>
       </section>
+
+      <BackupPanel backup={backup} now={now} onChange={onChange} />
 
       <section className="panel">
         <h2 className="health-title">Queues</h2>
@@ -177,6 +190,126 @@ function HealthReport({ report }: { report: SystemHealth }) {
         </ul>
       </section>
     </>
+  )
+}
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let value = bytes / 1024
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`
+}
+
+function backupProblem(backup: BackupHealth) {
+  if (backup.problem) return backup.problem
+  if (backup.lastRun?.status === 'FAILED') return 'the last backup failed'
+  if (!backup.lastSuccess) return 'no backup has succeeded yet'
+  return 'no successful backup in the last 26 hours'
+}
+
+const clockTime = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
+const dateTime = (value: string) =>
+  new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+
+function BackupPanel({ backup, now, onChange }: { backup: BackupHealth; now: number; onChange: () => void }) {
+  const [starting, setStarting] = useState(false)
+  const busy = starting || backup.running
+  const backUpNow = async () => {
+    setStarting(true)
+    try {
+      await startBackup()
+      toast.success('Backup started. This page shows the result when it finishes.')
+      onChange()
+    } catch (failure) {
+      toast.error(getApiErrorMessage(failure, 'Could not start a backup.'))
+    } finally {
+      setStarting(false)
+    }
+  }
+  const { storage } = backup
+  const state = backup.running
+    ? { text: 'Running now', tone: 'good' }
+    : backup.alert
+      ? { text: backup.problem ? 'Not working' : backup.lastRun?.status === 'FAILED' ? 'Failed' : 'Overdue', tone: 'bad' }
+      : { text: 'Working', tone: 'good' }
+  return (
+    <section className="panel" aria-labelledby="backup-title">
+      <div className="health-section-heading">
+        <h2 className="health-title" id="backup-title">Database backup</h2>
+        <button className="button secondary" type="button" onClick={() => void backUpNow()} disabled={busy || !backup.configured}>
+          {busy ? 'Backing up...' : 'Back up now'}
+        </button>
+      </div>
+      <ul className="health-workers">
+        <li className="admin-row" data-backup="status">
+          <div>
+            <h3>Daily backup</h3>
+            <p className="small muted">
+              {backup.target}
+              {backup.keyId && ` · key ${backup.keyId}`} ·{' '}
+              {backup.enabled ? `daily at ${clockTime(backup.timeMinute)} (${backup.timezone})` : 'switched off in settings'}
+            </p>
+            <p className="small muted">
+              Last success:{' '}
+              {backup.lastSuccess
+                ? `${ago(backup.lastSuccess.finishedAt, now)} · ${formatBytes(backup.lastSuccess.sizeBytes)} · ${backup.lastSuccess.objectName}`
+                : 'never'}
+              {backup.nextRunAt && ` · next run ${dateTime(backup.nextRunAt)}`}
+            </p>
+            {backup.alert && <p className="small health-error">{backupProblem(backup)}</p>}
+            {backup.lastRun?.status === 'FAILED' && backup.lastRun.error && (
+              <p className="small health-error">{backup.lastRun.error}</p>
+            )}
+          </div>
+          <span className={`health-pill health-${state.tone}`}>{state.text}</span>
+        </li>
+        <li className="admin-row" data-backup="verify">
+          <div>
+            <h3>Last restore test</h3>
+            <p className="small muted">
+              {backup.lastVerify
+                ? `${ago(backup.lastVerify.verifiedAt, now)} · ${backup.lastVerify.message ?? ''}`
+                : 'Never tested. Run backup:verify from a terminal (see the README).'}
+            </p>
+          </div>
+          <span className={`health-pill health-${!backup.lastVerify ? 'quiet' : backup.lastVerify.ok ? 'good' : 'bad'}`}>
+            {!backup.lastVerify ? 'Not tested' : backup.lastVerify.ok ? 'Passed' : 'Failed'}
+          </span>
+        </li>
+        <li className="admin-row" data-backup="tools">
+          <div>
+            <h3>pg_dump</h3>
+            <p className="small muted">{backup.tools.message}</p>
+          </div>
+          <span className={`health-pill health-${backup.tools.ok ? 'good' : 'bad'}`}>
+            {backup.tools.pgDump ? `pg_dump ${backup.tools.pgDump}` : 'Missing'}
+          </span>
+        </li>
+        <li className="admin-row" data-backup="storage">
+          <div>
+            <h3>Backup storage</h3>
+            <p className="small muted">
+              {storage.retainedCount} kept now, {formatBytes(storage.retainedBytes)} · a full week of daily and four weekly
+              backups this size would take {formatBytes(storage.projectedBytes)}
+              {storage.fitInLimit !== null && ` · about ${storage.fitInLimit.toLocaleString()} backups this size fit in the free 5 GB`}
+            </p>
+            {storage.warning && (
+              <p className="small health-error">
+                Retained backups would pass 4 GB. The free tier allows 5 GB: shorten retention or move to paid storage.
+              </p>
+            )}
+          </div>
+          <span className={`health-pill health-${storage.warning ? 'warn' : 'good'}`}>
+            {storage.warning ? 'Near the limit' : 'Within the free tier'}
+          </span>
+        </li>
+      </ul>
+    </section>
   )
 }
 

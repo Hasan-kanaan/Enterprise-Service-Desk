@@ -19,6 +19,7 @@ import {
   mailCheck,
 } from './service-checks';
 import { WorkerHeartbeatService } from './worker-heartbeat.service';
+import { BackupService } from '../backup/backup.service';
 
 const WORKERS: Record<
   WorkerName,
@@ -93,6 +94,7 @@ export class SystemHealthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly heartbeats: WorkerHeartbeatService,
+    private readonly backups: BackupService,
   ) {}
 
   async database() {
@@ -129,13 +131,15 @@ export class SystemHealthService {
     await this.heartbeats.flush();
     const now = Date.now();
     const uptimeMs = Math.round(process.uptime() * 1000);
-    const [database, saved, queues, docling, gemini] = await Promise.all([
-      this.database(),
-      this.prisma.workerHeartbeat.findMany(),
-      this.queues(),
-      doclingCheck(),
-      geminiCheck(),
-    ]);
+    const [database, saved, queues, docling, gemini, backup] =
+      await Promise.all([
+        this.database(),
+        this.prisma.workerHeartbeat.findMany(),
+        this.queues(),
+        doclingCheck(),
+        geminiCheck(),
+        this.backups.status(new Date(now)),
+      ]);
     const local = workerRunStates();
     const byName = new Map(saved.map((row) => [row.name, row]));
     const workers = WORKER_NAMES.map((name) => {
@@ -175,6 +179,7 @@ export class SystemHealthService {
       database,
       workers,
       queues,
+      backup,
       services: { mail: mailCheck(), docling, gemini },
     };
   }

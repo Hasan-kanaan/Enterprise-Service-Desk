@@ -1,3 +1,4 @@
+import { FILE_NO_LONGER_AVAILABLE } from '../tickets/attachment-storage';
 import {
   BadRequestException,
   Body,
@@ -229,7 +230,7 @@ export class CompanyKnowledgeController {
         JSON.stringify({
           statusCode: missing ? 404 : 503,
           message: missing
-            ? 'Company document unavailable'
+            ? FILE_NO_LONGER_AVAILABLE
             : 'Company document storage download failed',
         }),
       );

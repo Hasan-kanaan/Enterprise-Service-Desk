@@ -36,6 +36,8 @@ export const TECHNICAL_SETTING_KEYS = [
   'helpSearchHourlyLimit',
   'helpSearchDailyLimit',
   'notificationEmailDelaySeconds',
+  'backupEnabled',
+  'backupTimeMinute',
 ] as const satisfies readonly (keyof RuntimeSettings)[];
 const SETTING_KEYS = Object.keys(
   SETTINGS_DEFAULTS,
@@ -108,7 +110,7 @@ export class SystemSettingsService implements OnModuleInit, OnModuleDestroy {
     );
     if (technical.length && actor.role !== 'SUPER_ADMIN')
       throw new ForbiddenException(
-        'Only the super admin can change AI, search and email settings.',
+        'Only the super admin can change AI, search, email and backup settings.',
       );
     if (
       dto.businessTimezone !== undefined &&

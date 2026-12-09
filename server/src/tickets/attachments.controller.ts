@@ -21,6 +21,7 @@ import {
   AttachmentStorage,
   attachmentSelect,
   isMissingAttachmentError,
+  FILE_NO_LONGER_AVAILABLE,
 } from './attachment-storage';
 
 type Request = { user: { sub: number; role: UserRole } };
@@ -154,7 +155,7 @@ export class AttachmentsController {
         JSON.stringify({
           statusCode: missing ? 404 : 503,
           message: missing
-            ? 'Attachment unavailable'
+            ? FILE_NO_LONGER_AVAILABLE
             : 'Attachment storage download failed',
         }),
       );

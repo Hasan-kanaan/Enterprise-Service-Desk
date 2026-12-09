@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FileImage, FileText, Film, File, Download } from 'lucide-react'
 import {
   attachmentBytes,
+  FileUnavailableError,
   releaseAttachmentBytes,
   type Attachment,
 } from '@/services/attachments.service'
@@ -40,6 +41,7 @@ function PrivatePreview({ file }: { file: Attachment }) {
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [id, contentType, byteSize, attempt])
+  if (error instanceof FileUnavailableError) return <p className="quiet-note" role="status">{error.message}</p>
   if (error) return <ErrorState error={error} message={error instanceof Error ? error.message : undefined} onRetry={() => { setError(undefined); setAttempt(value => value + 1) }} />
   if (!url) return <p className="quiet-note" role="status">Loading private preview…</p>
   if (mediaFailed) return <p className="quiet-note" role="status">This browser could not display the preview. Download the file to view it.</p>

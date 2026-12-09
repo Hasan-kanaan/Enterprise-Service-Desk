@@ -8,6 +8,39 @@ export type ServiceCheck = {
   latencyMs?: number
   detail?: string
 }
+export type BackupHealth = {
+  configured: boolean
+  problem: string | null
+  target: string
+  enabled: boolean
+  timeMinute: number
+  timezone: string
+  keyId: string | null
+  alert: boolean
+  stale: boolean
+  running: boolean
+  nextRunAt: string | null
+  lastSuccess: { id: number; finishedAt: string; sizeBytes: number; objectName: string; sha256: string } | null
+  lastRun: {
+    id: number
+    trigger: 'SCHEDULED' | 'MANUAL' | 'TERMINAL'
+    status: 'RUNNING' | 'SUCCEEDED' | 'FAILED'
+    startedAt: string
+    finishedAt: string | null
+    error: string | null
+  } | null
+  lastVerify: { runId: number; objectName: string | null; verifiedAt: string; ok: boolean; message: string | null } | null
+  tools: { ok: boolean; pgDump: string | null; database: string | null; message: string }
+  storage: {
+    retainedBytes: number
+    retainedCount: number
+    projectedBytes: number
+    limitBytes: number
+    warnBytes: number
+    fitInLimit: number | null
+    warning: boolean
+  }
+}
 export type SystemHealth = {
   checkedAt: string
   server: { startedAt: string; uptimeSeconds: number; nodeVersion: string; memoryMb: number }
@@ -31,8 +64,13 @@ export type SystemHealth = {
     documentProcessing: { waiting: number; processing: number; failed: number }
     knowledgeEmbeddings: { waiting: number; failed: number }
   }
+  backup: BackupHealth
   services: { mail: ServiceCheck; docling: ServiceCheck; gemini: ServiceCheck }
 }
+
+/** "Back up now" (super admin, audited): starts a backup and returns at once. */
+export const startBackup = async () =>
+  (await api.post<{ runId: number; status: string; startedAt: string }>('/system-health/backups')).data
 
 export const getSystemHealth = async (signal?: AbortSignal) =>
   (await api.get<SystemHealth>('/system-health', { signal })).data

@@ -177,6 +177,16 @@ export class UpdateSystemSettingsDto {
   staleTicketDays?: number;
 
   @IsOptional()
+  @IsBoolean()
+  backupEnabled?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1439)
+  backupTimeMinute?: number;
+
+  @IsOptional()
   @IsInt()
   @Min(0)
   @Max(8760)

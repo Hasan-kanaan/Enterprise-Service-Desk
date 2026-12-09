@@ -6,6 +6,7 @@ import api from '@/services/api'
 import {
   type Attachment,
   downloadAttachment,
+  FileUnavailableError,
 } from '@/services/attachments.service'
 import { useResource } from '@/hooks/useResource'
 import { ErrorState, LoadingState } from './TicketUI'
@@ -147,6 +148,10 @@ export function AttachmentList({
       await run()
       if (removing) toast.success('Attachment deleted')
     } catch (failure) {
+      if (failure instanceof FileUnavailableError) {
+        toast(failure.message)
+        return
+      }
       setError(failure)
       toast.error(failure instanceof Error ? failure.message : getApiErrorMessage(failure, 'Could not complete the attachment action.'))
     } finally {

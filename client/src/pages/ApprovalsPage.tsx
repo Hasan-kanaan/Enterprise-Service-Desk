@@ -11,7 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/TicketUI'
 import { AnswerList } from '@/components/CategoryQuestions'
 import { ApproverList } from '@/components/TicketApprovals'
 import { getApiErrorMessage, getApiStatus } from '@/services/api'
-import { downloadAttachment } from '@/services/attachments.service'
+import { downloadAttachment, FileUnavailableError } from '@/services/attachments.service'
 import {
   APPROVER_DECLINE_MIN,
   approvalRuleLabels,
@@ -224,7 +224,9 @@ export function ApprovalPage() {
                                 createdAt: ticket.submittedAt,
                                 deletedAt: null,
                               }).catch((failure: unknown) =>
-                                toast.error(getApiErrorMessage(failure, 'Could not download the file.')),
+                                failure instanceof FileUnavailableError
+                                  ? toast(failure.message)
+                                  : toast.error(getApiErrorMessage(failure, 'Could not download the file.')),
                               )
                             }
                           >

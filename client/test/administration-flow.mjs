@@ -83,7 +83,32 @@ let requesterDenial = false
 const requests = []
 const mutations = []
 const announcements = []
-const settings = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID', autoCloseAfterHours: 72, autoCloseWarningHours: 24, waitingReminderAfterHours: 48, waitingReminderMax: 2, waitingAutoCloseAfterHours: 168, notificationEmailDelaySeconds: 120, helpSearchHourlyLimit: 20, helpSearchDailyLimit: 1000, defaultPriority: 'MEDIUM', slaCriticalResponseMinutes: 60, slaCriticalResolutionMinutes: 480, slaHighResponseMinutes: 240, slaHighResolutionMinutes: 960, slaMediumResponseMinutes: 480, slaMediumResolutionMinutes: 2400, slaLowResponseMinutes: 960, slaLowResolutionMinutes: 4800, slaCriticalAroundClock: true, businessTimezone: 'UTC', businessDays: [1, 2, 3, 4, 5], businessDayStartMinute: 540, businessDayEndMinute: 1020, staleTicketDays: 3, slaManagerEscalationHours: 4, approvalReminderHours: 48, approvalReminderMax: 2, approvalEscalationDays: 5 }
+const settings = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID', autoCloseAfterHours: 72, autoCloseWarningHours: 24, waitingReminderAfterHours: 48, waitingReminderMax: 2, waitingAutoCloseAfterHours: 168, notificationEmailDelaySeconds: 120, helpSearchHourlyLimit: 20, helpSearchDailyLimit: 1000, defaultPriority: 'MEDIUM', slaCriticalResponseMinutes: 60, slaCriticalResolutionMinutes: 480, slaHighResponseMinutes: 240, slaHighResolutionMinutes: 960, slaMediumResponseMinutes: 480, slaMediumResolutionMinutes: 2400, slaLowResponseMinutes: 960, slaLowResolutionMinutes: 4800, slaCriticalAroundClock: true, businessTimezone: 'UTC', businessDays: [1, 2, 3, 4, 5], businessDayStartMinute: 540, businessDayEndMinute: 1020, staleTicketDays: 3, slaManagerEscalationHours: 4, approvalReminderHours: 48, approvalReminderMax: 2, approvalEscalationDays: 5, backupEnabled: true, backupTimeMinute: 120 }
+let backupsStarted = 0
+const systemHealth = () => ({
+  checkedAt: new Date().toISOString(),
+  server: { startedAt: new Date().toISOString(), uptimeSeconds: 3600, nodeVersion: 'v24.0.0', memoryMb: 120 },
+  database: { ok: true, latencyMs: 2 },
+  workers: [],
+  queues: {
+    emails: { waiting: 0, failed: 0, sentLast24h: 0 },
+    invitations: { waiting: 0, failed: 0 },
+    helpEmbeddings: { waiting: 0 },
+    documentProcessing: { waiting: 0, processing: 0, failed: 0 },
+    knowledgeEmbeddings: { waiting: 0, failed: 0 },
+  },
+  backup: {
+    configured: true, problem: null, target: 'Local folder (development)', enabled: true, timeMinute: settings.backupTimeMinute,
+    timezone: 'UTC', keyId: 'flow-key', alert: backupsStarted === 0, stale: backupsStarted === 0, running: false,
+    nextRunAt: new Date(Date.now() + 3600_000).toISOString(),
+    lastSuccess: backupsStarted ? { id: 1, finishedAt: new Date().toISOString(), sizeBytes: 500_000, objectName: 'daily/2026-12-10T020000Z-run1.dump.enc', sha256: 'a'.repeat(64) } : null,
+    lastRun: backupsStarted ? { id: 1, trigger: 'MANUAL', status: 'SUCCEEDED', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), error: null } : null,
+    lastVerify: null,
+    tools: { ok: true, pgDump: '17.7', database: '17.12', message: 'pg_dump 17.7 can back up PostgreSQL 17.12.' },
+    storage: { retainedBytes: 0, retainedCount: 0, projectedBytes: 6_000_000, limitBytes: 5 * 1024 ** 3, warnBytes: 4 * 1024 ** 3, fitInLimit: 10737, warning: false },
+  },
+  services: { mail: { configured: true }, docling: { configured: false }, gemini: { configured: false } },
+})
 let user = {
   id: 1,
   displayName: 'Admin user',
@@ -345,10 +370,16 @@ function response(request) {
     Object.assign(item, { state: 'ENDED', endsAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
     return [201, item]
   }
+  if (path === '/system-health' && request.method === 'GET') return user.role === 'SUPER_ADMIN' ? [200, systemHealth()] : [403, { message: 'Forbidden' }]
+  if (path === '/system-health/backups' && request.method === 'POST') {
+    if (user.role !== 'SUPER_ADMIN') return [403, { message: 'Forbidden' }]
+    backupsStarted++
+    return [202, { runId: 1, status: 'RUNNING', startedAt: new Date().toISOString() }]
+  }
   if (path === '/settings/features') return [200, settings]
   if (path === '/settings' && request.method === 'GET') return ['ADMIN', 'SUPER_ADMIN'].includes(user.role) ? [200, settings] : [403, { message: 'Forbidden' }]
   if (path === '/settings' && request.method === 'PUT') {
-    const technical = ['aiDraftAssistance', 'aiVoiceDictation', 'aiRoutingSuggestions', 'aiKnowledgeSuggestions', 'helpSearchMode', 'helpSearchHourlyLimit', 'helpSearchDailyLimit', 'notificationEmailDelaySeconds']
+    const technical = ['aiDraftAssistance', 'aiVoiceDictation', 'aiRoutingSuggestions', 'aiKnowledgeSuggestions', 'helpSearchMode', 'helpSearchHourlyLimit', 'helpSearchDailyLimit', 'notificationEmailDelaySeconds', 'backupEnabled', 'backupTimeMinute']
     if (!['ADMIN', 'SUPER_ADMIN'].includes(user.role) || (user.role === 'ADMIN' && technical.some(k => k in body))) return [403, { message: 'Forbidden' }]
     Object.assign(settings, body)
     return [200, settings]
@@ -1550,6 +1581,8 @@ try {
     assert(await evaluate(`document.querySelector('[aria-label="Keyword only"]').disabled`), 'search mode is read-only for admins')
     assert(await evaluate(`document.querySelector('[aria-label="Email notifications after"]').disabled`), 'email delay is read-only for admins')
     assert(!await evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent === 'Save search limits')`), 'no save for locked settings')
+    assert(await evaluate(`document.querySelector('[aria-label="Daily database backup"]').disabled`), 'backup switch is read-only for admins')
+    assert(await evaluate(`document.querySelector('[aria-label="Start the backup at"]').disabled`), 'backup time is read-only for admins')
     await fill('[aria-label="Flag tickets with no activity after"]', '5')
     await click('Save ticket timing')
     await until(() => settings.staleTicketDays === 5, 'admin saved a business setting')
@@ -1578,6 +1611,18 @@ try {
     await click('Save priority & targets')
     await until(() => settings.slaCriticalResponseMinutes === 30, 'targets saved in minutes')
     assert.equal(settings.slaHighResponseMinutes, 240, 'only changed targets are sent')
+    await fill('[aria-label="Start the backup at"]', '03:30')
+    await click('Save backup time')
+    await until(() => settings.backupTimeMinute === 210, 'backup time saved in minutes')
+    await navigate('/admin/system-health')
+    await waitText('Database backup')
+    await waitText('no backup has succeeded yet')
+    await click('Back up now')
+    await until(() => backupsStarted === 1, 'backup started')
+    await waitText('Backup started.')
+    await waitText('daily/2026-12-10T020000Z-run1.dump.enc')
+    assert(await evaluate(`document.body.textContent.includes('pg_dump 17.7')`), 'pg_dump version shown')
+    console.log('PASS: super admin sets the backup time, sees backup health and starts a backup; admins see backup settings read-only')
     await navigate('/admin/announcements')
     await waitText('No announcements yet.')
     await click('New announcement')

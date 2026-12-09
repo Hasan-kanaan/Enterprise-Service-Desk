@@ -37,6 +37,8 @@ export type RuntimeSettings = {
   approvalReminderHours: number;
   approvalReminderMax: number;
   approvalEscalationDays: number;
+  backupEnabled: boolean;
+  backupTimeMinute: number;
 };
 
 export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
@@ -78,6 +80,9 @@ export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
   approvalReminderHours: 48,
   approvalReminderMax: 2,
   approvalEscalationDays: 5,
+  // Daily database backup at 02:00 business time.
+  backupEnabled: true,
+  backupTimeMinute: 120,
 });
 
 let current: RuntimeSettings = { ...SETTINGS_DEFAULTS };

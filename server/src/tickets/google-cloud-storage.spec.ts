@@ -68,7 +68,7 @@ describe('Google Cloud Storage (no network)', () => {
     });
     await expect(adapter.read(key)).rejects.toMatchObject({
       status: 404,
-      message: 'Attachment unavailable',
+      message: 'This file is no longer available',
     });
   });
   it.each(['put', 'read', 'remove'] as const)(

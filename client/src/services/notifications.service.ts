@@ -29,6 +29,7 @@ export const notificationTypes = [
   'APPROVAL_WITHDRAWN',
   'APPROVAL_DECIDED',
   'APPROVED_TICKET_DECLINED',
+  'BACKUP_FAILED',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -71,6 +72,7 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   APPROVAL_WITHDRAWN: 'Approval no longer needed',
   APPROVAL_DECIDED: 'Decided by another approver',
   APPROVED_TICKET_DECLINED: 'Approved request declined by support',
+  BACKUP_FAILED: 'Database backup failed',
 }
 
 /** Anyone can be asked to approve; these open the approval page. */
@@ -100,7 +102,7 @@ const employeeTypes: NotificationType[] = [
 ]
 const managerTypes: NotificationType[] = ['LOW_RATING', 'SLA_ESCALATED']
 /** Always emailed, so they have no setting. */
-const alwaysEmailed: NotificationType[] = ['TICKET_DECLINED']
+const alwaysEmailed: NotificationType[] = ['TICKET_DECLINED', 'BACKUP_FAILED']
 export function notificationTypesFor(role: UserRole): NotificationType[] {
   if (role === 'EMPLOYEE') return employeeTypes
   return notificationTypes.filter(
@@ -150,6 +152,7 @@ const requesterTicketTypes: NotificationType[] = [
 
 export function notificationDestination(record: Notification, role: UserRole) {
   if (record.type === 'LINE_MANAGERS_CHANGED') return '/profile'
+  if (record.type === 'BACKUP_FAILED') return '/admin/system-health'
   if (record.ticketId && approverTypes.includes(record.type))
     return `/approvals/${record.ticketId}`
   if (
@@ -278,6 +281,8 @@ export function notificationText(record: Notification) {
       return actor
         ? `${actor} updated your line managers. See them on your profile.`
         : 'Your line managers were updated. See them on your profile.'
+    case 'BACKUP_FAILED':
+      return 'The database backup failed. Open System health to see why and back up again.'
     default:
       return 'Service desk update.'
   }
@@ -312,6 +317,7 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   APPROVAL_WITHDRAWN: 'A request you were asked to approve is cancelled.',
   APPROVAL_DECIDED: 'Another approver decided a request you were asked to approve.',
   APPROVED_TICKET_DECLINED: 'Support declines a request you approved.',
+  BACKUP_FAILED: 'A database backup fails (super admin). Always emailed.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

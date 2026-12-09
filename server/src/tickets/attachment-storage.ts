@@ -142,6 +142,12 @@ export abstract class AttachmentStorage {
   abstract remove(key: string): Promise<void>;
 }
 
+/**
+ * Shown when a file's record exists but its bytes don't, e.g. after a
+ * database restore (attachments are not backed up).
+ */
+export const FILE_NO_LONGER_AVAILABLE = 'This file is no longer available';
+
 export function isMissingAttachmentError(error: unknown) {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
@@ -185,7 +191,7 @@ export class LocalAttachmentStorage extends AttachmentStorage {
       if (typeof error === 'object' && error !== null && 'code' in error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === 'ENOENT')
-          throw new NotFoundException('Attachment unavailable');
+          throw new NotFoundException(FILE_NO_LONGER_AVAILABLE);
       }
       throw new ServiceUnavailableException(
         'Attachment storage download failed',

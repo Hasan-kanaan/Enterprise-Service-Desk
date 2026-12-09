@@ -6,6 +6,7 @@ import {
 import { Storage } from '@google-cloud/storage';
 import {
   AttachmentStorage,
+  FILE_NO_LONGER_AVAILABLE,
   isMissingAttachmentError,
   LocalAttachmentStorage,
 } from './attachment-storage';
@@ -60,7 +61,7 @@ export class GoogleCloudStorageAdapter extends AttachmentStorage {
       return bytes;
     } catch (error) {
       if (isMissingAttachmentError(error))
-        throw new NotFoundException('Attachment unavailable');
+        throw new NotFoundException(FILE_NO_LONGER_AVAILABLE);
       this.logFailure('download', error);
       throw new ServiceUnavailableException(
         'Attachment storage download failed',

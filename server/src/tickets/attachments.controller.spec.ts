@@ -68,7 +68,7 @@ describe('Attachment streaming downloads', () => {
   });
 
   it.each([
-    [{ code: 404 }, 404, 'Attachment unavailable'],
+    [{ code: 404 }, 404, 'This file is no longer available'],
     [{ code: 403 }, 503, 'Attachment storage download failed'],
   ])(
     'maps stream errors to safe status and text',

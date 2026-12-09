@@ -38,6 +38,7 @@ export const actionGroups: { value: string; label: string; security?: boolean }[
   { value: 'session', label: 'Session revocations', security: true },
   { value: 'password', label: 'Passwords', security: true },
   { value: 'setup', label: 'Initial setup', security: true },
+  { value: 'backup', label: 'Database backups', security: true },
 ]
 
 export const entityTypes: { value: string; label: string }[] = [
@@ -54,6 +55,7 @@ export const entityTypes: { value: string; label: string }[] = [
   { value: 'Announcement', label: 'Announcement' },
   { value: 'HelpArticle', label: 'Help article' },
   { value: 'KnowledgeDocument', label: 'Company document' },
+  { value: 'Backup', label: 'Database backup' },
 ]
 
 /** What happened, as a verb phrase; `self` actions name no other record. */
@@ -100,6 +102,7 @@ const verbs: Record<string, string> = {
   'article.restored': 'restored the help article',
   'knowledge.published': 'published the company document',
   'knowledge.rejected': 'rejected the company document',
+  'backup.requested': 'started a manual',
 }
 const selfActions = new Set([
   'account.activated',

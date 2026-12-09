@@ -1,4 +1,6 @@
+import axios from 'axios'
 import api from './api'
+import { FileUnavailableError } from './attachments.service'
 import type {
   CompanyKnowledgeDocument,
   CompanyKnowledgeList,
@@ -78,12 +80,18 @@ export async function downloadCompanyKnowledgeOriginal(
   versionId: number,
   signal?: AbortSignal,
 ) {
-  return (
-    await api.get<ArrayBuffer>(
-      `/company-knowledge/versions/${versionId}/download`,
-      { signal, responseType: 'arraybuffer', timeout: 120_000 },
-    )
-  ).data
+  try {
+    return (
+      await api.get<ArrayBuffer>(
+        `/company-knowledge/versions/${versionId}/download`,
+        { signal, responseType: 'arraybuffer', timeout: 120_000 },
+      )
+    ).data
+  } catch (failure) {
+    if (axios.isAxiosError(failure) && failure.response?.status === 404)
+      throw new FileUnavailableError({ cause: failure })
+    throw failure
+  }
 }
 
 export async function getCompanyKnowledgeDocument(

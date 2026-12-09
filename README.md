@@ -70,7 +70,7 @@ Some requests (a purchase, access to a sensitive system) need the requester's li
 - **Audit and notices.** Each new account, each changed account, each line-manager change and the import as a whole are audited with the importing administrator as actor. Existing people whose line managers changed get the usual in-app notice; new people don't.
 - **Limits and file safety.** Files are limited to 5 MB and 2,000 people, 50 columns and 1,000 characters per cell, all enforced by the server. What a file is comes from its bytes: a zip is read as a workbook, old binary `.xls` files are refused, anything else must be a UTF-8 `.csv`. CSV is read by our own RFC 4180 parser (`,` `;` or tab, quotes, BOM, CRLF). Before a workbook is opened, its zip is checked entry by entry, with zlib's output cap, against a 50 MB unpacked limit (zip bombs), and encrypted or ZIP64 archives are refused. Workbooks are read with `read-excel-file` (pinned to an exact version, because it and its own dependencies have one maintainer and frequent releases: upgrade deliberately). Its Node build parses each file in a short-lived `worker_threads` worker running its own code; the server does not keep workers alive.
 
-A feature-by-feature list of what each role can do, and what is planned but not built yet, is kept locally in `docs/role-features.md` (not committed).
+A feature-by-feature list of what each role can do, and what is planned but not built yet, is kept in `docs/role-features.md`.
 
 ## Ticket lifecycle and work
 
@@ -186,11 +186,80 @@ Both apps are checked with `pnpm audit` (run it inside `server/` and inside `cli
 
 **Application logs.** The server writes one JSON object per line with a request ID (also returned as the `X-Request-Id` header, and kept from the request when the caller sends a valid one) and the signed-in user's ID, so all the lines one request produced can be found together. Every request gets an access log line with its route pattern, status and duration; requests over 2 seconds are logged as warnings. Emails, phone numbers, tokens, passwords and other secrets are removed before anything is written. `LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, `error`) sets the minimum level; `LOG_FORMAT=pretty` switches back to Nest's coloured output for local work.
 
-**Health checks.** `GET /health/live` answers while the process is up. `GET /health/ready` returns 503 unless the database answers and the mail and Docling settings are valid. Neither needs a sign-in or reveals details. The super admin's **System health** page (`/admin/system-health`) shows each background worker (email queue, auto-close, reminders, help and company knowledge embeddings, document processing) with its last successful run and recent failures, flags workers that have stopped, shows queue backlogs such as waiting and failed emails, and checks whether Docling and Gemini answer.
+**Health checks.** `GET /health/live` answers while the process is up. `GET /health/ready` returns 503 unless the database answers and the mail and Docling settings are valid. Neither needs a sign-in or reveals details. The super admin's **System health** page (`/admin/system-health`) shows each background worker (email queue, auto-close, reminders, help and company knowledge embeddings, document processing) with its last successful run and recent failures, flags workers that have stopped, shows queue backlogs such as waiting and failed emails, checks whether Docling and Gemini answer, and shows the state of database backups (see [Database backups](#database-backups)).
 
 ## Attachments and private storage
 
 Attachments are validated and stored through a backend storage adapter. Local filesystem storage is the default for development. The optional Google Cloud Storage adapter uses private objects; uploads, previews, and downloads pass through authenticated backend routes that recheck current ticket and attachment authorization. The application does not provide public object URLs. GCS requires bucket and runtime identity configuration; real cloud credentials and bucket access must be configured separately. The codebase documents a successful local GCS smoke probe, but a local probe is not evidence for another deployment's identity or bucket configuration.
+
+## Database backups
+
+The server backs up the **database** once a day: `pg_dump` (custom format) is streamed through AES-256-GCM encryption straight into a separate Google Cloud Storage bucket, with nothing written to the server's disk. Every attempt is recorded in the `BackupRun` table (time, trigger, result, object name, size, SHA-256 of the stored bytes, key ID), never the backup itself.
+
+**Not covered.** Attachments and company document files are **not** backed up, and neither is anything written after the last backup. A restored database can name files that no longer exist: their downloads answer 404 "This file is no longer available", and the app shows that as a note, not an error.
+
+### What happens each day
+
+- At the time set on `/admin/settings` (super admin, technical settings; default 02:00 in the business time zone) one server process takes the day's slot (a unique `BackupRun.slot`) and a PostgreSQL advisory lock, so several API instances still make one backup. A failed day is not retried automatically; the super admin is told and can press **Back up now**.
+- Sundays (business time) go to `weekly/`, every other day to `daily/`: one upload per run, e.g. `daily/2026-12-10T020000Z-run42.dump.enc`. The server never deletes backups; the bucket's lifecycle rules do.
+- The upload is create-only (`ifGenerationMatch: 0`). If `pg_dump` fails part-way, the upload is abandoned, so a truncated backup is never stored.
+- After a success the super admin gets a short status email (time, size, object name). After a failure they get an in-app notice (`BACKUP_FAILED`) that is always emailed, with retries. The file itself is never sent anywhere.
+- **System health** (`/admin/system-health`) has a "Database backup" section: last success, size, next run, the last restore test, the `pg_dump` version check and the storage estimate. It turns red when the last run failed, when nothing has succeeded for 26 hours, or when backups can't run (missing key, missing or too old `pg_dump`). **Back up now** (super admin) starts a backup at once (`POST /system-health/backups`, 409 while one is running) and is written to the audit log (`backup.requested`, technical scope).
+
+### Size and the free tier
+
+The bucket is meant to stay inside Google Cloud's Always Free tier (5 GB-months of Standard storage in `us-central1`). With 7 days of daily backups and 4 weeks of weekly ones, at most about 12 objects exist at once (lifecycle deletion can lag by a day). On 2026-12-10 an encrypted, compressed dump of the development database was about **0.5 MB** (the test database: also about 0.5 MB), so roughly **10,000** backups of that size fit in 5 GB and a full retention window takes about 6 MB. System health shows the current figure ("about N backups this size fit in the free 5 GB") and warns when the retained backups, or a full window of backups the size of the latest, would pass **4 GB**. Real data, and company knowledge embeddings in particular, grow the dump: watch that line.
+
+### Setting up the bucket (once)
+
+1. **Bucket:** a new bucket used only for backups (never the attachments bucket; the server refuses that). Location **`us-central1`** (single region), storage class **Standard**, **uniform bucket-level access** on, **public access prevention** enforced, **object versioning off**, **soft delete off** (soft-deleted bytes count towards storage), no retention lock.
+2. **Lifecycle rules** (Bucket → Lifecycle → Add a rule → Delete object):
+   - *Age* 7 days, *object name matches prefix* `daily/`
+   - *Age* 28 days, *object name matches prefix* `weekly/`
+3. **Write-only identity (deployment step).** Create a dedicated service account (for example `esd-backup-writer`) and grant it **`roles/storage.objectCreator` on the backup bucket only**: no project-level roles. That role can create objects but can't read, list, overwrite or delete them, so a compromised server can't read or destroy existing backups. Attach it to the runtime that runs the API (Cloud Run, GCE and others), **without a key file**. The server uses Google Application Default Credentials, as it does for attachments. Make sure the identity that reads and writes attachments has **no** access to the backup bucket: a project-level Storage role (Storage Admin, Storage Object Viewer) would reach it too, so grant that identity its role on the attachments bucket only. Locally, Application Default Credentials are your own `gcloud auth application-default login`.
+4. **Read access for the operator only.** Restores need to read the bucket, which the server can't. Grant `roles/storage.objectViewer` on the backup bucket to your own Google account, and use it from a terminal only when needed (`gcloud auth application-default login`, or `--credentials <key file>` for a reader service account key kept outside the server). Nothing is stored by the app.
+
+### Configuration (`server/.env`)
+
+| Variable | Purpose |
+| --- | --- |
+| `BACKUP_ENCRYPTION_KEY` | 32 random bytes, base64: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+| `BACKUP_ENCRYPTION_KEY_ID` | A short label stored with every backup, e.g. `2026-12` |
+| `BACKUP_GCS_BUCKET` | The backup bucket; `BACKUP_GCS_PROJECT_ID` optional (defaults to `GCS_PROJECT_ID`) |
+| `BACKUP_LOCAL_DIR` | Development only: with no backup bucket and `STORAGE_PROVIDER=local`, backups go here (default `.backups`) with the same `daily/` and `weekly/` folders, pruned after 7 and 28 days like the bucket |
+| `PG_BIN_DIR` | Folder holding `pg_dump` and `pg_restore` when they aren't on `PATH` |
+| `PG_DOCKER_CONTAINER` | Local development: the name of a running Docker container that has the tools (the database container, `enterprise-service-desk-db`). They then run through `docker exec` and `PG_BIN_DIR` is ignored. Leave it empty in deployments |
+
+**The key.** Keep the key and its ID in a password manager **outside the server** (and outside this repository). Without it every backup is unreadable, and nobody, Google included, can recover it. The key ID is written into each backup's header and authenticated with it. When you change the key, keep the old one (with its ID): backups made with it still need it until the lifecycle rules delete them. A restore with the wrong key stops with `This backup was encrypted with key "<id>"`.
+
+**`pg_dump` is a deployment requirement.** The deployment image includes the PostgreSQL client tools, at least as new as the database server (PostgreSQL 17 here): the matching `postgresql-client` package, with `PG_BIN_DIR` set if they aren't on `PATH`. System health compares `pg_dump --version` with the server's `server_version_num` and stays red while `pg_dump` is missing or older; this works the same in both modes below.
+
+**Local development: the tools inside the database container.** Nothing needs installing on Windows: the Docker database container (`pgvector/pgvector:pg17`) already has `pg_dump` and `pg_restore`. Set `PG_DOCKER_CONTAINER=enterprise-service-desk-db` in `server/.env` (as `.env.example` does), with `docker compose up -d postgres` running. The server then runs `docker exec -i -e PGHOST -e PGPORT … <container> pg_dump …` with an argument list, never a shell command, and the container name must match Docker's naming rules. Each `-e` names a variable without a value, so Docker copies the value (the password included) from its own environment and nothing secret appears on a command line or in a process list. Inside the container `localhost` is the database itself, so a URL pointing at this machine's loopback address (`localhost`, `127.0.0.1`, `::1`) is redirected to the container's own server on its internal port 5432; other hosts are used as they are. Backups, `backup:restore` and `backup:verify` (including its temporary database) all work this way, and `pg_restore` reads the dump from stdin, since the container can't see this machine's files. The e2e tests read `PG_DOCKER_CONTAINER` and `PG_BIN_DIR` from `server/.env` too.
+
+### Terminal commands (no API routes)
+
+Run from `server/` after `pnpm build` (they use the built `dist`, so they work on a server without development tools):
+
+```sh
+pnpm backup:run                                          # back up now, wait for the result
+pnpm backup:list [--credentials <key file>]              # objects in the bucket, matched to recorded runs
+pnpm backup:restore --object <name> --target <url> [--credentials <key file>]
+pnpm backup:verify [--credentials <key file>] [--admin-url <url>]
+```
+
+- **`backup:restore`** refuses the live database (`DATABASE_URL`, however the host is spelled) and any target that already has tables. It downloads into a private temporary folder, checks the SHA-256 against the recorded run when the database is reachable, decrypts (the GCM tag must match before anything is restored), runs `pg_restore --no-owner --no-privileges --exit-on-error`, and deletes the temporary files. The target needs the `vector` and `pg_trgm` extensions available.
+- **`backup:verify`** restores the latest successful backup into a temporary `esd_verify_…` database, checks that `User`, `SystemSettings`, `AuditEvent` and `_prisma_migrations` have rows (and reports the ticket count), always drops it, and records the result on that `BackupRun`, which System health shows. Creating the database needs `CREATEDB`; pass `--admin-url` (a URL on the same server with that right) when the app's database user doesn't have it.
+
+### Restore drill (do it once, then every few months)
+
+1. Sign in as the operator: `gcloud auth application-default login` (an account with read access to the backup bucket), and make sure `BACKUP_ENCRYPTION_KEY` and `BACKUP_ENCRYPTION_KEY_ID` in `server/.env` are the ones the backup was made with.
+2. `pnpm backup:list` and pick an object.
+3. Create an empty database, e.g. `CREATE DATABASE esd_restore_drill;`.
+4. `pnpm backup:restore --object daily/2026-12-10T020000Z-run42.dump.enc --target postgresql://USER:PASSWORD@HOST:5432/esd_restore_drill`
+5. Point a local API at it (`DATABASE_URL`), sign in, and open a few tickets. Files show "This file is no longer available" if they were deleted since.
+6. Drop the drill database. Run `pnpm backup:verify` between drills; System health shows when it last passed.
+
+For a real recovery, restore into a new database, check it, then point `DATABASE_URL` at it and restart the API.
 
 ## Analytics and privacy
 
@@ -254,7 +323,7 @@ The repository contains two independently installed pnpm applications, not a pnp
 ```text
 client/          React application, UI, API services, and browser checks
 server/          NestJS application, Prisma schema/migrations, and server tests
-docs/            Local only (gitignored): older design notes, and role-features.md, the current feature tracker
+docs/            role-features.md, the current feature tracker (the rest of the folder is gitignored older notes)
 README.md         Project overview and local setup
 package.json      Root convenience scripts
 ```
@@ -266,6 +335,7 @@ package.json      Root convenience scripts
 - Node.js 24.x (the repository's `.node-version` specifies the local version)
 - pnpm 11.9.0
 - PostgreSQL 17
+- For backups and the backup tests, `pg_dump` and `pg_restore` 17: locally the Docker database container's own (`PG_DOCKER_CONTAINER`), in deployments the image's client tools
 - Git
 
 ### Install dependencies
@@ -282,7 +352,7 @@ This invokes the root script to install the server and client independently usin
 
 Copy `server/.env.example` to `server/.env` and `client/.env.example` to `client/.env`. Configure local values in those ignored files. The backend uses `DATABASE_URL` for PostgreSQL and requires `INITIAL_SETUP_SECRET`; configure `JWT_SECRET`, `ALLOWED_ORIGINS`, and other values as appropriate for your environment. `start:dev` loads `server/.env`. The client-side `VITE_API_URL` is public configuration and must not contain secrets.
 
-Optional integration variables are listed by name in the examples: `GEMINI_API_KEY`, `AI_MODEL`, `MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_PUBLIC_URL`, `API_PUBLIC_URL`, `HELP_SEARCH_MIN_SIMILARITY`, `STORAGE_PROVIDER`, `ATTACHMENT_STORAGE_DIR`, `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `COMPANY_KNOWLEDGE_DOCLING_ENABLED`, `COMPANY_KNOWLEDGE_DOCLING_BASE_URL`, `COMPANY_KNOWLEDGE_DOCLING_API_KEY`, `COMPANY_KNOWLEDGE_DOCLING_SUBMISSION_TIMEOUT_MS`, `COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS`, and `COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS`, `LOG_LEVEL` and `LOG_FORMAT`. GCS uses standard Google Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS` is optional); do not commit credential files. Review all options and security constraints in the [server environment example](server/.env.example) and [client environment example](client/.env.example).
+Optional integration variables are listed by name in the examples: `GEMINI_API_KEY`, `AI_MODEL`, `MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_PUBLIC_URL`, `API_PUBLIC_URL`, `HELP_SEARCH_MIN_SIMILARITY`, `STORAGE_PROVIDER`, `ATTACHMENT_STORAGE_DIR`, `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `COMPANY_KNOWLEDGE_DOCLING_ENABLED`, `COMPANY_KNOWLEDGE_DOCLING_BASE_URL`, `COMPANY_KNOWLEDGE_DOCLING_API_KEY`, `COMPANY_KNOWLEDGE_DOCLING_SUBMISSION_TIMEOUT_MS`, `COMPANY_KNOWLEDGE_DOCLING_POLLING_TIMEOUT_MS`, and `COMPANY_KNOWLEDGE_DOCLING_RESULT_TIMEOUT_MS`, `LOG_LEVEL` and `LOG_FORMAT`, and for backups `BACKUP_ENCRYPTION_KEY`, `BACKUP_ENCRYPTION_KEY_ID`, `BACKUP_GCS_BUCKET`, `BACKUP_GCS_PROJECT_ID`, `BACKUP_LOCAL_DIR`, `PG_BIN_DIR` and `PG_DOCKER_CONTAINER`. GCS uses standard Google Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS` is optional); do not commit credential files. Review all options and security constraints in the [server environment example](server/.env.example) and [client environment example](client/.env.example).
 
 ### Prepare the database
 
@@ -356,4 +426,4 @@ pnpm --dir client test:phone
 pnpm --dir client test:browser
 ```
 
-Server end-to-end tests require a separately configured isolated PostgreSQL test database (`TEST_DATABASE_URL`). Do not point tests at a development or production database. Every e2e suite deletes what it creates; `pnpm --dir server test:db:reset` empties the test database and applies all migrations again (it refuses any database whose name doesn't end in `_test`, or that is also `DATABASE_URL`). Prisma asks for explicit confirmation when an AI agent runs it. `pnpm --dir client test:browser` runs browser workflows and needs a running local API and a built client. `pnpm --dir server test:dependencies` is an offline compatibility check.
+Server end-to-end tests require a separately configured isolated PostgreSQL test database (`TEST_DATABASE_URL`). The backup suite runs the real `pg_dump` and `pg_restore` (inside `PG_DOCKER_CONTAINER`, or on `PATH`/in `PG_BIN_DIR`). Do not point tests at a development or production database. Every e2e suite deletes what it creates; `pnpm --dir server test:db:reset` empties the test database and applies all migrations again (it refuses any database whose name doesn't end in `_test`, or that is also `DATABASE_URL`). Prisma asks for explicit confirmation when an AI agent runs it. `pnpm --dir client test:browser` runs browser workflows and needs a running local API and a built client. `pnpm --dir server test:dependencies` is an offline compatibility check.

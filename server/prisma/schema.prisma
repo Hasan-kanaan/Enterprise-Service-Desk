@@ -182,6 +182,8 @@ enum NotificationType {
   APPROVAL_DECIDED
   /// To approvers who approved: support later declined the ticket.
   APPROVED_TICKET_DECLINED
+  /// To the super admin: a database backup failed. Always emailed, no ticket.
+  BACKUP_FAILED
 }
 
 enum SlaEscalationLevel {
@@ -1452,6 +1454,10 @@ model SystemSettings {
   approvalReminderHours         Int            @default(48)
   approvalReminderMax           Int            @default(2)
   approvalEscalationDays        Int            @default(5)
+  /// Daily database backup (technical, super admin only).
+  backupEnabled                 Boolean        @default(true)
+  /// When the daily backup starts, in minutes after midnight, business time.
+  backupTimeMinute              Int            @default(120)
   updatedById                   Int?
   updatedAt                     DateTime       @default(now()) @updatedAt
 }
@@ -1607,6 +1613,52 @@ model WorkerHeartbeat {
   consecutiveFailures Int       @default(0)
   lastDurationMs      Int?
   updatedAt           DateTime  @default(now()) @updatedAt
+}
+
+enum BackupTrigger {
+  SCHEDULED
+  MANUAL
+  TERMINAL
+}
+
+enum BackupStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+/// Which bucket prefix a backup went to; lifecycle rules delete by prefix.
+enum BackupTier {
+  DAILY
+  WEEKLY
+}
+
+/// One database backup attempt. Never holds the backup itself.
+model BackupRun {
+  id            Int           @id @default(autoincrement())
+  trigger       BackupTrigger
+  /// The scheduled day (YYYY-MM-DD, business time): one scheduled run per day
+  /// across all server processes. Null for manual and terminal runs.
+  slot          String?       @unique @db.VarChar(10)
+  /// Who pressed "Back up now"; no foreign key, rows outlive accounts.
+  requestedById Int?
+  status        BackupStatus  @default(RUNNING)
+  startedAt     DateTime      @default(now())
+  finishedAt    DateTime?
+  tier          BackupTier?
+  objectName    String?       @db.VarChar(200)
+  /// Bytes stored (encrypted), and the SHA-256 of exactly those bytes.
+  sizeBytes     BigInt?
+  sha256        String?       @db.Char(64)
+  keyId         String?       @db.VarChar(32)
+  /// Short, redacted reason when the run failed.
+  error         String?       @db.VarChar(500)
+  /// Latest restore test of this backup (backup:verify).
+  verifiedAt    DateTime?
+  verifyOk      Boolean?
+  verifyMessage String?       @db.VarChar(500)
+
+  @@index([status, finishedAt])
 }
 
 /// One approval round for a ticket, or a record that approval was skipped.

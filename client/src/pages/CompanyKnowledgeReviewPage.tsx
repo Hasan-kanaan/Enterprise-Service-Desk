@@ -1,3 +1,4 @@
+import { FileUnavailableError } from '@/services/attachments.service'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AxiosError } from 'axios'
@@ -99,7 +100,7 @@ export function CompanyKnowledgeReviewPage() {
   const [filter, setFilter] = useState<FigureFilter>('all')
   const [togglingKey, setTogglingKey] = useState<string | null>(null)
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
-  const [pdfError, setPdfError] = useState(false)
+  const [pdfError, setPdfError] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [confirming, setConfirming] = useState<'publish' | 'reject' | null>(null)
   const [rejectReason, setRejectReason] = useState('')
@@ -172,8 +173,13 @@ export function CompanyKnowledgeReviewPage() {
         if (controller.signal.aborted) void result.destroy()
         else setPdf(result.document)
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setPdfError(true)
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted)
+          setPdfError(
+            failure instanceof FileUnavailableError
+              ? failure.message
+              : 'The original PDF could not be loaded.',
+          )
       })
     return () => {
       controller.abort()
@@ -659,7 +665,7 @@ export function CompanyKnowledgeReviewPage() {
                       label={`figure ${selected.ordinal}`}
                     />
                   ) : pdfError ? (
-                    <p className="quiet-note">The original PDF could not be loaded.</p>
+                    <p className="quiet-note">{pdfError}</p>
                   ) : (
                     <p className="quiet-note">Loading the original PDF...</p>
                   )
