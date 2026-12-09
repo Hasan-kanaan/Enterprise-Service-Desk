@@ -20,7 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { jwtConstants } from '../src/auth/auth.constants';
-import { User, UserRole } from '../generated/prisma/client';
+import { Prisma, User, UserRole } from '../generated/prisma/client';
 
 describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
   let app: INestApplication<import('node:http').Server>, db: PrismaService;
@@ -482,9 +482,30 @@ describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
   it('does not physically delete when the tombstone transaction fails', async () => {
     const record = (await upload().expect(201)).body;
     const cleanup = jest.spyOn(app.get(AttachmentStorage), 'remove');
+    const fileId = record.attachments[0].id;
+    const realTransaction = db.$transaction.bind(db) as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    // Fail only the transaction that tombstones this file. Background
+    // workers and the auth guard also open transactions, and a plain
+    // mockRejectedValueOnce sometimes caught one of those instead.
     jest
       .spyOn(db, '$transaction')
-      .mockRejectedValueOnce(new Error('commit failure'));
+      .mockImplementation((action: unknown, options?: unknown) => {
+        if (typeof action !== 'function')
+          return realTransaction(action, options);
+        return realTransaction(async (tx: Prisma.TransactionClient) => {
+          const result = await (
+            action as (tx: Prisma.TransactionClient) => Promise<unknown>
+          )(tx);
+          const file = await tx.attachment.findUnique({
+            where: { id: fileId },
+            select: { deletedAt: true },
+          });
+          if (file?.deletedAt) throw new Error('commit failure');
+          return result;
+        }, options);
+      });
     await remove(
       record.id,
       'employee',
