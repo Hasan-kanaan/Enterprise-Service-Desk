@@ -12,6 +12,13 @@ type Database = Prisma.TransactionClient;
 export const IN_APP_ONLY_TYPES: readonly NotificationType[] = [
   NotificationType.LINE_MANAGERS_CHANGED,
 ];
+/**
+ * Decisions the recipient must hear about: emailed whatever their settings say
+ * and even if already read in the app. Not listed in email settings.
+ */
+export const ALWAYS_EMAILED_TYPES: readonly NotificationType[] = [
+  NotificationType.TICKET_DECLINED,
+];
 type Event = {
   type: NotificationType;
   /** null for system-generated notifications such as reminders. */
@@ -65,7 +72,9 @@ export async function notify(
   );
   const emailed = IN_APP_ONLY_TYPES.includes(event.type)
     ? []
-    : created.filter((n) => !optedOut.has(n.recipientUserId));
+    : ALWAYS_EMAILED_TYPES.includes(event.type)
+      ? created
+      : created.filter((n) => !optedOut.has(n.recipientUserId));
   if (emailed.length) {
     const nextAttemptAt = new Date(Date.now() + notificationEmailDelayMs());
     await db.notificationEmail.createMany({

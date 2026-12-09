@@ -21,6 +21,7 @@ import {
   canCancel,
   canReopen,
   cycleLabel,
+  declineCategoryLabels,
   formatDate,
 } from '@/types/ticketPresentation'
 import { ErrorState, LoadingState, StatusBadge } from '@/components/TicketUI'
@@ -321,6 +322,31 @@ function TicketContent({ id }: { id: number }) {
           </div>
         </div>
       )}
+      {ticket.status === 'DECLINED' && ticket.currentCycle && (
+        <div className="notice declined-notice" role="status">
+          <strong>
+            Declined
+            {ticket.currentCycle.endedBy ? ` by ${ticket.currentCycle.endedBy.displayName}` : ''} on{' '}
+            {formatDate(ticket.currentCycle.endedAt)}
+            {ticket.currentCycle.declineCategory
+              ? `: ${declineCategoryLabels[ticket.currentCycle.declineCategory]}`
+              : ''}
+          </strong>
+          {ticket.currentCycle.declineReason && (
+            <p className="declined-reason">{ticket.currentCycle.declineReason}</p>
+          )}
+          <p>
+            A declined request can't be reopened, and its conversation is closed. If you
+            still need help, raise a new request.
+          </p>
+          <Link
+            className="button secondary"
+            to={`/tickets/new?title=${encodeURIComponent(ticket.title)}`}
+          >
+            Raise a new request
+          </Link>
+        </div>
+      )}
       {ticket.status === 'CANCELLED' && (
         <div className="notice">
           This ticket was cancelled. Its history is preserved, and it cannot be
@@ -555,7 +581,7 @@ function TicketContent({ id }: { id: number }) {
               )}
               {!canReopen(ticket.status) && !canCancel(ticket.status) && (
                 <p className="muted small">
-                  {ticket.status === 'CANCELLED'
+                  {ticket.status === 'CANCELLED' || ticket.status === 'DECLINED'
                     ? 'Need help with a new issue?'
                     : 'Work is underway. You can review updates in the history below.'}
                 </p>

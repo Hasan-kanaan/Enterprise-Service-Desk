@@ -10,6 +10,8 @@ export type TicketOperations = {
     assignAgent: boolean
     createSubtask: boolean
     reopen: boolean
+    /** Responsible manager only, while the ticket is open. */
+    decline: boolean
     /** Responsible manager or team lead. */
     setPriority: boolean
     statuses: TicketStatus[]
@@ -40,6 +42,8 @@ export type Subtask = {
   assignedTeam?: NamedOption | null
   assignedAgent?: Person | null
   completedBy?: Person | null
+  /** Lists only: the parent ticket was resolved, closed, cancelled or declined. */
+  ticketEnded?: boolean
 }
 export type SubtaskOperations = {
   parentVisible: boolean

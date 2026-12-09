@@ -4,7 +4,7 @@ import type { TicketHistory as HistoryPage } from '@/types/tickets'
 import { ErrorState } from './TicketUI'
 import type { ReactNode } from 'react'
 import type { WorkCycle } from '@/types/tickets'
-import { cycleLabel, formatDate } from '@/types/ticketPresentation'
+import { cycleLabel, declineCategoryLabels, formatDate } from '@/types/ticketPresentation'
 import { StatusBadge } from '@/components/TicketUI'
 
 export function TicketHistory({
@@ -83,10 +83,23 @@ export function TicketHistory({
               </dl>
               {cycle.isEnded && (
                 <p className="muted small">
-                  {cycle.outcome === 'CANCELLED' ? 'Cancelled' : 'Resolved'}{' '}
+                  {cycle.outcome === 'CANCELLED'
+                    ? 'Cancelled'
+                    : cycle.outcome === 'DECLINED'
+                      ? 'Declined'
+                      : 'Resolved'}{' '}
                   {formatDate(cycle.endedAt, true)}
                   {cycle.endedBy ? ` by ${cycle.endedBy.displayName}` : ''}
                 </p>
+              )}
+              {cycle.outcome === 'DECLINED' && cycle.declineReason && (
+                <div>
+                  <span className="detail-label">
+                    Reason for declining
+                    {cycle.declineCategory ? ` (${declineCategoryLabels[cycle.declineCategory]})` : ''}
+                  </span>
+                  <p className="declined-reason">{cycle.declineReason}</p>
+                </div>
               )}
               {cycle.closedAt && (
                 <p className="muted small">

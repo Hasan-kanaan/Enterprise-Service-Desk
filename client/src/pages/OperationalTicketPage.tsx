@@ -141,14 +141,17 @@ function OperationalTicket({ id }: { id: number }) {
       {isTerminal(ticket.status) && (
         <p className="notice">
           This ticket is read-only.{' '}
-          {p.reopen
-            ? 'Reopen it to start another work cycle.'
-            : 'Operational changes are unavailable.'}
+          {ticket.status === 'DECLINED'
+            ? 'It was declined and cannot be reopened.'
+            : p.reopen
+              ? 'Reopen it to start another work cycle.'
+              : 'Operational changes are unavailable.'}
         </p>
       )}
-      {!p.take && (p.statuses.length > 0 || p.reopen) && <div className="button-row primary-ticket-actions">
+      {!p.take && (p.statuses.length > 0 || p.reopen || p.decline) && <div className="button-row primary-ticket-actions">
         {p.statuses.length > 0 && <button className="button primary" disabled={busy || resource.loading} onClick={() => setAction('status')}>Change status</button>}
         {p.reopen && <button className="button secondary" disabled={busy || resource.loading} onClick={() => setAction('reopen')}>Reopen ticket</button>}
+        {p.decline && <button className="button danger-outline" disabled={busy || resource.loading} onClick={() => setAction('decline')}>Decline</button>}
       </div>}
       <nav className="detail-jumps" aria-label="Request sections">
         <a href="#ticket-conversation">Conversation</a>

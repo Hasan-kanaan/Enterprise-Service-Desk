@@ -306,4 +306,88 @@ describe('TicketAuthorizationService', () => {
       ),
     ).toThrow(ConflictException);
   });
+
+  describe('assertCanDecline', () => {
+    const open = [
+      TicketStatus.NEW,
+      TicketStatus.ASSIGNED,
+      TicketStatus.IN_PROGRESS,
+      TicketStatus.WAITING_FOR_EMPLOYEE,
+      TicketStatus.BLOCKED,
+    ];
+    const ended = [
+      TicketStatus.RESOLVED,
+      TicketStatus.CLOSED,
+      TicketStatus.CANCELLED,
+      TicketStatus.DECLINED,
+    ];
+
+    it.each(open)(
+      'lets the responsible manager decline a %s ticket',
+      (status) => {
+        expect(() =>
+          service.assertCanDecline(
+            user(31, UserRole.MANAGER),
+            ticket({ status }),
+          ),
+        ).not.toThrow();
+      },
+    );
+
+    it.each(ended)('refuses to decline a %s ticket', (status) => {
+      expect(() =>
+        service.assertCanDecline(
+          user(31, UserRole.MANAGER),
+          ticket({ status }),
+        ),
+      ).toThrow(ConflictException);
+    });
+
+    it('refuses everyone but the responsible manager', () => {
+      for (const actor of [
+        user(10, UserRole.EMPLOYEE), // requester
+        user(20, UserRole.AGENT), // assigned agent
+        user(21, UserRole.AGENT), // team lead: may recommend in a note
+        user(32, UserRole.MANAGER), // another manager
+        user(31, UserRole.ADMIN),
+        user(31, UserRole.SUPER_ADMIN),
+      ])
+        expect(() => service.assertCanDecline(actor, ticket())).toThrow(
+          ForbiddenException,
+        );
+    });
+
+    it('asks a manager to take an unclaimed intake ticket first', () => {
+      expect(() =>
+        service.assertCanDecline(
+          user(31, UserRole.MANAGER),
+          ticket({ status: 'NEW', assignedManagerId: null }),
+        ),
+      ).toThrow('Take this ticket first');
+    });
+
+    it('never reopens a declined ticket, whoever asks', () => {
+      for (const actor of [
+        user(10, UserRole.EMPLOYEE),
+        user(31, UserRole.MANAGER),
+      ])
+        expect(() =>
+          service.assertCanReopen(actor, ticket({ status: 'DECLINED' })),
+        ).toThrow('A declined ticket cannot be reopened');
+    });
+
+    it('freezes a declined ticket and allows no status change', () => {
+      expect(() =>
+        service.assertActive(ticket({ status: 'DECLINED' })),
+      ).toThrow(ConflictException);
+      for (const to of Object.values(TicketStatus))
+        expect(() =>
+          service.assertCanTransitionStatus(
+            user(31, UserRole.MANAGER),
+            ticket({ status: 'DECLINED' }),
+            to,
+          ),
+        ).toThrow(ConflictException);
+    });
+  });
 });

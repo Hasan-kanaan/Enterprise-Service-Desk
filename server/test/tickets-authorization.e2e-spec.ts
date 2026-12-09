@@ -956,6 +956,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       assignAgent: true,
       createSubtask: true,
       reopen: false,
+      decline: true,
       statuses: ['WAITING_FOR_EMPLOYEE', 'BLOCKED', 'RESOLVED'],
     });
     expect(own.teams).toEqual(
@@ -1008,6 +1009,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         assignAgent: false,
         createSubtask: false,
         reopen: false,
+        decline: false,
         statuses: [],
       },
       teams: [],
@@ -1035,6 +1037,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       take: false,
       createSubtask: true,
       reopen: false,
+      decline: false,
     });
     expect(lead.teams.map((team: { id: number }) => team.id)).toEqual([
       teamA.id,
@@ -1049,6 +1052,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       assignAgent: false,
       createSubtask: false,
       reopen: false,
+      decline: false,
     });
     expect(agent.teams).toEqual([]);
     await get(`/ticket-workspace/tickets/${owned.id}`, 'member').expect(404);
@@ -1141,6 +1145,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       assignAgent: false,
       createSubtask: false,
       reopen: true,
+      decline: false,
       statuses: ['CLOSED'],
     });
     expect(terminal.teams).toEqual([]);

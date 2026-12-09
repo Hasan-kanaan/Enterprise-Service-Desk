@@ -1,3 +1,4 @@
+import { declineCategoryLabels } from '@/types/ticketPresentation'
 import { useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useResource } from '@/hooks/useResource'
@@ -320,6 +321,7 @@ export function AnalyticsPage() {
                   'Created in period': data.period.created,
                   'Resolution events': data.period.resolved,
                   'Closure events': data.period.closed,
+                  'Declined in period': data.period.declined,
                 }).map(([label, value]) => (
                   <div className="panel" key={label}>
                     <dt>{label}</dt>
@@ -329,10 +331,36 @@ export function AnalyticsPage() {
               </dl>
               <OpenStatusChart statuses={data.current.statuses} />
               <p className="muted">
-                Open excludes resolved, closed and cancelled. Resolution and
+                Open excludes resolved, closed, cancelled and declined. Resolution and
                 closure events count recorded work cycles; one ticket can
-                contribute more than once after reopening.
+                contribute more than once after reopening. Declined tickets are
+                never counted as resolved.
               </p>
+            </section>
+            <section className="panel analytics-section" aria-labelledby="analytics-declines">
+              <h2 id="analytics-declines">Declined by reason</h2>
+              {data.period.declined ? (
+                <table className="status-legend">
+                  <thead>
+                    <tr>
+                      <th scope="col">Reason</th>
+                      <th scope="col">Declined</th>
+                      <th scope="col">Share</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.declines.map((row) => (
+                      <tr key={row.category}>
+                        <th scope="row">{declineCategoryLabels[row.category]}</th>
+                        <td>{number(row.count)}</td>
+                        <td>{Math.round((row.count / data.period.declined) * 100)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="muted">No tickets were declined in this period.</p>
+              )}
             </section>
             <section className="panel analytics-section">
               <h2>Volume trend</h2>

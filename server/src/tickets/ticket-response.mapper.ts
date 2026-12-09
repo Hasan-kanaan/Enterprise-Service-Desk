@@ -48,6 +48,9 @@ export function mapCycle(cycle: Cycle, isCurrent: boolean, ticket: Owners) {
     closedBy: cycle.closedBy,
     closeSource: cycle.closeSource,
     resolutionSummary: cycle.resolutionSummary,
+    declineSource: cycle.declineSource,
+    declineCategory: cycle.declineCategory,
+    declineReason: cycle.declineReason,
     ownership: {
       basis: ended ? cycle.ownershipSnapshotBasis : 'CURRENT',
       capturedAt: ended ? cycle.ownershipCapturedAt : null,

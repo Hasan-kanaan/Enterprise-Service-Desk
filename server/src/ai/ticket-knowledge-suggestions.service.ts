@@ -43,7 +43,7 @@ const PASSAGE_CHARS = 2_500;
 const EXCERPT_CHARS = 1_500;
 const SEARCH_QUERY_CHARS = 2_000;
 const RERANK_QUERY_CHARS = 1_500;
-const CLOSED_STATUSES = ['RESOLVED', 'CLOSED', 'CANCELLED'];
+const CLOSED_STATUSES = ['RESOLVED', 'CLOSED', 'CANCELLED', 'DECLINED'];
 
 /** A published help article used as a source; agents can link employees to it. */
 export type HelpPassage = {

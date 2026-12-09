@@ -1,4 +1,4 @@
-import type { TicketStatus, WorkCycle } from './tickets'
+import type { DeclineCategory, TicketStatus, WorkCycle } from './tickets'
 export const statusLabels: Record<TicketStatus, string> = {
   NEW: 'New',
   ASSIGNED: 'Assigned',
@@ -8,9 +8,16 @@ export const statusLabels: Record<TicketStatus, string> = {
   RESOLVED: 'Resolved',
   CLOSED: 'Closed',
   CANCELLED: 'Cancelled',
+  DECLINED: 'Declined',
+}
+export const declineCategoryLabels: Record<DeclineCategory, string> = {
+  OUT_OF_SCOPE: 'Out of scope',
+  NOT_SUPPORTED: 'Not supported',
+  AGAINST_POLICY: 'Against policy',
+  OTHER: 'Other',
 }
 export const isTerminal = (status: TicketStatus) =>
-  ['RESOLVED', 'CLOSED', 'CANCELLED'].includes(status)
+  ['RESOLVED', 'CLOSED', 'CANCELLED', 'DECLINED'].includes(status)
 export const canCancel = (status: TicketStatus) =>
   status === 'NEW' || status === 'ASSIGNED'
 export const canReopen = (status: TicketStatus) =>

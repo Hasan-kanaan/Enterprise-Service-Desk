@@ -1,5 +1,5 @@
 import { NotificationType, UserRole } from '../../generated/prisma/client';
-import { IN_APP_ONLY_TYPES } from './notification-events';
+import { ALWAYS_EMAILED_TYPES, IN_APP_ONLY_TYPES } from './notification-events';
 
 const requesterTypes: NotificationType[] = [
   NotificationType.SUPPORT_MESSAGE,
@@ -24,6 +24,7 @@ export function notificationTypesForRole(role: UserRole): NotificationType[] {
   return Object.values(NotificationType).filter(
     (type) =>
       !IN_APP_ONLY_TYPES.includes(type) &&
+      !ALWAYS_EMAILED_TYPES.includes(type) &&
       (!managerTypes.includes(type) || role === UserRole.MANAGER),
   );
 }

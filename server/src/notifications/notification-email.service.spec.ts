@@ -1,3 +1,5 @@
+import { UserRole } from '../../generated/prisma/client';
+import { notificationTypesForRole } from './notification-preferences';
 import type { MailProvider } from '../auth/mail.provider';
 import type { PrismaService } from '../prisma/prisma.service';
 import {
@@ -214,6 +216,52 @@ describe('notificationEmail', () => {
       'List-Unsubscribe':
         '<https://desk.example.test/unsubscribe#token=tok.sig>',
     });
+  });
+});
+
+describe('decline emails', () => {
+  const urls = {
+    app: 'https://desk.example.test',
+    api: 'https://api.example.test',
+    unsubscribeToken: 'tok.sig',
+  };
+  const n = {
+    type: 'TICKET_DECLINED',
+    ticketId: 7,
+    subtaskId: null,
+    actorName: 'Dana',
+    declineCategory: 'AGAINST_POLICY',
+  } as const;
+
+  it('names the category, links the request and offers no unsubscribe', () => {
+    const { subject, content, headers } = notificationEmail(
+      n,
+      'EMPLOYEE',
+      urls,
+    );
+    expect(subject).toMatch(/^Support declined ticket #7 \(Against policy\)\./);
+    expect(content.text).toContain('https://desk.example.test/tickets/7');
+    expect(content.text).toMatch(/always sent/);
+    expect(content.text).not.toMatch(/unsubscribe/i);
+    expect(content.html).not.toMatch(/unsubscribe/i);
+    expect(headers).toEqual({});
+  });
+
+  it('words it for a watcher, still without an opt-out', () => {
+    const { subject, headers } = notificationEmail(
+      { ...n, watching: true },
+      'EMPLOYEE',
+      urls,
+    );
+    expect(subject).toBe(
+      'Support declined ticket #7, which you follow (Against policy). Open it to read why',
+    );
+    expect(headers).toEqual({});
+  });
+
+  it('is never offered as an email setting', () => {
+    for (const role of Object.values(UserRole))
+      expect(notificationTypesForRole(role)).not.toContain('TICKET_DECLINED');
   });
 });
 

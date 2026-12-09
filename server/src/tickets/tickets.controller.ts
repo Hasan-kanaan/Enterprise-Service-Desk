@@ -33,6 +33,7 @@ import { CreateTicketDto } from './dto/create-ticket.dto';
 import { UpdateTicketDto } from './dto/update-ticket.dto';
 import { ListTicketsDto, ListSubtasksDto } from './dto/list-tickets.dto';
 import { ReopenTicketDto } from './dto/reopen-ticket.dto';
+import { DeclineTicketDto } from './dto/decline-ticket.dto';
 import { UpdateTicketManagerDto } from './dto/update-ticket-manager.dto';
 import { mapTicketMutation } from './ticket-response.mapper';
 
@@ -245,6 +246,17 @@ export class TicketsController {
   ) {
     return this.ticketsService
       .cancel(id, this.authenticatedUser(request))
+      .then(mapTicketMutation);
+  }
+
+  @Post(':ticketId/decline')
+  decline(
+    @Param('ticketId', ParseIntPipe) id: number,
+    @Body() dto: DeclineTicketDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.ticketsService
+      .decline(id, this.authenticatedUser(request), dto)
       .then(mapTicketMutation);
   }
 

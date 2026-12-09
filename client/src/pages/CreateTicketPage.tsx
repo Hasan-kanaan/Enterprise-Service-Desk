@@ -6,7 +6,7 @@ import {
 } from '@/store/requestDraftSlice'
 import { getApiErrorMessage, getApiStatus } from '@/services/api'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { toast } from 'sonner'
 import { TicketForm } from '@/components/TicketForm'
@@ -34,6 +34,9 @@ export function CreateTicketPage() {
   const priorKey = useAppSelector((state) => state.requestDraft.requestKey)
   const requestKey = useRef(priorKey ?? crypto.randomUUID())
   const navigate = useNavigate()
+  // "Raise a new request" from a declined ticket carries its title over.
+  const [params] = useSearchParams()
+  const prefilledTitle = (params.get('title') ?? '').slice(0, 200)
   // An article opened from the suggestions solved it in another tab.
   useEffect(() => {
     if (!('BroadcastChannel' in window)) return
@@ -131,7 +134,7 @@ export function CreateTicketPage() {
                 suggestArticles
                 initial={
                   draft ?? {
-                    title: '',
+                    title: prefilledTitle,
                     description: '',
                     categoryId: 0,
                     tagIds: [],

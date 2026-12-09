@@ -1,3 +1,4 @@
+import type { DeclineCategory } from './tickets'
 export interface AnalyticsGroup {
   name: string
   archived: boolean
@@ -73,7 +74,11 @@ export interface AnalyticsResponse {
     closed: number
     reopenedTickets: number
     reopenEvents: number
+    /** Declined by support in the period; never counted as resolved. */
+    declined: number
   }
+  /** Declines in the period by reason category. */
+  declines: { category: DeclineCategory; count: number }[]
   resolution: {
     eligibleCycles: number
     medianHours: number | null

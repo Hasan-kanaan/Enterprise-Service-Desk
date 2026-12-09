@@ -20,6 +20,7 @@ export const notificationTypes = [
   'SLA_BREACHED',
   'SLA_ESCALATED',
   'LINE_MANAGERS_CHANGED',
+  'TICKET_DECLINED',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -53,6 +54,7 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   SLA_BREACHED: 'Missed response targets',
   SLA_ESCALATED: 'Escalated overdue tickets',
   LINE_MANAGERS_CHANGED: 'Line manager changes',
+  TICKET_DECLINED: 'Declined by support',
 }
 
 const employeeTypes: NotificationType[] = [
@@ -68,10 +70,14 @@ const employeeTypes: NotificationType[] = [
   'LINE_MANAGERS_CHANGED',
 ]
 const managerTypes: NotificationType[] = ['LOW_RATING', 'SLA_ESCALATED']
+/** Always emailed, so they have no setting. */
+const alwaysEmailed: NotificationType[] = ['TICKET_DECLINED']
 export function notificationTypesFor(role: UserRole): NotificationType[] {
   if (role === 'EMPLOYEE') return employeeTypes
   return notificationTypes.filter(
-    (type) => !managerTypes.includes(type) || role === 'MANAGER',
+    (type) =>
+      !alwaysEmailed.includes(type) &&
+      (!managerTypes.includes(type) || role === 'MANAGER'),
   )
 }
 
@@ -108,6 +114,7 @@ const requesterTicketTypes: NotificationType[] = [
   'WAITING_REMINDER',
   'CLOSED_NO_RESPONSE',
   'CLOSED_DUPLICATE',
+  'TICKET_DECLINED',
 ]
 
 export function notificationDestination(record: Notification, role: UserRole) {
@@ -150,6 +157,8 @@ function watchingText(record: Notification) {
       return `${Ticket}, which you follow, was closed because the requester didn't reply.`
     case 'CLOSED_DUPLICATE':
       return `${Ticket}, which you follow, was closed as a duplicate of another ticket.`
+    case 'TICKET_DECLINED':
+      return `Support declined ${ticket}, which you follow. Open it to see why.`
     default:
       return `There is an update on ${ticket}, which you follow.`
   }
@@ -194,6 +203,8 @@ export function notificationText(record: Notification) {
       return `Ticket #${record.ticketId} was closed because we didn't hear back. Reply to reopen it.`
     case 'CLOSED_DUPLICATE':
       return `Ticket #${record.ticketId} was closed because the same issue is being handled in another ticket, which you now follow.`
+    case 'TICKET_DECLINED':
+      return `Support declined ticket #${record.ticketId}. Open it to see why.`
     case 'MANAGER_TRANSFERRED':
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`
@@ -235,6 +246,7 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   SLA_BREACHED: 'A ticket on the team you lead misses its response target.',
   SLA_ESCALATED: 'A ticket you are responsible for is still overdue after its team lead was told.',
   LINE_MANAGERS_CHANGED: 'Your line managers change. Shown in the app only, never emailed.',
+  TICKET_DECLINED: 'Support declines a request you raised or follow. Always emailed.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

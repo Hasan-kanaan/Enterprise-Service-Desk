@@ -20,7 +20,7 @@ const WATCHER_ROLES: UserRole[] = [
   UserRole.AGENT,
   UserRole.MANAGER,
 ];
-const FINISHED = ['CLOSED', 'CANCELLED'];
+const FINISHED = ['CLOSED', 'CANCELLED', 'DECLINED'];
 type Db = Prisma.TransactionClient;
 
 const watcherSelect = {
@@ -119,7 +119,7 @@ export class TicketWatchersService {
         this.requireManage(canManage);
         if (FINISHED.includes(ticket.status))
           throw new ConflictException(
-            'Closed and cancelled tickets cannot get new watchers.',
+            'Closed, cancelled and declined tickets cannot get new watchers.',
           );
         if (userId === ticket.requesterId)
           throw new BadRequestException(

@@ -46,6 +46,7 @@ function closesInHours(ticket: TicketState, now: Date) {
   return remaining > 0 ? Math.max(1, Math.round(remaining / 3_600_000)) : null;
 }
 import { createUnsubscribeToken } from './notification-unsubscribe';
+import { ALWAYS_EMAILED_TYPES } from './notification-events';
 
 type Outcome = 'sent' | 'skipped' | 'retry' | 'failed';
 
@@ -129,7 +130,16 @@ export class NotificationEmailService {
             readAt: true,
             watching: true,
             ticket: {
-              select: { status: true, resolvedAt: true, currentDueAt: true },
+              select: {
+                status: true,
+                resolvedAt: true,
+                currentDueAt: true,
+                workCycles: {
+                  orderBy: { sequenceNumber: 'desc' },
+                  take: 1,
+                  select: { declineCategory: true },
+                },
+              },
             },
             actor: { select: { displayName: true } },
             recipient: {
@@ -154,12 +164,13 @@ export class NotificationEmailService {
       },
       select: { email: true },
     });
+    const always = ALWAYS_EMAILED_TYPES.includes(notification.type);
     if (
-      notification.readAt ||
+      (!always && notification.readAt) ||
       stillRelevant(notification, now) === false ||
       recipient.status !== 'ACTIVE' ||
       !recipient.activatedAt ||
-      preference?.email === false
+      (!always && preference?.email === false)
     ) {
       await this.finish(id, { status: 'SKIPPED' });
       return 'skipped';
@@ -173,6 +184,8 @@ export class NotificationEmailService {
         actorName: notification.actor?.displayName ?? null,
         closesInHours: closesInHours(notification.ticket, now),
         watching: notification.watching,
+        declineCategory:
+          notification.ticket?.workCycles[0]?.declineCategory ?? null,
       },
       recipient.role,
       {

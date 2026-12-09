@@ -23,6 +23,7 @@ export function SubtaskRows({
               <p>
                 {task.status === 'TODO' ? 'To do' : task.status.charAt(0) + task.status.slice(1).toLowerCase().replaceAll('_', ' ')}
                 {frozen ? ' / Frozen history' : ''}
+                {task.ticketEnded && <span className="status-badge status-closed subtask-ticket-ended">Ticket ended</span>}
               </p>
               <p>
                 Team:{' '}

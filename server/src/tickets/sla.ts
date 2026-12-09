@@ -253,7 +253,7 @@ type StatusTicket = {
   resolvedAt: Date | null;
 };
 
-const finished = ['RESOLVED', 'CLOSED', 'CANCELLED'];
+const finished = ['RESOLVED', 'CLOSED', 'CANCELLED', 'DECLINED'];
 
 function state(
   due: Date | null,
@@ -289,7 +289,8 @@ export function slaSummary(
           ),
   };
   let resolutionState: SlaState | null;
-  if (cancelled) resolutionState = null;
+  // Cancelled and declined tickets were never resolved: no resolution clock.
+  if (cancelled || ticket.status === 'DECLINED') resolutionState = null;
   else if (finished.includes(ticket.status))
     resolutionState =
       ticket.resolvedAt && ticket.resolutionDueAt

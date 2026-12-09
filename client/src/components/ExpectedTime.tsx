@@ -19,6 +19,7 @@ const hidden: TicketStatus[] = [
   'RESOLVED',
   'CLOSED',
   'CANCELLED',
+  'DECLINED',
   'WAITING_FOR_EMPLOYEE',
 ]
 

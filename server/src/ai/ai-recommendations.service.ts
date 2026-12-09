@@ -76,7 +76,9 @@ export class AiRecommendationsService {
           );
         const canRoute =
           ticket.assignedManagerId === actor.id &&
-          !['RESOLVED', 'CLOSED', 'CANCELLED'].includes(ticket.status);
+          !['RESOLVED', 'CLOSED', 'CANCELLED', 'DECLINED'].includes(
+            ticket.status,
+          );
         const [categories, tags] = await Promise.all([
           db.ticketCategory.findMany({
             where: { archivedAt: null },

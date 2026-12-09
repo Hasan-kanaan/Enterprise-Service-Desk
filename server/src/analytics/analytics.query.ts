@@ -15,6 +15,9 @@ WITH active AS MATERIALIZED (
     AND "endedAt" >= ${from} AND "endedAt" < ${to}
 ), closed AS MATERIALIZED (
   SELECT "closedAt" FROM "TicketWorkCycle" WHERE "closedAt" >= ${from} AND "closedAt" < ${to}
+), declined AS MATERIALIZED (
+  SELECT "declineCategory" AS category FROM "TicketWorkCycle"
+  WHERE outcome = 'DECLINED' AND "endedAt" >= ${from} AND "endedAt" < ${to}
 ), reopened AS MATERIALIZED (
   SELECT "ticketId" FROM "TicketWorkCycle" WHERE type = 'REOPENED' AND "startedAt" >= ${from} AND "startedAt" < ${to}
 ), facts AS MATERIALIZED (
@@ -99,7 +102,11 @@ SELECT jsonb_build_object(
     'statuses', (SELECT jsonb_agg(jsonb_build_object('status', s, 'count', (SELECT count(*) FROM active WHERE status::text = s)))
       FROM unnest(ARRAY['NEW','ASSIGNED','IN_PROGRESS','WAITING_FOR_EMPLOYEE','BLOCKED']) s)),
   'period', jsonb_build_object('created', (SELECT count(*) FROM created), 'resolved', (SELECT count(*) FROM resolved),
-    'closed', (SELECT count(*) FROM closed), 'reopenedTickets', (SELECT count(DISTINCT "ticketId") FROM reopened), 'reopenEvents', (SELECT count(*) FROM reopened)),
+    'closed', (SELECT count(*) FROM closed), 'reopenedTickets', (SELECT count(DISTINCT "ticketId") FROM reopened), 'reopenEvents', (SELECT count(*) FROM reopened),
+    'declined', (SELECT count(*) FROM declined)),
+  'declines', (SELECT jsonb_agg(jsonb_build_object('category', c,
+      'count', (SELECT count(*) FROM declined WHERE category::text = c)) ORDER BY ord)
+    FROM unnest(ARRAY['OUT_OF_SCOPE','NOT_SUPPORTED','AGAINST_POLICY','OTHER']) WITH ORDINALITY AS x(c, ord)),
   'resolution', (SELECT jsonb_build_object('eligibleCycles', count(*),
     'medianHours', percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM ("endedAt" - "startedAt")) / 3600),
     'p90Hours', percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM ("endedAt" - "startedAt")) / 3600)) FROM resolved WHERE "endedAt" >= "startedAt"),

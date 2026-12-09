@@ -826,8 +826,23 @@ export class TicketVisibilityService {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
+      include: {
+        assignedTeam: { select: { id: true, name: true } },
+        assignedAgent: { select: { id: true, displayName: true } },
+        ticket: { select: { status: true } },
+      },
     });
-    return listPage(rows, limit);
+    const page = listPage(rows, limit);
+    return {
+      ...page,
+      items: page.items.map(({ ticket, ...subtask }) => ({
+        ...subtask,
+        /** The parent ticket was resolved, closed, cancelled or declined. */
+        ticketEnded: !(operationalStatuses as readonly TicketStatus[]).includes(
+          ticket.status,
+        ),
+      })),
+    };
   }
 
   async findVisibleSubtaskById(id: number, user: TicketVisibilityUser) {

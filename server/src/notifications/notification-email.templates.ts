@@ -1,4 +1,9 @@
-import { NotificationType, UserRole } from '../../generated/prisma/client';
+import {
+  DeclineCategory,
+  NotificationType,
+  UserRole,
+} from '../../generated/prisma/client';
+import { ALWAYS_EMAILED_TYPES } from './notification-events';
 import type { MailContent } from '../auth/mail.provider';
 import { escapeHtml } from '../auth/security-email.templates';
 
@@ -11,7 +16,22 @@ type EmailNotification = {
   closesInHours?: number | null;
   /** Sent because the recipient follows the ticket. */
   watching?: boolean;
+  /** Why support declined, for TICKET_DECLINED emails. Fixed labels only. */
+  declineCategory?: DeclineCategory | null;
 };
+
+export const DECLINE_CATEGORY_LABELS: Record<DeclineCategory, string> = {
+  OUT_OF_SCOPE: 'Out of scope',
+  NOT_SUPPORTED: 'Not supported',
+  AGAINST_POLICY: 'Against policy',
+  OTHER: 'Other',
+};
+
+function declinedAs(n: EmailNotification) {
+  return n.declineCategory
+    ? ` (${DECLINE_CATEGORY_LABELS[n.declineCategory]})`
+    : '';
+}
 
 /** Types that link the requester to their request page. */
 export const REQUESTER_TICKET_TYPES: readonly NotificationType[] = [
@@ -23,6 +43,7 @@ export const REQUESTER_TICKET_TYPES: readonly NotificationType[] = [
   'CLOSED_NO_RESPONSE',
   'WATCHER_ADDED',
   'CLOSED_DUPLICATE',
+  'TICKET_DECLINED',
 ];
 
 /** Wording for someone following a ticket they did not request. */
@@ -48,6 +69,8 @@ function watchingSummary(n: EmailNotification) {
       return `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was closed because the requester didn't reply.`;
     case 'CLOSED_DUPLICATE':
       return `${ticket[0].toUpperCase()}${ticket.slice(1)}, which you follow, was closed as a duplicate of another ticket.`;
+    case 'TICKET_DECLINED':
+      return `Support declined ${ticket}, which you follow${declinedAs(n)}. Open it to read why.`;
     default:
       return `There is an update on ${ticket}, which you follow.`;
   }
@@ -95,6 +118,8 @@ export function notificationSummary(n: EmailNotification) {
       return `Ticket #${n.ticketId} was closed because we didn't hear back. Reply to reopen it.`;
     case 'CLOSED_DUPLICATE':
       return `Ticket #${n.ticketId} was closed because the same issue is already being handled in another ticket. You now follow that ticket and will get its updates.`;
+    case 'TICKET_DECLINED':
+      return `Support declined ticket #${n.ticketId}${declinedAs(n)}. Open the ticket to read why. If you still need help, you can raise a new request.`;
     case 'LOW_RATING':
       return actor
         ? `${actor} gave ${ticket} a low rating. It may need a follow-up.`
@@ -142,19 +167,29 @@ export function notificationEmail(
   const settings = `${appUrl}/profile#notification-settings`;
   const token = encodeURIComponent(urls.unsubscribeToken);
   const unsubscribe = `${appUrl}/unsubscribe#token=${token}`;
-  const headers: Record<string, string> = urls.api
-    ? {
-        'List-Unsubscribe': `<${urls.api}/notifications/unsubscribe?token=${token}>`,
-        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-      }
-    : { 'List-Unsubscribe': `<${unsubscribe}>` };
+  // A decision about the recipient's own request is always sent: no opt-out.
+  const always = ALWAYS_EMAILED_TYPES.includes(n.type);
+  const headers: Record<string, string> = always
+    ? {}
+    : urls.api
+      ? {
+          'List-Unsubscribe': `<${urls.api}/notifications/unsubscribe?token=${token}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        }
+      : { 'List-Unsubscribe': `<${unsubscribe}>` };
+  const reason = always
+    ? 'You received this email because it is a decision about a ticket you raised or follow. These emails are always sent.'
+    : 'You received this email because email notifications are on for this kind of update.';
+  const footerLinks = always
+    ? `<a href="${escapeHtml(settings)}" style="color:#155e75;">All email settings</a>`
+    : `<a href="${escapeHtml(unsubscribe)}" style="color:#155e75;">Unsubscribe</a> · <a href="${escapeHtml(settings)}" style="color:#155e75;">All email settings</a>`;
   const label = n.ticketId ? 'Open ticket' : 'View notifications';
   const text = [
     'Kino Service Desk',
     summary,
     `${label}:\n${link}`,
-    `You received this email because email notifications are on for this kind of update.`,
-    `Unsubscribe from these emails:\n${unsubscribe}`,
+    reason,
+    ...(always ? [] : [`Unsubscribe from these emails:\n${unsubscribe}`]),
     `All email settings:\n${settings}`,
   ].join('\n\n');
   const html = `<!doctype html>
@@ -168,7 +203,7 @@ export function notificationEmail(
 <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td bgcolor="#155e75" style="border-radius:6px;text-align:center;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:14px 24px;border:1px solid #155e75;border-radius:6px;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">${escapeHtml(label)}</a></td></tr></table>
 <p style="margin:24px 0 0;font-size:13px;color:#566575;word-break:break-all;overflow-wrap:anywhere;"><a href="${escapeHtml(link)}" style="color:#155e75;">${escapeHtml(link)}</a></p>
 </td></tr>
-<tr><td style="padding:20px 24px;background-color:#f8fafb;border-top:1px solid #d7e0e6;font-size:12px;line-height:1.6;color:#566575;">You received this email because email notifications are on for this kind of update.<br><a href="${escapeHtml(unsubscribe)}" style="color:#155e75;">Unsubscribe</a> · <a href="${escapeHtml(settings)}" style="color:#155e75;">All email settings</a><br>Kino Service Desk · Notifications</td></tr>
+<tr><td style="padding:20px 24px;background-color:#f8fafb;border-top:1px solid #d7e0e6;font-size:12px;line-height:1.6;color:#566575;">${escapeHtml(reason)}<br>${footerLinks}<br>Kino Service Desk · Notifications</td></tr>
 </table></td></tr></table>
 </body></html>`;
   return {

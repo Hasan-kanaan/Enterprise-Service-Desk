@@ -29,6 +29,20 @@ enum TicketWorkCycleOutcome {
   RESOLVED
   CLOSED
   CANCELLED
+  DECLINED
+}
+
+/// Who declined a ticket. APPROVER arrives with approvals.
+enum DeclineSource {
+  SUPPORT
+}
+
+/// Why a ticket was declined: a fixed list, so analytics can group declines.
+enum DeclineCategory {
+  OUT_OF_SCOPE
+  NOT_SUPPORTED
+  AGAINST_POLICY
+  OTHER
 }
 
 enum TicketCloseSource {
@@ -62,6 +76,7 @@ enum TicketStatus {
   RESOLVED
   CLOSED
   CANCELLED
+  DECLINED
 }
 
 enum TicketPriority {
@@ -105,6 +120,8 @@ enum NotificationType {
   /// The recipient's line managers were changed by an administrator.
   /// In-app only; carries no ticket.
   LINE_MANAGERS_CHANGED
+  /// Support declined the ticket. Always emailed, whatever the preference.
+  TICKET_DECLINED
 }
 
 enum SlaEscalationLevel {
@@ -820,6 +837,10 @@ model TicketWorkCycle {
   closedById             Int?
   closeSource            TicketCloseSource?
   resolutionSummary      String?                 @db.VarChar(4000)
+  /// Set exactly when outcome is DECLINED (database CHECK).
+  declineSource          DeclineSource?
+  declineCategory        DeclineCategory?
+  declineReason          String?                 @db.VarChar(2000)
   endingManagerId        Int?
   endingTeamId           Int?
   endingAgentId          Int?

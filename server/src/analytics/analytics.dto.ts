@@ -88,7 +88,14 @@ export interface AnalyticsResponse {
     closed: number;
     reopenedTickets: number;
     reopenEvents: number;
+    /** Tickets support declined in the period; never counted as resolved. */
+    declined: number;
   };
+  /** Declines in the period by reason category, in the fixed list's order. */
+  declines: {
+    category: 'OUT_OF_SCOPE' | 'NOT_SUPPORTED' | 'AGAINST_POLICY' | 'OTHER';
+    count: number;
+  }[];
   resolution: {
     eligibleCycles: number;
     medianHours: number | null;

@@ -1,3 +1,4 @@
+import { operationalStatuses } from '../prisma/transactions';
 import {
   ConflictException,
   ForbiddenException,
@@ -60,7 +61,8 @@ export class TicketAuthorizationService {
     if (
       ticket.status === TicketStatus.RESOLVED ||
       ticket.status === TicketStatus.CLOSED ||
-      ticket.status === TicketStatus.CANCELLED
+      ticket.status === TicketStatus.CANCELLED ||
+      ticket.status === TicketStatus.DECLINED
     ) {
       throw new ConflictException(
         'Terminal tickets freeze metadata, ownership and subtasks',
@@ -212,11 +214,42 @@ export class TicketAuthorizationService {
       throw new ForbiddenException(
         'Only the requester or responsible manager may reopen',
       );
+    if (ticket.status === TicketStatus.DECLINED)
+      throw new ConflictException(
+        'A declined ticket cannot be reopened. Raise a new request instead.',
+      );
     if (
       ticket.status !== TicketStatus.RESOLVED &&
       ticket.status !== TicketStatus.CLOSED
     )
       throw new ConflictException('Only resolved or closed tickets may reopen');
+  }
+
+  /**
+   * Only the responsible manager may decline, and only an open ticket. An
+   * unclaimed intake ticket must be taken first, so every decline has an owner.
+   */
+  assertCanDecline(
+    user: TicketAuthorizationUser,
+    ticket: TicketAuthorizationSubject,
+  ) {
+    this.assertServiceDeskUser(user);
+    if (user.role !== UserRole.MANAGER)
+      throw new ForbiddenException(
+        'Only the responsible manager may decline a ticket',
+      );
+    if (
+      !(operationalStatuses as readonly TicketStatus[]).includes(ticket.status)
+    )
+      throw new ConflictException('Only an open ticket can be declined');
+    if (ticket.assignedManagerId === null)
+      throw new ConflictException(
+        'Take this ticket first; then you can decline it',
+      );
+    if (!this.isResponsibleManager(user, ticket))
+      throw new ForbiddenException(
+        'Only the responsible manager may decline a ticket',
+      );
   }
 
   assertCanCancel(
@@ -251,6 +284,7 @@ export class TicketAuthorizationService {
       RESOLVED: [TicketStatus.CLOSED],
       CLOSED: [],
       CANCELLED: [],
+      DECLINED: [],
     };
     if (!transitions[ticket.status].includes(to)) {
       throw new ConflictException(

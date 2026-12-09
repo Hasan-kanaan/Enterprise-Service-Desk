@@ -34,7 +34,7 @@ export function TicketWatchers({
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const search = useDebouncedValue(text)
-  const open = !['CLOSED', 'CANCELLED'].includes(ticket.status)
+  const open = !['CLOSED', 'CANCELLED', 'DECLINED'].includes(ticket.status)
   const requester = me === ticket.requesterId
   const offerLineManagers = canManage && open && requester && watchers.length < LIMIT
   const lineManagers = useResource(

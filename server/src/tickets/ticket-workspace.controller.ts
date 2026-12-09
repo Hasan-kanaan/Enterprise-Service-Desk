@@ -297,6 +297,7 @@ export class TicketWorkspaceController {
             assignAgent,
             createSubtask,
             reopen: allowed(() => this.policy.assertCanReopen(user, ticket)),
+            decline: allowed(() => this.policy.assertCanDecline(user, ticket)),
             setPriority: allowed(() =>
               this.policy.assertCanSetPriority(user, ticket),
             ),

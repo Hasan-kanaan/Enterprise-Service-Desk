@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { useResource } from '@/hooks/useResource'
 import { getTicketLinks } from '@/services/ticketLinks.service'
-import type { TicketDetail, TicketStatus } from '@/types/tickets'
+import { declineCategories } from '@/types/tickets'
+import type { DeclineCategory, TicketDetail, TicketStatus } from '@/types/tickets'
 import type { TicketOperations } from '@/types/operations'
 import { OperationDialog } from './OperationDialog'
 import { AssignmentBoardPicker } from './AssignmentBoardPicker'
@@ -12,10 +13,11 @@ import {
   assignTicket,
   transitionTicket,
 } from '@/services/operations.service'
-import { reopenTicket } from '@/services/tickets.service'
-import { statusLabels } from '@/types/ticketPresentation'
+import { declineTicket, reopenTicket } from '@/services/tickets.service'
+import { declineCategoryLabels, statusLabels } from '@/types/ticketPresentation'
 export type TicketAction =
-  'take' | 'transfer' | 'assignment' | 'status' | 'reopen'
+  'take' | 'transfer' | 'assignment' | 'status' | 'reopen' | 'decline'
+const DECLINE_REASON_MIN = 10
 export function TicketOperationForm({
   action,
   ticket,
@@ -54,6 +56,7 @@ export function TicketOperationForm({
   const [status, setStatus] = useState<TicketStatus | ''>('')
   const [reason, setReason] = useState('')
   const [summary, setSummary] = useState('')
+  const [category, setCategory] = useState<DeclineCategory | ''>('')
   const links = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -69,6 +72,7 @@ export function TicketOperationForm({
     assignment: 'Change assignment',
     status: 'Change ticket status',
     reopen: 'Reopen ticket',
+    decline: 'Decline this request',
   }
   return (
     <OperationDialog
@@ -87,7 +91,10 @@ export function TicketOperationForm({
                 (status !== 'RESOLVED' || !!summary.trim())
               : action === 'reopen'
                 ? !!reason.trim()
-                : true
+                : action === 'decline'
+                  ? category !== '' &&
+                    reason.trim().length >= DECLINE_REASON_MIN
+                  : true
       }
       submit={async (intake) => {
         if (action === 'take') return assignManager(ticket.id, userId)
@@ -114,6 +121,13 @@ export function TicketOperationForm({
               )
             return result
           })
+        if (action === 'decline')
+          return declineTicket(
+            ticket.id,
+            category as DeclineCategory,
+            reason.trim(),
+            version,
+          )
         return reopenTicket(ticket.id, reason.trim(), intake)
       }}
     >
@@ -216,6 +230,49 @@ export function TicketOperationForm({
               preserved.
             </p>
           )}
+        </>
+      )}
+      {action === 'decline' && (
+        <>
+          <p className="notice warning">
+            Declining ends this ticket for good. The requester is told by email
+            and in the app, with your reason. It can't be reopened, and the
+            conversation closes. Open subtasks stay as they are.
+          </p>
+          <label className="field">
+            Reason category
+            <select
+              aria-label="Reason category"
+              required
+              value={category}
+              onChange={(event) =>
+                setCategory(event.target.value as DeclineCategory | '')
+              }
+            >
+              <option value="">Choose a category</option>
+              {declineCategories.map((value) => (
+                <option key={value} value={value}>
+                  {declineCategoryLabels[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Reason (visible to the requester)
+            <textarea
+              aria-label="Reason for declining"
+              required
+              rows={4}
+              minLength={DECLINE_REASON_MIN}
+              maxLength={2000}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </label>
+          <p className="muted small">
+            At least {DECLINE_REASON_MIN} characters. Say why, and where they
+            can get help instead if you know.
+          </p>
         </>
       )}
       {action === 'reopen' && (

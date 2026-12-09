@@ -1,6 +1,7 @@
 import { postWithAttachments } from './attachments.service'
 import api, { getApiErrorMessage } from '@/services/api'
 import type {
+  DeclineCategory,
   TicketDetail,
   TicketHistory,
   TicketInput,
@@ -43,6 +44,20 @@ export const reopenTicket = async (
  * Reopens a ticket that closed because the requester didn't reply, and posts
  * their reply in the new cycle.
  */
+export async function declineTicket(
+  id: number,
+  category: DeclineCategory,
+  reason: string,
+  expectedUpdatedAt?: string,
+) {
+  const { data } = await api.post<TicketDetail>(`/tickets/${id}/decline`, {
+    category,
+    reason,
+    expectedUpdatedAt,
+  })
+  return data
+}
+
 export async function replyToReopen(id: number, content: string) {
   const reason = 'Replied after the ticket closed with no response'
   try {

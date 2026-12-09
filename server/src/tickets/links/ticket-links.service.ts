@@ -400,9 +400,9 @@ export class TicketLinksService {
       throw new ConflictException(
         'Only a ticket that is still open can be marked as a duplicate.',
       );
-    if (main.status === 'CANCELLED')
+    if (main.status === 'CANCELLED' || main.status === 'DECLINED')
       throw new ConflictException(
-        `Ticket #${main.id} was cancelled; choose the ticket being worked.`,
+        `Ticket #${main.id} was ${main.status === 'CANCELLED' ? 'cancelled' : 'declined'}; choose the ticket being worked.`,
       );
     const mainsMain = await db.ticketLink.findFirst({
       where: { fromTicketId: main.id, type: 'DUPLICATE_OF' },

@@ -7,8 +7,16 @@ export const ticketStatuses = [
   'RESOLVED',
   'CLOSED',
   'CANCELLED',
+  'DECLINED',
 ] as const
 export type TicketStatus = (typeof ticketStatuses)[number]
+export const declineCategories = [
+  'OUT_OF_SCOPE',
+  'NOT_SUPPORTED',
+  'AGAINST_POLICY',
+  'OTHER',
+] as const
+export type DeclineCategory = (typeof declineCategories)[number]
 export const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const
 export type TicketPriority = (typeof ticketPriorities)[number]
 export type NamedOption = { id: number; name: string }
@@ -124,13 +132,16 @@ export type WorkCycle = {
   startedBy: Person | null
   startReason: string | null
   startDisposition: 'CONTINUE' | 'RETURN_TO_INTAKE' | null
-  outcome: 'RESOLVED' | 'CLOSED' | 'CANCELLED' | null
+  outcome: 'RESOLVED' | 'CLOSED' | 'CANCELLED' | 'DECLINED' | null
   endedAt: string | null
   endedBy: Person | null
   closedAt: string | null
   closedBy: Person | null
   closeSource: 'MANUAL' | 'AUTO_TIMEOUT' | 'NO_RESPONSE' | 'DUPLICATE' | null
   resolutionSummary: string | null
+  declineSource: 'SUPPORT' | null
+  declineCategory: DeclineCategory | null
+  declineReason: string | null
   ownership: Ownership & {
     basis: 'CURRENT' | 'END_OF_WORK' | 'RECORDED_AT_MIGRATION' | null
     capturedAt: string | null

@@ -22,6 +22,7 @@ import {
   requireActiveActor,
   serializable,
 } from '../prisma/transactions';
+import { DeclineTicketDto } from './dto/decline-ticket.dto';
 import { ReopenTicketDto } from './dto/reopen-ticket.dto';
 import { AssignTicketDto } from './dto/assign-ticket.dto';
 import { UpdateTicketManagerDto } from './dto/update-ticket-manager.dto';
@@ -782,9 +783,10 @@ export class TicketsService {
     db: Database,
     ticket: EditableTicket,
     actorId: number,
-    outcome: 'RESOLVED' | 'CANCELLED',
+    outcome: 'RESOLVED' | 'CANCELLED' | 'DECLINED',
     now: Date,
     resolutionSummary?: string,
+    decline?: Pick<DeclineTicketDto, 'category' | 'reason'>,
   ) {
     await db.ticketWorkCycle.update({
       where: { id: this.currentCycle(ticket).id },
@@ -793,6 +795,13 @@ export class TicketsService {
         endedAt: now,
         endedById: actorId,
         resolutionSummary,
+        ...(decline
+          ? {
+              declineSource: 'SUPPORT',
+              declineCategory: decline.category,
+              declineReason: decline.reason,
+            }
+          : {}),
         endingManagerId: ticket.assignedManagerId,
         endingTeamId: ticket.assignedTeamId,
         endingAgentId: ticket.assignedAgentId,
@@ -811,6 +820,56 @@ export class TicketsService {
         where: { id: ticketId },
         data: { status: 'CANCELLED' },
       });
+    });
+  }
+
+  /**
+   * Support says no: the work cycle ends as DECLINED with a category and a
+   * reason the requester sees. Final: no reopening, no rating, conversation
+   * read-only. Open subtasks stay frozen, as on resolve and cancel.
+   */
+  decline(
+    ticketId: number,
+    user: TicketAuthorizationUser,
+    dto: DeclineTicketDto,
+  ) {
+    return this.withTicket(ticketId, user, async (db, ticket) => {
+      this.assertExpectedVersion(ticket, dto.expectedUpdatedAt);
+      this.authorization.assertCanDecline(user, ticket);
+      const reason = dto.reason.trim();
+      if (reason.length < 10)
+        throw new BadRequestException(
+          'Give the requester a reason of at least 10 characters',
+        );
+      const now = new Date();
+      await this.endCycle(db, ticket, user.id, 'DECLINED', now, undefined, {
+        category: dto.category,
+        reason,
+      });
+      const result = await db.ticket.update({
+        where: { id: ticketId },
+        data: {
+          status: 'DECLINED',
+          ...(ticket.status === TicketStatus.WAITING_FOR_EMPLOYEE
+            ? resumeAfterWaiting(ticket, now)
+            : {}),
+          // The decision, with its reason, is the requester's answer.
+          ...(!ticket.firstRespondedAt ? { firstRespondedAt: now } : {}),
+          waitingSince: null,
+        },
+      });
+      await notify(db, [ticket.requesterId], {
+        type: 'TICKET_DECLINED',
+        actorUserId: user.id,
+        ticketId,
+      });
+      await notifyWatchers(db, {
+        type: 'TICKET_DECLINED',
+        actorUserId: user.id,
+        ticketId,
+        requesterId: ticket.requesterId,
+      });
+      return result;
     });
   }
 

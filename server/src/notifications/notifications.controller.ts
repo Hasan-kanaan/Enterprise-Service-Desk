@@ -94,6 +94,11 @@ export class NotificationsController {
   ) {
     if (new Set(body.items.map((item) => item.type)).size !== body.items.length)
       throw new BadRequestException('Each notification type may appear once');
+    const allowed = notificationTypesForRole(request.user.role);
+    if (body.items.some((item) => !allowed.includes(item.type)))
+      throw new BadRequestException(
+        'One of these notification types has no email setting for your role',
+      );
     await serializable(this.prisma, async (db) => {
       await requireActiveActor(db, { id: request.user.sub, ...request.user });
       for (const { type, email } of body.items)
