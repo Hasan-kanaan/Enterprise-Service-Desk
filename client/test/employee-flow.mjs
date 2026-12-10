@@ -1,3 +1,4 @@
+import { createA11y } from './a11y.mjs'
 import { employeeVisual } from './visual-stabilization.mjs'
 import { requesterAiFixture, requesterAiBrowser } from './requester-ai-browser.mjs'
 import { attachmentPreviews, previewBodies } from './attachment-preview.mjs'
@@ -27,6 +28,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
+const a11y = createA11y('employee', () => role)
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const executable =
@@ -149,7 +151,10 @@ async function evaluate(expression) {
 }
 async function until(check, label) {
   for (let n = 0; n < 100; n++) {
-    if (await check()) return
+    if (await check()) {
+      await a11y.scan(evaluate)
+      return
+    }
     await delay(100)
   }
   throw new Error(`Timed out: ${label}`)
@@ -1106,12 +1111,14 @@ try {
     const before = requests.length
     await navigate('/work/intake')
     await waitText('This page is not available for your account')
-    assert(!requests.slice(before).some(path => path.includes('/tickets') || path.includes('/ticket-workspace')))
+    const leaked = requests.slice(before).filter(path => path.includes('/tickets') || path.includes('/ticket-workspace'))
+    assert.deepEqual(leaked, [], 'no ticket requests from the support intake page')
     await navigate('/tickets/999999')
     await waitText('This ticket could not be found or is no longer available to you.')
   }
   assert.deepEqual(browserErrors, [])
   console.log('PASS: administrative roles retain own requests, unrelated tickets stay unavailable and support routes remain excluded')
+  a11y.finish()
   console.log(
     'Browser acceptance checks passed. Screenshots: ' +
       join(tmpdir(), 'eds-employee-{desktop,mobile}.png'),
@@ -1127,6 +1134,7 @@ try {
   )
   throw error
 } finally {
+  a11y.finish({ check: false })
   if (socket?.readyState === WebSocket.OPEN) {
     await send('Browser.close').catch(() => {})
     socket.close()

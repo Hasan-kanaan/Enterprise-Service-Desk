@@ -1,3 +1,4 @@
+import { createA11y } from './a11y.mjs'
 import { administrationVisual } from './visual-stabilization.mjs'
 import { revalidatePage } from './revalidation.mjs'
 import { loadingFeedbackChecks } from './loading-feedback.mjs'
@@ -26,6 +27,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
+const a11y = createA11y(['administration', ...process.argv.slice(2).map((arg) => arg.replace(/^--/, ''))].join('-'), () => user.role)
 const liveNotifications = notificationSocketFixture()
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -706,7 +708,10 @@ async function evaluate(expression) {
 }
 async function until(check, label) {
   for (let n = 0; n < 100; n++) {
-    if (await check()) return
+    if (await check()) {
+      await a11y.scan(evaluate)
+      return
+    }
     await delay(100)
   }
   throw new Error(`Timed out: ${label}`)
@@ -1976,6 +1981,7 @@ try {
   console.log(
     'PASS: protected administration routes, unrelated requester ticket denial, no support authority, no runtime/console errors',
   )
+  a11y.finish()
   console.log('Administration browser acceptance checks passed.')
   }
 } catch (error) {
@@ -1988,6 +1994,7 @@ try {
   )
   throw error
 } finally {
+  a11y.finish({ check: false })
   if (socket?.readyState === WebSocket.OPEN) {
     await send('Browser.close').catch(() => {})
     socket.close()

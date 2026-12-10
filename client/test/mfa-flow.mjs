@@ -2,6 +2,7 @@
 // sign-in (wrong code, recovery code switch, right code) and the forced
 // setup page (QR code, confirm, recovery codes, then the workspace).
 import assert from 'node:assert/strict'
+import { createA11y } from './a11y.mjs'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,6 +10,9 @@ import { join, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const root = resolve(import.meta.dirname, '..')
+const a11y = createA11y('mfa', () => 'ADMIN')
+/** The page a step last looked at: scanned once the step's wait succeeds. */
+let lastEvaluate
 const executable =
   process.env.BROWSER_PATH ||
   ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync)
@@ -66,13 +70,18 @@ function answer(method, path, body) {
     errors.push(`workspace request before setup: ${method} ${path}`)
   if (path === '/notifications/unread-count') return [200, { unreadCount: 0 }]
   if (path === '/approvals/summary') return [200, { pending: 0, asked: false }]
+  if (path === '/admin/overview')
+    return [200, { checkedAt: new Date().toISOString(), approvals: { waiting: 0, oldestRequestedAt: null, stuck: 0, waitingForRequester: 0 }, lineManagers: { inactive: 0, none: 0 }, accounts: { notActivated: 0, failedInvitations: 0 }, mfa: { notSetUp: 0, locked: 0 }, teamsWithoutManager: 0, unroutableCategories: null, announcement: null, recentChanges: [], system: null }]
   return [200, { data: [], items: [], hasMore: false, page: 1, pageSize: 25 }]
 }
 
 let port
 async function until(check, label) {
   for (let i = 0; i < 150; i++) {
-    if (await check()) return
+    if (await check()) {
+      await a11y.scan(lastEvaluate)
+      return
+    }
     await delay(100)
   }
   throw Error(`Timed out: ${label}`)
@@ -91,6 +100,7 @@ async function open() {
       ws.send(JSON.stringify({ id, method, params }))
     })
   const evaluate = async (expression) => {
+    lastEvaluate = evaluate
     const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
     if (result.exceptionDetails) throw Error(JSON.stringify(result.exceptionDetails))
     return result.result.value
@@ -213,7 +223,9 @@ try {
 
   assert.deepEqual(errors, [])
   console.log('PASS: no browser errors and no workspace requests before setup')
+  a11y.finish()
 } finally {
+  a11y.finish({ check: false })
   browser.kill()
   vite.kill()
   await delay(500)

@@ -9,6 +9,7 @@
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
     "test:phone": "node --test test/phone.test.mjs",
+    "test:a11y": "node test/a11y-run.mjs",
     "test:browser": "node test/employee-flow.mjs && node test/operations-flow.mjs && node test/administration-flow.mjs && node test/session-flow.mjs && node test/mfa-flow.mjs && node test/administration-flow.mjs --manual-polish"
   },
   "dependencies": {
@@ -35,6 +36,7 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.1",
+    "axe-core": "4.14.0",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.6",

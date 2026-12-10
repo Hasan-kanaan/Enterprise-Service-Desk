@@ -1,12 +1,16 @@
 import { captureMatrix } from './visual-stabilization.mjs'
 import { assertPrivateStorage, storageAuditScript } from './storage-audit.mjs'
 import assert from 'node:assert/strict'
+import { createA11y } from './a11y.mjs'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 const root = resolve(import.meta.dirname, '..')
+const a11y = createA11y('session', () => 'EMPLOYEE')
+/** The page a step last looked at: scanned once the step's wait succeeds. */
+let lastEvaluate
 const executable =
   process.env.BROWSER_PATH ||
   [
@@ -72,7 +76,10 @@ let port,
   offline = false
 async function until(check, label) {
   for (let i = 0; i < 150; i++) {
-    if (await check()) return
+    if (await check()) {
+      await a11y.scan(lastEvaluate)
+      return
+    }
     await delay(100)
   }
   throw Error(`Timed out: ${label}`)
@@ -134,6 +141,7 @@ async function page(source = '', contextId = null) {
       ws.send(JSON.stringify({ id, method, params }))
     })
   const evaluate = async (expression) => {
+    lastEvaluate = evaluate
     const result = await send('Runtime.evaluate', {
       expression,
       returnByValue: true,
@@ -599,8 +607,10 @@ try {
   console.log(
     'PASS: tokens absent from persistent JS storage; no browser runtime errors',
   )
+  a11y.finish()
 }
 } finally {
+  a11y.finish({ check: false })
   for (const client of clients) client.ws.close()
   browser.kill()
   vite.kill()
