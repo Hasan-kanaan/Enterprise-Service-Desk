@@ -27,7 +27,7 @@ Legend: ✅ built · 🟡 partly built · ⬜ not built yet (planned)
 | Told in the app when an admin changes your line managers | ✅ | In-app only, never emailed |
 | Approve or decline requests from people who report to you (`/approvals`, with a count in the navigation) | ✅ | Any role, admins included. Shows only what was submitted (description, answers, files attached before the decision, requester's name/job title/department), never the conversation, notes or support work. Decline needs a reason (10–2,000 characters) the requester sees. Reminders every 48 h (max 2), passed up to your own primary line manager after 5 days |
 | Department head: approve when the requester has no eligible line manager | ✅ | Set by admins per department |
-| Approver asks the requester for more information | ⬜ | Next round, step 6 |
+| Approver asks the requester a question before deciding ("Ask the requester") | ✅ | Request stays waiting. One open question per approver, can ask again after an answer; other approvers can still decide. Asker's reminders/escalation pause until answered. Requester reminded on "waiting for your reply" timings, never auto-cancelled. Closes ("No answer needed anymore") if the request is decided, skipped, approved on behalf or cancelled first |
 
 ## EMPLOYEE
 
@@ -57,6 +57,7 @@ Legend: ✅ built · 🟡 partly built · ⬜ not built yet (planned)
 | Told when their ticket is closed as a duplicate, with a link to the main ticket, which they then follow | ✅ | Can still reopen with a reason if it is a different problem |
 | Told when support declines their ticket: category and reason on the ticket page, "Raise a new request" with the title filled in | ✅ | Always emailed (no setting). Final: no reopening, rating or replies |
 | Requests in approval categories wait for line manager approval: "Waiting for approval from…", decisions in an Approval panel | ✅ | Read-only while waiting (no edits, no messages); cancel and resubmit instead. Told when approved, declined at approval (always emailed), or still waiting with nobody left to ask |
+| Answer an approver's question on a request waiting for approval | ✅ | Text only (10–2,000). The only thing you can write while it waits. Reminded if unanswered; "No answer needed anymore" once the request is decided or cancelled |
 | Rate a resolved or closed ticket (1–5 stars and a review), change it any time | ✅ | |
 | Add and remove watchers on own ticket | ✅ | Search by name and department, max 10 watchers |
 | "Add my line manager" quick pick on own ticket | ✅ | Primary first, additional ones offered too. Admin line managers shown greyed out (admins can't follow tickets). Line managers never see tickets unless added as watchers |
@@ -168,7 +169,7 @@ Admins run the organization. **The role gives no access to other people's ticket
 | Approval timings (reminder interval, reminders per approver, escalation days) | ✅ | Business settings |
 | Waiting approvals (`/admin/approvals`): approve on behalf of an approver, or skip approval | ✅ | Any time, oldest first. Reason required (10–500), audited, notifies the requester, the undecided approvers and the responsible manager. Under "all line managers" approving for one leaves the others needed. History: "Approved by <admin> on behalf of <approver>" / "Approval skipped by <admin>: <reason>". Never on their own request (403); an admin who is an approver uses their own approve/decline instead (403). No conversation shown |
 | "No line manager" filter on the accounts page | ✅ | Active people with no primary or additional line manager |
-| Admin home overview | ⬜ | Next round, step 5 |
+| Admin home overview (`/admin`: "Needs your attention") | ✅ | Waiting approvals (oldest, stuck, waiting for the requester), inactive/no line manager, not activated + failed activation emails, two-step sign-in not set up / locked, teams without a manager, categories routing can't place, current announcement, last 5 visible audit entries; super admin also gets a system health summary. Items show only when non-zero. No ticket counts |
 | Sign-in with an authenticator code (MFA, TOTP) | ✅ | Required for ADMIN and SUPER_ADMIN; admins and the super admin can also require it for managers/agents/employees per role (settings) or per person (Accounts). QR setup, 10 recovery codes, replace authenticator, turn off (when not required). Super admin resets anyone below; admins reset the roles they manage (reason + own code, audited, emailed, signs the person out). See README "Two-step sign-in" |
 | Organization: regions, departments, specialties (create, rename, archive) | ✅ | |
 | Teams: create, coverage, members, manager, team lead, specialties, archive | ✅ | |
@@ -231,8 +232,8 @@ Decided not to build: merging two tickets' conversations into one (linking cover
 | 2 | Backups (database only, separate write-only GCS bucket, Always Free tier) | ✅ Done |
 | 3 | MFA (TOTP) for ADMIN and SUPER_ADMIN, optional per role/person | ✅ Done |
 | 4 | Admin tools: approve/skip stuck approvals (audited), "No line manager" filter, transfer ownership, emergency recovery command, real SMTP reachability check | ✅ Done |
-| 5 | Admin home overview | ⬜ |
-| 6 | Approver "request more information" | ⬜ |
+| 5 | Admin home overview | ✅ Done |
+| 6 | Approver "request more information" ("Ask the requester") | ✅ Done |
 | 7 | Automated accessibility checks | ⬜ |
 
 Not planned: translations.

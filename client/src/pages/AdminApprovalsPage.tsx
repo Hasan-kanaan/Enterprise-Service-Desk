@@ -72,6 +72,9 @@ export function AdminApprovalsPage() {
                     {formatDate(item.requestedAt, true)} ·{' '}
                     {approvalRuleLabels[item.rule]}
                   </p>
+                  {item.waitingForRequester && (
+                    <span className="approval-state approval-pending">Waiting for the requester's answer</span>
+                  )}
                   <ul className="approver-list">
                     {item.approvers.map((approver) => (
                       <li key={approver.id}>

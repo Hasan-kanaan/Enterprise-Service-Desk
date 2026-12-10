@@ -97,6 +97,14 @@ const ownership = {
 const features = { aiDraftAssistance: true, aiVoiceDictation: true, aiRoutingSuggestions: false, aiKnowledgeSuggestions: true, helpSearchMode: 'HYBRID' }
 const suggestionRequests = []
 let tickets = []
+const approvalAnswers = []
+const approvalQuestionsAsked = []
+const approverDetail = {
+  ticket: { id: 170, title: 'Standing desk', description: 'For my back', status: 'PENDING_APPROVAL', submittedAt: new Date().toISOString(), category: { id: 4, name: 'Hardware' }, requester: { id: 30, displayName: 'Report Ray', jobTitle: null, department: null }, regions: 'ALL', departments: 'ALL', attachments: [], form: null },
+  approval: { rule: 'PRIMARY', state: 'PENDING', source: 'LINE_MANAGERS', skipReason: null, skipNote: null, skippedBy: null, requestedAt: new Date().toISOString(), decidedAt: null, approvers: [{ id: 1, user: { id: 10, displayName: 'Employee Eve' }, slot: 'PRIMARY', askedAt: new Date().toISOString(), decision: null, decidedAt: null, escalatedFrom: null }], questions: [] },
+  canDecide: true,
+  canAsk: true,
+}
 let cycles = []
 let rating = null
 const ratingUpdates = []
@@ -281,6 +289,23 @@ function response(request) {
       rating = { score: body.score, comment: body.comment.trim() || null, createdAt: now, updatedAt: now }
     }
     return [200, { canRate, rating }]
+  }
+  const answerMatch = path.match(/^\/approvals\/(\d+)\/questions\/(\d+)\/answer$/)
+  if (answerMatch && request.method === 'POST') {
+    const question = tickets
+      .find((item) => item.id === Number(answerMatch[1]))
+      ?.approvals?.[0]?.questions.find((item) => item.id === Number(answerMatch[2]))
+    if (!question) return [404, { message: 'Question not found' }]
+    approvalAnswers.push({ path, body })
+    Object.assign(question, { answer: body.text, answeredAt: now })
+    return [201, { answered: true }]
+  }
+  if (path === '/approvals/170' && request.method === 'GET') return [200, approverDetail]
+  if (path === '/approvals/170/questions' && request.method === 'POST') {
+    approvalQuestionsAsked.push(body)
+    approverDetail.approval.questions.push({ id: 9, question: body.text, askedAt: now, answer: null, answeredAt: null, closedAt: null, askedBy: { id: 10, displayName: 'Employee Eve' } })
+    approverDetail.canAsk = false
+    return [201, approverDetail]
   }
   const match = path.match(
     /^\/tickets\/(\d+)(?:\/(history|cancel|status|reopen))?$/,
@@ -1027,6 +1052,49 @@ try {
   console.log('PASS: token renewal and deactivated session redirects to login')
   loggedIn = true
   retryUnauthorized = false
+
+  // An approver's question: the requester answers it on the pending request;
+  // a question the request no longer needs says so.
+  {
+    const base = tickets.find((item) => item.id === 142) ?? tickets[0]
+    const boss = { id: 20, displayName: 'Boss Bea' }
+    const round = (state, questions) => ({ id: state === 'PENDING' ? 1 : 2, rule: 'PRIMARY', state, source: 'LINE_MANAGERS', skipReason: null, requestedAt: now, decidedAt: state === 'PENDING' ? null : now, recordedBy: null, approvers: [{ user: boss, slot: 'PRIMARY', askedAt: now, decision: null, decidedAt: null, escalatedFrom: null }], questions })
+    tickets.push(
+      { ...base, id: 160, requesterId: 10, title: 'Laptop awaiting approval', status: 'PENDING_APPROVAL', approvals: [round('PENDING', [{ id: 7, question: 'Which model do you need?', askedAt: now, answer: null, answeredAt: null, closedAt: null, askedBy: boss }])] },
+      { ...base, id: 161, requesterId: 10, title: 'Cancelled laptop request', status: 'CANCELLED', approvals: [round('WITHDRAWN', [{ id: 8, question: 'Is this for travel?', askedAt: now, answer: null, answeredAt: null, closedAt: now, askedBy: boss }])] },
+    )
+    role = 'EMPLOYEE'
+    await navigate('/tickets/160')
+    await waitText('Your approver has a question')
+    await waitText('Which model do you need?')
+    assert(await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Send answer').disabled`), 'an answer needs 10 characters')
+    await fill('.approval-answer textarea', 'The 14-inch model, for client visits.')
+    await click('Send answer')
+    await until(() => approvalAnswers.length === 1, 'answer sent')
+    assert.deepEqual(approvalAnswers[0], { path: '/approvals/160/questions/7/answer', body: { text: 'The 14-inch model, for client visits.' } })
+    await until(() => evaluate(`!document.body.textContent.includes('Your approver has a question')`), 'answered question leaves the form')
+    await navigate('/tickets/161')
+    await waitText('Is this for travel?')
+    await waitText('No answer needed anymore.')
+    assert(!await evaluate(`!!document.querySelector('.approval-answer')`), 'no answer box on a closed question')
+
+    // The approver asks the requester before deciding.
+    await navigate('/approvals/170')
+    await waitText('Standing desk')
+    await click('Ask the requester')
+    assert(await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Send question').disabled`), 'a question needs 10 characters')
+    await fill('textarea', 'Do you have a note from occupational health?')
+    await click('Send question')
+    await until(() => approvalQuestionsAsked.length === 1, 'question sent')
+    await waitText('Questions to the requester')
+    await waitText("Waiting for the requester's answer.")
+    assert(!await evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent.includes('Ask the requester'))`), 'one open question at a time')
+    assert(await evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent.includes('Approve'))`), 'the approver can still decide')
+    tickets = tickets.filter((item) => item.id !== 160 && item.id !== 161)
+    assert.deepEqual(browserErrors, [])
+    console.log('PASS: approver asks the requester, requester answers, closed questions need no answer')
+  }
+
   for (const adminRole of ['ADMIN', 'SUPER_ADMIN']) {
     role = adminRole
     await navigate('/tickets')

@@ -31,6 +31,7 @@ export const APPROVER_TYPES: readonly NotificationType[] = [
   'APPROVAL_DECIDED',
   'APPROVED_TICKET_DECLINED',
   'APPROVAL_ADMIN_ACTED',
+  'APPROVAL_ANSWERED',
 ];
 
 export const DECLINE_CATEGORY_LABELS: Record<DeclineCategory, string> = {
@@ -61,6 +62,8 @@ export const REQUESTER_TICKET_TYPES: readonly NotificationType[] = [
   'APPROVAL_STILL_WAITING',
   'APPROVAL_ADMIN_APPROVED',
   'APPROVAL_ADMIN_SKIPPED',
+  'APPROVAL_QUESTION',
+  'APPROVAL_QUESTION_REMINDER',
 ];
 
 /** Wording for someone following a ticket they did not request. */
@@ -169,6 +172,16 @@ export function notificationSummary(n: EmailNotification) {
       return `An administrator${actor ? `, ${actor},` : ''} approved ${ticket} on behalf of the approver. It is now with support.`;
     case 'APPROVAL_ADMIN_SKIPPED':
       return `An administrator${actor ? `, ${actor},` : ''} skipped approval for ${ticket}. It is now with support.`;
+    case 'APPROVAL_QUESTION':
+      return actor
+        ? `${actor} has a question about ${ticket} before approving it. Open the request to answer.`
+        : `Your approver has a question about ${ticket}. Open the request to answer.`;
+    case 'APPROVAL_QUESTION_REMINDER':
+      return `Reminder: your approver is waiting for your answer on ${ticket}.`;
+    case 'APPROVAL_ANSWERED':
+      return actor
+        ? `${actor} answered a question on ${ticket}. It is waiting for your decision.`
+        : `The requester answered a question on ${ticket}.`;
     case 'APPROVAL_ADMIN_ACTED':
       return `An administrator${actor ? `, ${actor},` : ''} acted on the approval for ${ticket}. Open it to see what changed.`;
     case 'LOW_RATING':

@@ -7,12 +7,23 @@ import {
   HealthController,
   SystemHealthController,
 } from './monitoring.controller';
+import { AdminOverviewController } from './admin-overview.controller';
+import { AdminOverviewService } from './admin-overview.service';
 import { SystemHealthService } from './system-health.service';
 import { WorkerHeartbeatService } from './worker-heartbeat.service';
 
 @Module({
   imports: [JwtModule.register({ secret: jwtConstants.secret }), BackupModule],
-  controllers: [HealthController, SystemHealthController],
-  providers: [AuthGuard, SystemHealthService, WorkerHeartbeatService],
+  controllers: [
+    HealthController,
+    SystemHealthController,
+    AdminOverviewController,
+  ],
+  providers: [
+    AuthGuard,
+    SystemHealthService,
+    WorkerHeartbeatService,
+    AdminOverviewService,
+  ],
 })
 export class MonitoringModule {}

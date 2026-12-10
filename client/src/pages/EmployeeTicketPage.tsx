@@ -34,6 +34,7 @@ import { TicketRatingPanel } from '@/components/TicketRatingPanel'
 import { TicketWatchers } from '@/components/TicketWatchers'
 import {
   PendingApprovalNotice,
+  RequesterApprovalQuestions,
   TicketApprovals,
 } from '@/components/TicketApprovals'
 import { DuplicateNotice } from '@/components/TicketLinks'
@@ -308,7 +309,10 @@ function TicketContent({ id }: { id: number }) {
         </div>
       </header>
       {ticket.status === 'PENDING_APPROVAL' && (
-        <PendingApprovalNotice approvals={ticket.approvals} />
+        <>
+          <PendingApprovalNotice approvals={ticket.approvals} />
+          <RequesterApprovalQuestions ticketId={ticket.id} approvals={ticket.approvals} onAnswered={reload} />
+        </>
       )}
       {ticket.status === 'RESOLVED' && (
         <div className="notice success">
@@ -477,7 +481,7 @@ function TicketContent({ id }: { id: number }) {
         </div>
         <aside id="ticket-information" className="detail-aside">
           <TicketWatchers ticket={ticket} canManage onChanged={reload} />
-          <TicketApprovals approvals={ticket.approvals} />
+          <TicketApprovals approvals={ticket.approvals} viewer="requester" />
           <section className="panel detail-body">
             <h2>Request information</h2>
             <dl className="metadata-grid">

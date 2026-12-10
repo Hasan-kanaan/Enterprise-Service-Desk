@@ -41,7 +41,10 @@ function stillRelevant(
     n.type === 'APPROVAL_REQUESTED' ||
     n.type === 'APPROVAL_REMINDER' ||
     n.type === 'APPROVAL_ESCALATED' ||
-    n.type === 'APPROVAL_STILL_WAITING'
+    n.type === 'APPROVAL_STILL_WAITING' ||
+    n.type === 'APPROVAL_QUESTION' ||
+    n.type === 'APPROVAL_QUESTION_REMINDER' ||
+    n.type === 'APPROVAL_ANSWERED'
   )
     return n.ticket?.status === 'PENDING_APPROVAL';
   return true;

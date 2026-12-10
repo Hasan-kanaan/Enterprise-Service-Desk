@@ -1,3 +1,4 @@
+import { questionSelect } from '../approvals/approval-flow';
 import {
   ForbiddenException,
   Injectable,
@@ -619,6 +620,8 @@ export class TicketVisibilityService {
             requestedAt: true,
             decidedAt: true,
             recordedBy: { select: { id: true, displayName: true } },
+            // Questions to the requester and their answers.
+            questions: questionSelect,
             approvers: {
               orderBy: { id: 'asc' },
               select: {

@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, X } from 'lucide-react'
+import { ArrowLeft, Check, MessageCircleQuestion, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { usePagedList } from '@/hooks/usePagedList'
 import { useListFilters } from '@/hooks/useListFilters'
@@ -9,11 +9,14 @@ import { ListContinuation } from '@/components/ListContinuation'
 import { RefreshSurface } from '@/components/RefreshSurface'
 import { EmptyState, ErrorState, LoadingState } from '@/components/TicketUI'
 import { AnswerList } from '@/components/CategoryQuestions'
-import { ApproverList } from '@/components/TicketApprovals'
+import { ApprovalQuestions, ApproverList } from '@/components/TicketApprovals'
 import { getApiErrorMessage, getApiStatus } from '@/services/api'
 import { downloadAttachment, FileUnavailableError } from '@/services/attachments.service'
 import {
+  APPROVAL_QUESTION_MAX,
+  APPROVAL_QUESTION_MIN,
   APPROVER_DECLINE_MIN,
+  askRequester,
   approvalRuleLabels,
   approvalStateLabels,
   approveRequest,
@@ -86,7 +89,9 @@ export function ApprovalsPage() {
                   <span className={`approval-state approval-${item.state.toLowerCase()}`}>
                     {item.state === 'PENDING' && item.myDecision
                       ? 'You approved · waiting for others'
-                      : item.state === 'PENDING'
+                      : item.state === 'PENDING' && item.waitingForAnswer
+                        ? "Waiting for the requester's answer"
+                        : item.state === 'PENDING'
                         ? 'Waiting for your decision'
                         : approvalStateLabels[item.state]}
                   </span>
@@ -116,7 +121,7 @@ export function ApprovalPage() {
     revision,
   )
   const [result, setResult] = useState<ApprovalDetail>()
-  const [mode, setMode] = useState<'approve' | 'decline' | null>(null)
+  const [mode, setMode] = useState<'approve' | 'decline' | 'ask' | null>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
@@ -141,11 +146,15 @@ export function ApprovalPage() {
       const next =
         mode === 'approve'
           ? await approveRequest(ticketId, text)
-          : await declineRequest(ticketId, text.trim())
+          : mode === 'ask'
+            ? await askRequester(ticketId, text.trim())
+            : await declineRequest(ticketId, text.trim())
       setResult(next)
       setMode(null)
       setText('')
-      toast.success(mode === 'approve' ? 'Request approved' : 'Request declined')
+      toast.success(
+        mode === 'approve' ? 'Request approved' : mode === 'ask' ? 'Question sent to the requester' : 'Request declined',
+      )
     } catch (failure) {
       setError(failure)
       if (getApiStatus(failure) === 409) {
@@ -156,7 +165,9 @@ export function ApprovalPage() {
       setBusy(false)
     }
   }
-  const tooShort = mode === 'decline' && text.trim().length < APPROVER_DECLINE_MIN
+  const tooShort =
+    (mode === 'decline' && text.trim().length < APPROVER_DECLINE_MIN) ||
+    (mode === 'ask' && text.trim().length < APPROVAL_QUESTION_MIN)
   return (
     <RefreshSurface busy={!!(resource.loading && data)}>
       <div className="ticket-workspace ticket-detail">
@@ -252,6 +263,11 @@ export function ApprovalPage() {
                     <button className="button secondary" onClick={() => setMode('decline')}>
                       <X size={16} aria-hidden="true" /> Decline
                     </button>
+                    {data.canAsk && (
+                      <button className="button secondary" onClick={() => setMode('ask')}>
+                        <MessageCircleQuestion size={16} aria-hidden="true" /> Ask the requester
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <form onSubmit={(event) => void decide(event)}>
@@ -259,13 +275,15 @@ export function ApprovalPage() {
                       <span>
                         {mode === 'approve'
                           ? 'Note for the other approvers (optional)'
-                          : 'Why are you declining? The requester sees this.'}
+                          : mode === 'ask'
+                            ? 'Your question for the requester'
+                            : 'Why are you declining? The requester sees this.'}
                       </span>
                       <textarea
                         value={text}
-                        maxLength={2000}
+                        maxLength={mode === 'ask' ? APPROVAL_QUESTION_MAX : 2000}
                         rows={4}
-                        required={mode === 'decline'}
+                        required={mode !== 'approve'}
                         onChange={(event) => setText(event.target.value)}
                       />
                     </label>
@@ -275,16 +293,35 @@ export function ApprovalPage() {
                         is final; the requester can submit a new one.
                       </p>
                     )}
+                    {mode === 'ask' && (
+                      <p className="small muted">
+                        At least {APPROVAL_QUESTION_MIN} characters. The request stays
+                        waiting; your reminders pause until the requester answers.
+                        You can still decide at any time.
+                      </p>
+                    )}
                     <div className="form-footer">
                       <button type="button" className="button secondary" disabled={busy} onClick={() => setMode(null)}>
                         Back
                       </button>
                       <button className="button" disabled={busy || tooShort}>
-                        {busy ? 'Saving...' : mode === 'approve' ? 'Approve request' : 'Decline request'}
+                        {busy
+                          ? 'Saving...'
+                          : mode === 'approve'
+                            ? 'Approve request'
+                            : mode === 'ask'
+                              ? 'Send question'
+                              : 'Decline request'}
                       </button>
                     </div>
                   </form>
                 )}
+              </section>
+            )}
+            {approval.questions.length > 0 && (
+              <section className="panel detail-body">
+                <h2>Questions to the requester</h2>
+                <ApprovalQuestions questions={approval.questions} />
               </section>
             )}
           </div>

@@ -32,6 +32,22 @@ export type ApproverRow = {
 }
 export type SkipReason = 'NO_APPROVER' | 'MOVED_BY_SUPPORT' | 'ADMIN_SKIPPED'
 
+/** An approver's question to the requester, and the answer. */
+export type ApprovalQuestion = {
+  id: number
+  question: string
+  askedAt: string
+  answer: string | null
+  answeredAt: string | null
+  /** Closed unanswered: the request was decided or withdrawn first. */
+  closedAt: string | null
+  askedBy: Person
+}
+export const APPROVAL_QUESTION_MIN = 10
+export const APPROVAL_QUESTION_MAX = 2000
+export const isOpenQuestion = (question: ApprovalQuestion) =>
+  !question.answeredAt && !question.closedAt
+
 /** One approval round (or a skip) as the requester and support see it. */
 export type TicketApprovalRecord = {
   id: number
@@ -45,6 +61,7 @@ export type TicketApprovalRecord = {
   decidedAt: string | null
   recordedBy: Person | null
   approvers: ApproverRow[]
+  questions?: ApprovalQuestion[]
 }
 
 export type ApprovalListItem = {
@@ -58,6 +75,8 @@ export type ApprovalListItem = {
   slot: ApproverSlot
   state: ApprovalState
   myDecision: 'APPROVED' | 'DECLINED' | null
+  /** I asked the requester something not yet answered. */
+  waitingForAnswer?: boolean
   ticketStatus: TicketStatus
 }
 
@@ -85,8 +104,11 @@ export type ApprovalDetail = {
     requestedAt: string
     decidedAt: string | null
     approvers: (ApproverRow & { id: number })[]
+    questions: ApprovalQuestion[]
   }
   canDecide: boolean
+  /** Undecided, with no unanswered question of my own. */
+  canAsk: boolean
 }
 
 export const approvalRuleLabels: Record<ApprovalRule, string> = {
@@ -152,6 +174,8 @@ export type AdminPendingApproval = {
   }[]
   /** Why this administrator can't act on it. */
   blocked: 'OWN_REQUEST' | 'APPROVER' | null
+  /** An approver asked the requester something not yet answered. */
+  waitingForRequester?: boolean
 }
 export const ADMIN_APPROVAL_REASON_MIN = 10
 
@@ -191,5 +215,15 @@ export async function declineRequest(ticketId: number, reason: string) {
     await api.post<ApprovalDetail>(`/approvals/${ticketId}/decline`, {
       reason,
     })
+  ).data
+}
+/** Asks the requester something before deciding. */
+export async function askRequester(ticketId: number, text: string) {
+  return (await api.post<ApprovalDetail>(`/approvals/${ticketId}/questions`, { text })).data
+}
+/** The requester answers a question on their own request. */
+export async function answerApprovalQuestion(ticketId: number, questionId: number, text: string) {
+  return (
+    await api.post<{ answered: boolean }>(`/approvals/${ticketId}/questions/${questionId}/answer`, { text })
   ).data
 }

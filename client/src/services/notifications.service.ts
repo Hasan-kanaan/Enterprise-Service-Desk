@@ -33,6 +33,9 @@ export const notificationTypes = [
   'APPROVAL_ADMIN_APPROVED',
   'APPROVAL_ADMIN_SKIPPED',
   'APPROVAL_ADMIN_ACTED',
+  'APPROVAL_QUESTION',
+  'APPROVAL_QUESTION_REMINDER',
+  'APPROVAL_ANSWERED',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -79,6 +82,9 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   APPROVAL_ADMIN_APPROVED: 'Approved by an administrator',
   APPROVAL_ADMIN_SKIPPED: 'Approval skipped by an administrator',
   APPROVAL_ADMIN_ACTED: 'Administrator acted on an approval',
+  APPROVAL_QUESTION: 'Question from your approver',
+  APPROVAL_QUESTION_REMINDER: 'Reminder: your approver is waiting for an answer',
+  APPROVAL_ANSWERED: 'Requester answered a question',
 }
 
 /** Anyone can be asked to approve; these open the approval page. */
@@ -90,6 +96,7 @@ const approverTypes: NotificationType[] = [
   'APPROVAL_DECIDED',
   'APPROVED_TICKET_DECLINED',
   'APPROVAL_ADMIN_ACTED',
+  'APPROVAL_ANSWERED',
 ]
 
 const employeeTypes: NotificationType[] = [
@@ -107,6 +114,8 @@ const employeeTypes: NotificationType[] = [
   'APPROVAL_STILL_WAITING',
   'APPROVAL_ADMIN_APPROVED',
   'APPROVAL_ADMIN_SKIPPED',
+  'APPROVAL_QUESTION',
+  'APPROVAL_QUESTION_REMINDER',
   ...approverTypes,
 ]
 const managerTypes: NotificationType[] = ['LOW_RATING', 'SLA_ESCALATED']
@@ -159,6 +168,8 @@ const requesterTicketTypes: NotificationType[] = [
   'APPROVAL_STILL_WAITING',
   'APPROVAL_ADMIN_APPROVED',
   'APPROVAL_ADMIN_SKIPPED',
+  'APPROVAL_QUESTION',
+  'APPROVAL_QUESTION_REMINDER',
 ]
 
 export function notificationDestination(record: Notification, role: UserRole) {
@@ -282,6 +293,16 @@ export function notificationText(record: Notification) {
       return `An administrator${actor ? `, ${actor},` : ''} skipped approval for ${ticket}. It is now with support.`
     case 'APPROVAL_ADMIN_ACTED':
       return `An administrator${actor ? `, ${actor},` : ''} acted on the approval for ${ticket}. Open it to see what changed.`
+    case 'APPROVAL_QUESTION':
+      return actor
+        ? `${actor} has a question about ${ticket} before approving it. Open it to answer.`
+        : `Your approver has a question about ${ticket}. Open it to answer.`
+    case 'APPROVAL_QUESTION_REMINDER':
+      return `Your approver is still waiting for your answer on ${ticket}.`
+    case 'APPROVAL_ANSWERED':
+      return actor
+        ? `${actor} answered a question on ${ticket}. It is waiting for your decision.`
+        : `The requester answered a question on ${ticket}.`
     case 'MANAGER_TRANSFERRED':
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`
@@ -338,6 +359,9 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   APPROVAL_ADMIN_APPROVED: 'An administrator approves your request on behalf of your approver.',
   APPROVAL_ADMIN_SKIPPED: 'An administrator skips approval on your request.',
   APPROVAL_ADMIN_ACTED: 'An administrator approves or skips a request you were asked to approve.',
+  APPROVAL_QUESTION: 'An approver asks you a question about your request.',
+  APPROVAL_QUESTION_REMINDER: 'Reminders about an approver question still waiting for your answer.',
+  APPROVAL_ANSWERED: 'A requester answers a question on a request waiting for your approval.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

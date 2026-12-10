@@ -54,6 +54,7 @@ describe('Line manager approval (PostgreSQL and HTTP)', () => {
     message: string;
     updatedAt: string;
     canDecide: boolean;
+    canAsk: boolean;
     ticket: Record<string, unknown> & { status: string };
     approval: {
       state: string;
@@ -848,6 +849,168 @@ describe('Line manager approval (PostgreSQL and HTTP)', () => {
           where: { userId: users.admin.id, approval: { ticketId: id } },
         }),
       ).toMatchObject({ decision: 'APPROVED', actedById: null });
+    });
+  });
+
+  describe('approvers asking the requester a question', () => {
+    const QUESTION = 'Which model do you need, and is it for travel?';
+    const ANSWER = 'The 14-inch one; I travel to clients every week.';
+    type Question = {
+      id: number;
+      question: string;
+      answer: string | null;
+      answeredAt: string | null;
+      closedAt: string | null;
+      askedBy: { id: number };
+    };
+    const questionsOn = async (ticketId: number) =>
+      (
+        (await get(`/tickets/${ticketId}`, 'employee').expect(200)).body as {
+          approvals: { questions: Question[] }[];
+        }
+      ).approvals[0].questions;
+    const ask = (ticketId: number, who = 'boss', text = QUESTION) =>
+      post(`/approvals/${ticketId}/questions`, who, { text });
+    const answer = (ticketId: number, questionId: number, who = 'employee') =>
+      post(`/approvals/${ticketId}/questions/${questionId}/answer`, who, {
+        text: ANSWER,
+      });
+    beforeEach(() =>
+      setRuntimeSettings({
+        ...runtimeSettings(),
+        waitingReminderAfterHours: 48,
+        waitingReminderMax: 2,
+      }),
+    );
+
+    it('pauses the approver while the requester answers, then restarts their clock', async () => {
+      await lineManager('boss', 'grandBoss', 'PRIMARY');
+      const id = json(await submit()).id;
+      await ask(id, 'boss', 'Why?').expect(400);
+      await ask(id, 'stranger').expect(404);
+      await ask(id, 'employee').expect(404);
+      const view = json(await ask(id).expect(201));
+      expect(view.canAsk).toBe(false);
+      expect(view.canDecide).toBe(true);
+      expect(json(await ask(id).expect(409)).message).toMatch(
+        /already asked a question/,
+      );
+      expect(await notified('employee', 'APPROVAL_QUESTION', id)).toBe(1);
+      const [open] = await questionsOn(id);
+      expect(open).toMatchObject({
+        question: QUESTION,
+        answer: null,
+        closedAt: null,
+        askedBy: { id: users.boss.id },
+      });
+      expect(
+        json(await get('/approvals', 'boss')).items.find(
+          (i) => i.ticketId === id,
+        ),
+      ).toMatchObject({ waitingForAnswer: true });
+      expect(
+        json(await get('/admin/approvals', 'admin')).items.find(
+          (i) => i.ticketId === id,
+        ),
+      ).toMatchObject({ waitingForRequester: true });
+
+      // While the question is open the approver is neither reminded nor
+      // escalated; the requester is reminded twice, 48 hours apart.
+      const askedAt = Date.now();
+      const at = (ms: number) => sweep.runSweep(new Date(askedAt + ms));
+      await at(49 * HOUR);
+      await at(97 * HOUR);
+      await at(6 * DAY);
+      expect(await notified('boss', 'APPROVAL_REMINDER', id)).toBe(0);
+      expect(await notified('grandBoss', 'APPROVAL_ESCALATED', id)).toBe(0);
+      expect(await notified('employee', 'APPROVAL_QUESTION_REMINDER', id)).toBe(
+        2,
+      );
+
+      // Only the requester answers, once.
+      await answer(id, open.id, 'boss').expect(404);
+      await answer(id, open.id, 'stranger').expect(404);
+      await answer(id, open.id).expect(201);
+      await answer(id, open.id).expect(409);
+      expect(await notified('boss', 'APPROVAL_ANSWERED', id)).toBe(1);
+      expect((await questionsOn(id))[0]).toMatchObject({ answer: ANSWER });
+      const row = await db.ticketApprover.findFirstOrThrow({
+        where: { userId: users.boss.id, approval: { ticketId: id } },
+      });
+      expect(row.clockStartedAt).not.toBeNull();
+      // The 5 days start again from the answer.
+      const answeredAt = row.clockStartedAt!.getTime();
+      await sweep.runSweep(new Date(answeredAt + 4 * DAY));
+      expect(await notified('grandBoss', 'APPROVAL_ESCALATED', id)).toBe(0);
+      await sweep.runSweep(new Date(answeredAt + 5 * DAY + HOUR));
+      expect(await notified('grandBoss', 'APPROVAL_ESCALATED', id)).toBe(1);
+
+      // A follow-up question is allowed once the first was answered.
+      expect(json(await get(`/approvals/${id}`, 'boss')).canAsk).toBe(true);
+      await ask(id, 'boss', 'And which keyboard layout, please?').expect(201);
+      await post(`/approvals/${id}/approve`, 'boss').expect(201);
+      const closed = await questionsOn(id);
+      expect(closed).toHaveLength(2);
+      expect(closed[1].closedAt).not.toBeNull();
+      expect(closed[1].answer).toBeNull();
+    });
+
+    it('closes an open question when the request no longer needs it', async () => {
+      await lineManager('employee', 'second', 'SECONDARY');
+      await setRule('ANY');
+      /** A pending request with boss's question open. */
+      const withQuestion = async () => {
+        const id = json(await submit()).id;
+        await ask(id).expect(201);
+        const [question] = await questionsOn(id);
+        return { id, questionId: question.id };
+      };
+      const expectClosed = async (id: number, questionId: number) => {
+        const [question] = await questionsOn(id);
+        expect(question.closedAt).not.toBeNull();
+        expect(question.answer).toBeNull();
+        const refused = await answer(id, questionId).expect(409);
+        expect(json(refused).message).toBe('No answer is needed anymore.');
+        await sweep.runSweep(new Date(Date.now() + 10 * DAY));
+        expect(
+          await notified('employee', 'APPROVAL_QUESTION_REMINDER', id),
+        ).toBe(0);
+      };
+
+      // Another approver approves under ANY.
+      const approved = await withQuestion();
+      await post(`/approvals/${approved.id}/approve`, 'second').expect(201);
+      await expectClosed(approved.id, approved.questionId);
+
+      // Another approver declines.
+      const declined = await withQuestion();
+      await post(`/approvals/${declined.id}/decline`, 'second', {
+        reason: REASON,
+      }).expect(201);
+      await expectClosed(declined.id, declined.questionId);
+
+      // An administrator approves on the asking approver's behalf.
+      const onBehalf = await withQuestion();
+      const bossRow = await db.ticketApprover.findFirstOrThrow({
+        where: { userId: users.boss.id, approval: { ticketId: onBehalf.id } },
+      });
+      await post(`/admin/approvals/${onBehalf.id}/approve-on-behalf`, 'admin', {
+        approverId: bossRow.id,
+        reason: 'Approver is on leave until next month.',
+      }).expect(201);
+      await expectClosed(onBehalf.id, onBehalf.questionId);
+
+      // An administrator skips approval.
+      const skipped = await withQuestion();
+      await post(`/admin/approvals/${skipped.id}/skip`, 'admin', {
+        reason: 'Approver is on leave until next month.',
+      }).expect(201);
+      await expectClosed(skipped.id, skipped.questionId);
+
+      // The requester cancels.
+      const cancelled = await withQuestion();
+      await post(`/tickets/${cancelled.id}/cancel`, 'employee').expect(201);
+      await expectClosed(cancelled.id, cancelled.questionId);
     });
   });
 });

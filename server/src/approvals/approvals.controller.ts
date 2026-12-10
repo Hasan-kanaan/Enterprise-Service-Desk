@@ -64,6 +64,15 @@ class DeclineApprovalDto {
   reason!: string;
 }
 
+class ApprovalTextDto {
+  /** A question for the requester, or the requester's answer. Text only. */
+  @Transform(trim)
+  @IsString()
+  @MinLength(10)
+  @MaxLength(2000)
+  text!: string;
+}
+
 /** Every role can be asked to approve, admin accounts included. */
 @Controller('approvals')
 @UseGuards(AuthGuard, RolesGuard)
@@ -107,6 +116,27 @@ export class ApprovalsController {
     @Body() dto: ApproveDto,
   ) {
     return this.approvals.decide(actor(req), ticketId, 'APPROVED', dto.comment);
+  }
+
+  /** An undecided approver asks the requester something before deciding. */
+  @Post(':ticketId/questions')
+  ask(
+    @Req() req: Request,
+    @Param('ticketId', ParseIntPipe) ticketId: number,
+    @Body() dto: ApprovalTextDto,
+  ) {
+    return this.approvals.ask(actor(req), ticketId, dto.text);
+  }
+
+  /** The requester answers a question on their own request. */
+  @Post(':ticketId/questions/:questionId/answer')
+  answer(
+    @Req() req: Request,
+    @Param('ticketId', ParseIntPipe) ticketId: number,
+    @Param('questionId', ParseIntPipe) questionId: number,
+    @Body() dto: ApprovalTextDto,
+  ) {
+    return this.approvals.answer(actor(req), ticketId, questionId, dto.text);
   }
 
   @Post(':ticketId/decline')

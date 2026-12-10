@@ -47,10 +47,11 @@ export class TicketRemindersScheduler implements OnModuleInit, OnModuleDestroy {
           managers,
           approvalReminders,
           approvalEscalations,
+          questionReminders,
         }) => {
-          if (approvalReminders || approvalEscalations)
+          if (approvalReminders || approvalEscalations || questionReminders)
             this.logger.log(
-              `Approvals: ${approvalReminders} reminders, ${approvalEscalations} escalations`,
+              `Approvals: ${approvalReminders} reminders, ${approvalEscalations} escalations, ${questionReminders} question reminders`,
             );
           if (warnings || reminders)
             this.logger.log(

@@ -23,6 +23,9 @@ const requesterTypes: NotificationType[] = [
   NotificationType.APPROVAL_ADMIN_APPROVED,
   NotificationType.APPROVAL_ADMIN_SKIPPED,
   NotificationType.APPROVAL_ADMIN_ACTED,
+  NotificationType.APPROVAL_QUESTION,
+  NotificationType.APPROVAL_QUESTION_REMINDER,
+  NotificationType.APPROVAL_ANSWERED,
 ];
 
 const managerTypes: NotificationType[] = [

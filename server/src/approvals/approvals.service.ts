@@ -19,6 +19,7 @@ import {
   submissionInclude,
 } from '../tickets/category-forms';
 import { approvalOutcome } from './approval-rules';
+import { closeOpenQuestions, questionSelect } from './approval-flow';
 import { recordAudit } from '../audit/audit';
 
 export const OWN_REQUEST_MESSAGE =
@@ -30,6 +31,7 @@ type Actor = { id: number; role: UserRole; sessionVersion?: number };
 type Db = Prisma.TransactionClient;
 
 const person = { select: { id: true, displayName: true } } as const;
+const openQuestion = { answeredAt: null, closedAt: null } as const;
 const PAGE = 50;
 
 /**
@@ -79,6 +81,7 @@ export class ApprovalsService {
         askedAt: true,
         decision: true,
         slot: true,
+        questions: { where: openQuestion, select: { id: true }, take: 1 },
         approval: {
           select: {
             state: true,
@@ -109,6 +112,8 @@ export class ApprovalsService {
         slot: row.slot,
         state: row.approval.state,
         myDecision: row.decision,
+        /** I asked the requester a question that is still unanswered. */
+        waitingForAnswer: row.questions.length > 0,
         ticketStatus: row.approval.ticket.status,
       })),
       hasMore: rows.length > PAGE,
@@ -135,6 +140,7 @@ export class ApprovalsService {
         recordedBy: person,
         requestedAt: true,
         decidedAt: true,
+        questions: questionSelect,
         approvers: {
           orderBy: { id: 'asc' },
           select: {
@@ -148,6 +154,7 @@ export class ApprovalsService {
             actedBy: person,
             actedReason: true,
             escalatedFrom: { select: { user: person } },
+            questions: { where: openQuestion, select: { id: true } },
           },
         },
       },
@@ -231,6 +238,7 @@ export class ApprovalsService {
         skipNote: approval.skipNote,
         skippedBy:
           approval.skipReason === 'ADMIN_SKIPPED' ? approval.recordedBy : null,
+        questions: approval.questions,
         requestedAt: approval.requestedAt,
         decidedAt: approval.decidedAt,
         approvers: approval.approvers.map((a) => ({
@@ -247,6 +255,11 @@ export class ApprovalsService {
         })),
       },
       canDecide: approval.state === 'PENDING' && mine.decision === null,
+      /** Undecided, with no unanswered question of their own. */
+      canAsk:
+        approval.state === 'PENDING' &&
+        mine.decision === null &&
+        mine.questions.length === 0,
     };
   }
 
@@ -298,6 +311,7 @@ export class ApprovalsService {
         where: { id: mine.id },
         data: { decision, decidedAt: now, comment: text || null },
       });
+      await closeOpenQuestions(db, { approverId: mine.id }, now);
       const approvers = approval.approvers.map((a) =>
         a.id === mine.id ? { ...a, decision } : a,
       );
@@ -307,6 +321,7 @@ export class ApprovalsService {
           where: { id: approval.id },
           data: { state: outcome, decidedAt: now },
         });
+        await closeOpenQuestions(db, { approvalId: approval.id }, now);
         if (outcome === 'APPROVED')
           await this.approve(db, ticketId, user, now, 'APPROVAL_GRANTED');
         else await this.decline(db, ticketId, user, text!, now);
@@ -318,6 +333,124 @@ export class ApprovalsService {
       }
       return this.project(db, user, ticketId);
     });
+  }
+
+  /**
+   * An undecided approver asks the requester something before deciding.
+   * Their reminders and escalation pause until the answer arrives.
+   */
+  async ask(user: Actor, ticketId: number, question: string) {
+    return serializable(this.prisma, async (db) => {
+      await this.lockTicket(db, ticketId);
+      await requireActiveActor(db, user);
+      const approval = await db.ticketApproval.findFirst({
+        where: { ticketId, approvers: { some: { userId: user.id } } },
+        orderBy: { id: 'desc' },
+        select: {
+          id: true,
+          state: true,
+          ticket: { select: { requesterId: true } },
+          approvers: {
+            where: { userId: user.id },
+            select: {
+              id: true,
+              decision: true,
+              questions: { where: openQuestion, select: { id: true } },
+            },
+          },
+        },
+      });
+      if (!approval) throw new NotFoundException('Approval request not found');
+      if (approval.state !== 'PENDING')
+        throw new ConflictException(
+          'This request has already been decided or withdrawn.',
+        );
+      const [mine] = approval.approvers;
+      if (mine.decision)
+        throw new ConflictException('You have already given your decision.');
+      if (mine.questions.length)
+        throw new ConflictException(
+          'You already asked a question. Wait for the answer before asking another.',
+        );
+      await db.ticketApprovalQuestion.create({
+        data: {
+          approvalId: approval.id,
+          approverId: mine.id,
+          askedById: user.id,
+          question,
+          askedAt: new Date(),
+        },
+      });
+      await notify(db, [approval.ticket.requesterId], {
+        type: 'APPROVAL_QUESTION',
+        actorUserId: user.id,
+        ticketId,
+      });
+      return this.project(db, user, ticketId);
+    });
+  }
+
+  /**
+   * The requester answers. The asking approver's reminder and escalation
+   * clock starts again from now, and every undecided approver is told.
+   */
+  async answer(
+    user: Actor,
+    ticketId: number,
+    questionId: number,
+    answer: string,
+  ) {
+    return serializable(this.prisma, async (db) => {
+      await this.lockTicket(db, ticketId);
+      await requireActiveActor(db, user);
+      const question = await db.ticketApprovalQuestion.findFirst({
+        where: { id: questionId, approval: { ticketId } },
+        select: {
+          id: true,
+          answeredAt: true,
+          closedAt: true,
+          approverId: true,
+          approval: {
+            select: {
+              state: true,
+              ticket: { select: { requesterId: true } },
+              approvers: { select: { userId: true, decision: true } },
+            },
+          },
+        },
+      });
+      if (!question || question.approval.ticket.requesterId !== user.id)
+        throw new NotFoundException('Question not found');
+      if (question.answeredAt)
+        throw new ConflictException('This question was already answered.');
+      if (question.closedAt || question.approval.state !== 'PENDING')
+        throw new ConflictException('No answer is needed anymore.');
+      const now = new Date();
+      await db.ticketApprovalQuestion.update({
+        where: { id: question.id },
+        data: { answer, answeredAt: now, answeredById: user.id },
+      });
+      await db.ticketApprover.update({
+        where: { id: question.approverId },
+        data: { clockStartedAt: now, remindersSent: 0, lastRemindedAt: null },
+      });
+      await notify(
+        db,
+        question.approval.approvers
+          .filter((a) => !a.decision)
+          .map((a) => a.userId),
+        { type: 'APPROVAL_ANSWERED', actorUserId: user.id, ticketId },
+      );
+      return { answered: true };
+    });
+  }
+
+  private async lockTicket(db: Db, ticketId: number) {
+    const locked = await db.$queryRaw<
+      { id: number }[]
+    >`SELECT id FROM "Ticket" WHERE id = ${ticketId} FOR UPDATE`;
+    if (!locked.length)
+      throw new NotFoundException('Approval request not found');
   }
 
   /**
@@ -381,6 +514,7 @@ export class ApprovalsService {
         rule: true,
         source: true,
         requestedAt: true,
+        questions: { where: openQuestion, select: { id: true }, take: 1 },
         ticket: {
           select: {
             id: true,
@@ -415,6 +549,8 @@ export class ApprovalsService {
         requestedAt: row.requestedAt,
         rule: row.rule,
         source: row.source,
+        /** An approver asked the requester something not yet answered. */
+        waitingForRequester: row.questions.length > 0,
         approvers: row.approvers.map((a) => ({
           id: a.id,
           user: { id: a.user.id, displayName: a.user.displayName },
@@ -464,6 +600,7 @@ export class ApprovalsService {
           actedReason: reason,
         },
       });
+      await closeOpenQuestions(db, { approverId: target.id }, now);
       const approvers = approval.approvers.map((a) =>
         a.id === target.id ? { ...a, decision: 'APPROVED' as const } : a,
       );
@@ -473,6 +610,7 @@ export class ApprovalsService {
           where: { id: approval.id },
           data: { state: 'APPROVED', decidedAt: now },
         });
+        await closeOpenQuestions(db, { approvalId: approval.id }, now);
         await this.approve(db, ticketId, admin, now, 'APPROVAL_ADMIN_APPROVED');
       }
       // The approver they acted for always hears; the others only when the
@@ -515,6 +653,7 @@ export class ApprovalsService {
           decidedAt: now,
         },
       });
+      await closeOpenQuestions(db, { approvalId: approval.id }, now);
       await this.approve(db, ticketId, admin, now, 'APPROVAL_ADMIN_SKIPPED');
       await notify(
         db,

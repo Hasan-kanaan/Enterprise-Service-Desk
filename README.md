@@ -60,7 +60,11 @@ Some requests (a purchase, access to a sensitive system) need the requester's li
   - **Skip approval** (`POST /admin/approvals/:ticketId/skip` with a reason): the request goes to support as if no approval were needed (`SKIPPED`, `ADMIN_SKIPPED`). The history reads "Approval skipped by <admin>: <reason>".
 
   Both need a reason of 10 to 500 characters, take the same ticket lock as an approver's decision (409 once decided or withdrawn), are audited (`approval.approved_on_behalf`, `approval.skipped`), and notify the requester, the approvers who hadn't decided, and the responsible manager once routing has assigned one. Guards: an admin can never act on their own request (403 "You can't approve or skip approval on your own request."), and an admin who is an approver on the request gives their own decision from Approvals instead (403). The page shows why the buttons are missing in both cases.
-- **Not yet built.** An approver asking the requester for more information.
+- **Asking the requester a question.** An undecided approver can choose **Ask the requester** instead of deciding (`POST /approvals/:ticketId/questions` with `text`, 10 to 2,000 characters). The request stays `PENDING_APPROVAL`. The requester sees "Your approver has a question" on their request page with a box to answer (`POST /approvals/:ticketId/questions/:questionId/answer`, text only, 10 to 2,000 characters). This is the only thing they can write while it waits. Answering tells every approver who hasn't decided yet (`APPROVAL_ANSWERED`); the question goes to the requester (`APPROVAL_QUESTION`, emailed according to their settings).
+  - **One open question per approver.** They can ask again once it is answered. Other approvers can still decide as usual, and so can the one who asked.
+  - **The asking approver's clock pauses.** No reminders or escalation while their question is open; both restart from the answer. The requester is reminded on the "waiting for your reply" timings (`APPROVAL_QUESTION_REMINDER`, default every 48 hours, at most 2). There's no automatic cancel: the approver can still decline, for example "No answer".
+  - **Closed when no longer needed.** If the request is decided or withdrawn while a question is open (another approver approves under `ANY`, anyone declines, an admin approves on behalf of the asker or skips, or the requester cancels), the question closes: the requester sees "No answer needed anymore", can't answer it, and gets no more reminders. Question emails that are still queued are dropped once the request is no longer waiting.
+  - **Who sees it.** Questions and answers show on the requester's page, on the approval page for every approver, in the ticket's approval history (so support sees them once the request is approved), and as "Waiting for the requester's answer" on Approvals and Waiting approvals. Approvers' notes to each other stay among the approvers. Questions aren't audited: they are ticket conversation, like messages.
 
 ## Importing accounts
 
@@ -205,6 +209,22 @@ Both apps are checked with `pnpm audit` (run it inside `server/` and inside `cli
 **Accepted findings (server, development tools only):** 5 moderate findings in `glob` (7, 10 and 13) and `minimatch` (9 and 10), pulled in by `@nestjs/cli` 11 (which pins `glob` 13.0.6) and by Jest (`glob` 7 and 10, which have no fixed release). They cover slow pattern expansion, an abort signal not stopping a scan, `ignore` patterns being weaker than expected, and braces in the working folder's path. These tools only scan this repository with patterns written in its own configuration, never user input, and none of them is part of the running API. Fixing them would mean moving to `@nestjs/cli` 12 (a major upgrade) or forcing `minimatch` 11 onto `glob` versions that were not built for it. Revisit when Nest CLI 12 or Jest 31 is adopted.
 
 **Client:** no known findings. `client/pnpm-workspace.yaml` carries the same `'engine.io-client>ws': 8.23.1` override; in the browser `socket.io-client` uses the built-in WebSocket, so this only keeps the audit clean. Remove it together with the server one.
+
+## Administration home
+
+`/admin` opens with **Needs your attention** (`GET /admin/overview`, `ADMIN` and `SUPER_ADMIN`): short items, each a count with a link to where you fix it, shown only when there is something to report ("Nothing needs your attention" otherwise). The list of administration areas follows.
+
+- **Waiting approvals:** how many, how long the oldest has waited, how many have an approver who is inactive or past the escalation time, and how many wait for the requester's answer.
+- **Line managers:** active employees, managers and agents whose line manager is inactive, and those with none (links to the filtered Accounts list).
+- **Accounts not activated yet,** and how many activation emails failed.
+- **Two-step sign-in:** people required to use it who haven't set it up, and people locked out right now.
+- **Teams without a manager.**
+- **Categories routing can't place** (only while automatic routing is on): no team with an active manager covers them.
+- **The announcement showing now,** if any.
+- **Recent changes:** the last 5 audit entries the viewer may see (business history only for admins).
+- **System health** (super admin only): background workers that are failing, stuck or late, failed emails, a backup alert with the last good backup, and an unreachable mail server, from the same data as the System health page.
+
+No ticket counts: admin roles don't get ticket access. Approvals are the exception, and admins can already act on them.
 
 ## Audit log, logs and monitoring
 

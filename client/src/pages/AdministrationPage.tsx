@@ -1,6 +1,183 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAppSelector } from '@/hooks/storeHooks'
+import { useResource } from '@/hooks/useResource'
+import { ErrorState, LoadingState } from '@/components/TicketUI'
+import { getAdminOverview, type AdminOverview } from '@/services/admin-overview.service'
+import { describeAuditEvent } from '@/services/audit.service'
+import { formatDate } from '@/types/ticketPresentation'
+
+type AttentionItem = { key: string; title: string; detail: string; to: string }
+
+const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`
+
+/** How long ago, roughly: "3 days", "5 hours". */
+function waitedFor(since: string, now: string) {
+  const hours = Math.max(0, (new Date(now).getTime() - new Date(since).getTime()) / 3_600_000)
+  return hours >= 48 ? plural(Math.floor(hours / 24), 'day') : plural(Math.max(1, Math.floor(hours)), 'hour')
+}
+
+/** Only what needs attention: an item appears when its count is above zero. */
+function attentionItems(overview: AdminOverview): AttentionItem[] {
+  const items: AttentionItem[] = []
+  const { approvals, lineManagers, accounts, mfa, system } = overview
+  if (approvals.waiting) {
+    const parts = [
+      approvals.oldestRequestedAt
+        ? `oldest waiting ${waitedFor(approvals.oldestRequestedAt, overview.checkedAt)}`
+        : '',
+      approvals.stuck ? `${approvals.stuck} with an inactive or overdue approver` : '',
+      approvals.waitingForRequester
+        ? `${approvals.waitingForRequester} waiting for the requester's answer`
+        : '',
+    ].filter(Boolean)
+    items.push({
+      key: 'approvals',
+      title: `${plural(approvals.waiting, 'request')} waiting for approval`,
+      detail: parts.join(' · '),
+      to: '/admin/approvals',
+    })
+  }
+  if (lineManagers.inactive)
+    items.push({
+      key: 'line-manager-inactive',
+      title: `${plural(lineManagers.inactive, 'person', 'people')} with an inactive line manager`,
+      detail: 'Their approval requests can go to someone who no longer works here.',
+      to: '/admin/accounts?lineManagerInactive=true',
+    })
+  if (lineManagers.none)
+    items.push({
+      key: 'no-line-manager',
+      title: `${plural(lineManagers.none, 'person', 'people')} without a line manager`,
+      detail: 'Employees, managers and agents. Approvals fall back to the department head or skip.',
+      to: '/admin/accounts?noLineManager=true',
+    })
+  if (accounts.notActivated)
+    items.push({
+      key: 'not-activated',
+      title: `${plural(accounts.notActivated, 'account')} not activated yet`,
+      detail: accounts.failedInvitations
+        ? `${plural(accounts.failedInvitations, 'activation email')} failed: resend from Accounts.`
+        : 'They have not set a password from their activation email.',
+      to: '/admin/accounts',
+    })
+  if (mfa.notSetUp || mfa.locked)
+    items.push({
+      key: 'mfa',
+      title: 'Two-step sign-in',
+      detail: [
+        mfa.notSetUp ? `${plural(mfa.notSetUp, 'person', 'people')} required to use it have not set it up` : '',
+        mfa.locked ? `${plural(mfa.locked, 'person', 'people')} locked out after wrong codes right now` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      to: '/admin/accounts',
+    })
+  if (overview.teamsWithoutManager)
+    items.push({
+      key: 'teams',
+      title: `${plural(overview.teamsWithoutManager, 'team')} without a manager`,
+      detail: 'Nobody there is assigned new tickets automatically.',
+      to: '/admin/organization',
+    })
+  if (overview.unroutableCategories?.length)
+    items.push({
+      key: 'routing',
+      title: `${plural(overview.unroutableCategories.length, 'category', 'categories')} routing can't place`,
+      detail: `No team with an active manager covers ${overview.unroutableCategories
+        .slice(0, 3)
+        .map((category) => category.name)
+        .join(', ')}${overview.unroutableCategories.length > 3 ? ' and more' : ''}.`,
+      to: '/admin/ticket-routing',
+    })
+  if (system) {
+    const parts = [
+      system.workersNeedingAttention.length
+        ? `${plural(system.workersNeedingAttention.length, 'background worker')} need attention`
+        : '',
+      system.failedEmails ? `${plural(system.failedEmails, 'email')} failed` : '',
+      system.backup.alert
+        ? system.backup.lastSuccessAt
+          ? `last good backup ${formatDate(system.backup.lastSuccessAt, true)}`
+          : 'no successful backup yet'
+        : '',
+      system.mail.configured && system.mail.reachable === false ? 'mail server not reachable' : '',
+    ].filter(Boolean)
+    if (parts.length)
+      items.push({
+        key: 'system',
+        title: 'System health',
+        detail: parts.join(' · '),
+        to: '/admin/system-health',
+      })
+  }
+  return items
+}
+
+function Overview() {
+  const resource = useResource(getAdminOverview)
+  const overview = resource.data
+  if (!overview)
+    return resource.error ? (
+      <ErrorState error={resource.error} onRetry={resource.reload} />
+    ) : (
+      <LoadingState label="Checking what needs attention..." />
+    )
+  const items = attentionItems(overview)
+  return (
+    <>
+      <section className="panel admin-overview" aria-labelledby="attention-heading">
+        <h2 id="attention-heading">Needs your attention</h2>
+        {items.length ? (
+          <ul className="attention-list">
+            {items.map((item) => (
+              <li key={item.key}>
+                <Link to={item.to}>
+                  <strong>{item.title}</strong>
+                  {item.detail && <span className="small muted">{item.detail}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">Nothing needs your attention.</p>
+        )}
+        {overview.announcement && (
+          <p className="small">
+            <strong>Showing now:</strong> {overview.announcement.message}{' '}
+            <Link to="/admin/announcements">Announcements</Link>
+          </p>
+        )}
+      </section>
+      {overview.recentChanges.length > 0 && (
+        <section className="panel admin-overview" aria-labelledby="recent-heading">
+          <h2 id="recent-heading">Recent changes</h2>
+          <ul className="attention-list">
+            {overview.recentChanges.map((event) => (
+              <li key={event.id}>
+                <span>
+                  {describeAuditEvent({
+                    ...event,
+                    scope: 'BUSINESS',
+                    actorId: null,
+                    actorRole: null,
+                    changes: null,
+                    details: null,
+                  })}
+                </span>
+                <span className="small muted"> {formatDate(event.createdAt, true)}</span>
+              </li>
+            ))}
+          </ul>
+          <Link className="small" to="/admin/audit-log">
+            Open the audit log
+          </Link>
+        </section>
+      )}
+    </>
+  )
+}
 
 const destinations = [
   {
@@ -75,6 +252,7 @@ export function AdministrationPage() {
           </p>
         </div>
       </header>
+      <Overview />
       <nav
         className="panel admin-destinations"
         aria-label="Administration areas"

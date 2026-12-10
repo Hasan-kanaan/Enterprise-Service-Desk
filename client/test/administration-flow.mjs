@@ -135,6 +135,7 @@ const pendingApproval = (id, title, requester, blocked) => ({
   source: 'LINE_MANAGERS',
   approvers: [{ id: 90 + id, user: { id: 6, displayName: 'Manager Sara' }, active: false, slot: 'PRIMARY', askedAt: '2026-12-01T09:00:00.000Z', decision: null, escalatedAt: null }],
   blocked,
+  waitingForRequester: id === 1,
 })
 const adminApprovals = [
   pendingApproval(1, 'New laptop for Eve', { id: 3, displayName: 'Employee Eve' }, null),
@@ -471,6 +472,26 @@ function response(request) {
     specialtyLinks.set(key, request.method === 'DELETE' ? links.filter(id => id !== Number(specialty[3])) : [...links, Number(specialty[3])])
     return [request.method === 'DELETE' ? 200 : 201, { message: 'Updated' }]
   }
+  if (path === '/admin/overview' && request.method === 'GET')
+    return [200, {
+      checkedAt: new Date().toISOString(),
+      approvals: {
+        waiting: adminApprovals.length,
+        oldestRequestedAt: adminApprovals.length ? new Date(Date.now() - 3 * 86400000).toISOString() : null,
+        stuck: adminApprovals.length ? 1 : 0,
+        waitingForRequester: adminApprovals.length ? 1 : 0,
+      },
+      lineManagers: { inactive: 0, none: 2 },
+      accounts: { notActivated: 1, failedInvitations: 1 },
+      mfa: { notSetUp: 0, locked: 0 },
+      teamsWithoutManager: 0,
+      unroutableCategories: [{ id: 9, name: 'Facilities' }],
+      announcement: null,
+      recentChanges: [{ id: 1, createdAt: new Date().toISOString(), action: 'team.created', entityType: 'Team', entityId: '4', entityLabel: 'Regional support', actorName: 'Admin user' }],
+      system: user.role === 'SUPER_ADMIN'
+        ? { workersNeedingAttention: [], failedEmails: 2, backup: { alert: false, enabled: true, lastSuccessAt: new Date().toISOString() }, mail: { configured: true, reachable: true } }
+        : null,
+    }]
   if (path === '/admin/approvals' && request.method === 'GET')
     return [200, { items: adminApprovals, hasMore: false, nextCursor: null }]
   const adminApproval = /^\/admin\/approvals\/(\d+)\/(skip|approve-on-behalf)$/.exec(path)
@@ -1627,10 +1648,27 @@ try {
     await until(() => settings.staleTicketDays === 5, 'admin saved a business setting')
     settings.staleTicketDays = 3
 
+    // The home overview: only what needs attention, each linking to the fix.
+    await navigate('/admin')
+    await waitText('Needs your attention')
+    await waitText('2 requests waiting for approval')
+    await waitText("1 with an inactive or overdue approver · 1 waiting for the requester's answer")
+    await waitText('2 people without a line manager')
+    await waitText('1 activation email failed: resend from Accounts.')
+    await waitText("1 category routing can't place")
+    assert(await evaluate(`!!document.querySelector('.attention-list a[href="/admin/accounts?noLineManager=true"]')`), 'links to the filtered accounts list')
+    assert(!await evaluate(`document.body.textContent.includes('Two-step sign-in')`), 'items with nothing to report stay hidden')
+    assert(!await evaluate(`document.body.textContent.includes('System health')`), 'admins get no system health item')
+    await waitText('Admin user created the team Regional support')
+    await evaluate(`document.querySelector('.attention-list a[href="/admin/approvals"]').click()`)
+    await until(() => evaluate('location.pathname === "/admin/approvals"'), 'overview links to waiting approvals')
+    await waitText('New laptop for Eve')
+
     // Waiting approvals: skip one; your own request offers no actions.
     assert(await evaluate(`!!document.querySelector('nav a[href="/admin/approvals"]')`), 'admins see Waiting approvals')
     await navigate('/admin/approvals')
     await waitText('New laptop for Eve')
+    await waitText("Waiting for the requester's answer")
     await waitText("This is your own request: you can't approve or skip it.")
     assert.equal(
       await evaluate(`[...document.querySelectorAll('button')].filter(b => b.textContent === 'Skip approval').length`),

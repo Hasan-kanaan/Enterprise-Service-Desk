@@ -193,6 +193,12 @@ enum NotificationType {
   APPROVAL_ADMIN_SKIPPED
   /// To approvers: an administrator approved on someone's behalf or skipped.
   APPROVAL_ADMIN_ACTED
+  /// To the requester: an approver asked a question before deciding.
+  APPROVAL_QUESTION
+  /// To the requester: a question is still waiting for their answer.
+  APPROVAL_QUESTION_REMINDER
+  /// To approvers who haven't decided: the requester answered a question.
+  APPROVAL_ANSWERED
 }
 
 enum SlaEscalationLevel {
@@ -414,6 +420,8 @@ model User {
   approverRows                      TicketApprover[]                     @relation("TicketApproverUser")
   recordedApprovals                 TicketApproval[]                     @relation("TicketApprovalRecorder")
   approvalsActedOn                  TicketApprover[]                     @relation("TicketApproverActedBy")
+  approvalQuestionsAsked            TicketApprovalQuestion[]             @relation("ApprovalQuestionAskedBy")
+  approvalQuestionsAnswered         TicketApprovalQuestion[]             @relation("ApprovalQuestionAnsweredBy")
   savedTicketViews                  SavedTicketView[]
   replyTemplates                    ReplyTemplate[]                      @relation("ReplyTemplateOwner")
   replyTemplatesEdited              ReplyTemplate[]                      @relation("ReplyTemplateEditor")
@@ -1736,52 +1744,81 @@ model BackupRun {
 /// One approval round for a ticket, or a record that approval was skipped.
 /// At most one is PENDING per ticket (partial unique index).
 model TicketApproval {
-  id           Int                 @id @default(autoincrement())
+  id           Int                      @id @default(autoincrement())
   ticketId     Int
   /// The category's rule when the ticket was submitted (or moved).
   rule         ApprovalRule
   state        TicketApprovalState
   source       ApproverSource?
   skipReason   ApprovalSkipReason?
-  requestedAt  DateTime            @default(now())
+  requestedAt  DateTime                 @default(now())
   decidedAt    DateTime?
   /// Who moved the ticket into the category (MOVED_BY_SUPPORT), or the
   /// administrator who skipped approval (ADMIN_SKIPPED).
   recordedById Int?
   /// Why an administrator skipped approval. Shown in the ticket's history.
-  skipNote     String?             @db.VarChar(500)
-  ticket       Ticket              @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  recordedBy   User?               @relation("TicketApprovalRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  skipNote     String?                  @db.VarChar(500)
+  ticket       Ticket                   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  recordedBy   User?                    @relation("TicketApprovalRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
   approvers    TicketApprover[]
+  questions    TicketApprovalQuestion[]
 
   @@index([ticketId, id])
 }
 
 /// A person asked to approve, fixed at submission (escalations add rows).
 model TicketApprover {
-  id              Int               @id @default(autoincrement())
+  id              Int                      @id @default(autoincrement())
   approvalId      Int
   userId          Int
   slot            ApproverSlot
   askedAt         DateTime
   decision        ApproverDecision?
   decidedAt       DateTime?
-  comment         String?           @db.VarChar(2000)
-  remindersSent   Int               @default(0)
+  comment         String?                  @db.VarChar(2000)
+  remindersSent   Int                      @default(0)
   lastRemindedAt  DateTime?
   /// Passed to their primary line manager, or the chain ended (requester told).
   escalatedAt     DateTime?
-  chainEnded      Boolean           @default(false)
+  chainEnded      Boolean                  @default(false)
   escalatedFromId Int?
   /// An administrator approved on this approver's behalf, and why.
   actedById       Int?
-  actedReason     String?           @db.VarChar(500)
-  approval        TicketApproval    @relation(fields: [approvalId], references: [id], onDelete: Cascade)
-  user            User              @relation("TicketApproverUser", fields: [userId], references: [id], onDelete: Restrict)
-  actedBy         User?             @relation("TicketApproverActedBy", fields: [actedById], references: [id], onDelete: Restrict)
-  escalatedFrom   TicketApprover?   @relation("ApproverEscalation", fields: [escalatedFromId], references: [id], onDelete: Cascade)
-  escalations     TicketApprover[]  @relation("ApproverEscalation")
+  actedReason     String?                  @db.VarChar(500)
+  /// Reminders and escalation count from here once a question was answered.
+  clockStartedAt  DateTime?
+  approval        TicketApproval           @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  user            User                     @relation("TicketApproverUser", fields: [userId], references: [id], onDelete: Restrict)
+  actedBy         User?                    @relation("TicketApproverActedBy", fields: [actedById], references: [id], onDelete: Restrict)
+  escalatedFrom   TicketApprover?          @relation("ApproverEscalation", fields: [escalatedFromId], references: [id], onDelete: Cascade)
+  escalations     TicketApprover[]         @relation("ApproverEscalation")
+  questions       TicketApprovalQuestion[]
 
   @@unique([approvalId, userId])
   @@index([userId, decision])
+}
+
+/// An approver's question to the requester. Open until answered, or closed
+/// without an answer when the request no longer needs it.
+model TicketApprovalQuestion {
+  id             Int            @id @default(autoincrement())
+  approvalId     Int
+  /// The asking approver's row: one open question each.
+  approverId     Int
+  askedById      Int
+  question       String         @db.VarChar(2000)
+  askedAt        DateTime
+  answer         String?        @db.VarChar(2000)
+  answeredAt     DateTime?
+  answeredById   Int?
+  /// Closed without an answer: the request was decided or withdrawn.
+  closedAt       DateTime?
+  remindersSent  Int            @default(0)
+  lastRemindedAt DateTime?
+  approval       TicketApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  approver       TicketApprover @relation(fields: [approverId], references: [id], onDelete: Cascade)
+  askedBy        User           @relation("ApprovalQuestionAskedBy", fields: [askedById], references: [id], onDelete: Restrict)
+  answeredBy     User?          @relation("ApprovalQuestionAnsweredBy", fields: [answeredById], references: [id], onDelete: Restrict)
+
+  @@index([approvalId, id])
 }

@@ -4,6 +4,20 @@ import { planApprovers, type ApproverPlan } from './approval-rules';
 
 type Db = Prisma.TransactionClient;
 
+/** A question and its answer, as approvers, the requester and support see it. */
+export const questionSelect = {
+  orderBy: { id: 'asc' },
+  select: {
+    id: true,
+    question: true,
+    askedAt: true,
+    answer: true,
+    answeredAt: true,
+    closedAt: true,
+    askedBy: { select: { id: true, displayName: true } },
+  },
+} as const;
+
 const candidate = {
   select: { id: true, status: true, activatedAt: true },
 } as const;
@@ -117,6 +131,7 @@ export async function withdrawApproval(
     where: { id: pending.id },
     data: { state: 'WITHDRAWN', decidedAt: now },
   });
+  await closeOpenQuestions(db, { approvalId: pending.id }, now);
   await notify(
     db,
     pending.approvers.filter((a) => !a.decision).map((a) => a.userId),
@@ -146,4 +161,21 @@ export async function notifyApproversOfSupportDecline(
     approved.approvers.map((a) => a.userId),
     { type: 'APPROVED_TICKET_DECLINED', actorUserId: actorId, ticketId },
   );
+}
+
+/**
+ * Closes open questions without an answer: one approver's (they decided, or
+ * an admin decided for them), or every one on a request that is no longer
+ * pending. The requester then sees "No answer needed anymore" and gets no
+ * more reminders.
+ */
+export async function closeOpenQuestions(
+  db: Db,
+  scope: { approvalId: number } | { approverId: number },
+  now: Date,
+) {
+  await db.ticketApprovalQuestion.updateMany({
+    where: { ...scope, answeredAt: null, closedAt: null },
+    data: { closedAt: now },
+  });
 }

@@ -41,7 +41,10 @@ export class ApprovalRemindersService {
     if (!Number.isFinite(now.getTime())) throw new Error('Invalid sweep time');
     const approvalReminders = await this.drain(() => this.remindStep(now));
     const approvalEscalations = await this.drain(() => this.escalateStep(now));
-    return { approvalReminders, approvalEscalations };
+    const questionReminders = await this.drain(() =>
+      this.questionReminderStep(now),
+    );
+    return { approvalReminders, approvalEscalations, questionReminders };
   }
 
   private async drain(batch: () => Promise<number>) {
@@ -70,7 +73,9 @@ export class ApprovalRemindersService {
         WHERE a.decision IS NULL AND a."escalatedAt" IS NULL
           AND u.status = 'ACTIVE'
           AND a."remindersSent" < ${settings.approvalReminderMax}
-          AND COALESCE(a."lastRemindedAt", a."askedAt") <= ${due}
+          AND COALESCE(a."lastRemindedAt", a."clockStartedAt", a."askedAt") <= ${due}
+          AND NOT EXISTS (SELECT 1 FROM "TicketApprovalQuestion" q
+            WHERE q."approverId" = a.id AND q."answeredAt" IS NULL AND q."closedAt" IS NULL)
         ORDER BY a.id
         LIMIT ${TICKET_REMINDER_BATCH_SIZE}
         FOR UPDATE OF t, a SKIP LOCKED`;
@@ -81,6 +86,45 @@ export class ApprovalRemindersService {
         });
         await notify(db, [row.userId], {
           type: 'APPROVAL_REMINDER',
+          actorUserId: null,
+          ticketId: row.ticketId,
+        });
+      }
+      return rows.length;
+    }, transactionOptions);
+  }
+
+  /**
+   * Reminds the requester of an unanswered question, on the same timings as
+   * "waiting for your reply". Never cancels: the approver can still decide.
+   */
+  private questionReminderStep(now: Date) {
+    const settings = runtimeSettings();
+    if (settings.waitingReminderMax <= 0) return Promise.resolve(0);
+    const due = new Date(
+      now.getTime() - settings.waitingReminderAfterHours * HOUR_MS,
+    );
+    return this.prisma.$transaction(async (db) => {
+      const rows = await db.$queryRaw<
+        { id: number; ticketId: number; requesterId: number }[]
+      >`
+        SELECT q.id, p."ticketId", t."requesterId"
+        FROM "TicketApprovalQuestion" q
+        JOIN "TicketApproval" p ON p.id = q."approvalId" AND p.state = 'PENDING'
+        JOIN "Ticket" t ON t.id = p."ticketId"
+        WHERE q."answeredAt" IS NULL AND q."closedAt" IS NULL
+          AND q."remindersSent" < ${settings.waitingReminderMax}
+          AND COALESCE(q."lastRemindedAt", q."askedAt") <= ${due}
+        ORDER BY q.id
+        LIMIT ${TICKET_REMINDER_BATCH_SIZE}
+        FOR UPDATE OF t, q SKIP LOCKED`;
+      for (const row of rows) {
+        await db.ticketApprovalQuestion.update({
+          where: { id: row.id },
+          data: { remindersSent: { increment: 1 }, lastRemindedAt: now },
+        });
+        await notify(db, [row.requesterId], {
+          type: 'APPROVAL_QUESTION_REMINDER',
           actorUserId: null,
           ticketId: row.ticketId,
         });
@@ -101,7 +145,10 @@ export class ApprovalRemindersService {
         JOIN "Ticket" t ON t.id = p."ticketId"
         JOIN "User" u ON u.id = a."userId"
         WHERE a.decision IS NULL AND a."escalatedAt" IS NULL
-          AND (a."askedAt" <= ${due} OR u.status <> 'ACTIVE' OR u."activatedAt" IS NULL)
+          AND (u.status <> 'ACTIVE' OR u."activatedAt" IS NULL
+            OR (COALESCE(a."clockStartedAt", a."askedAt") <= ${due}
+              AND NOT EXISTS (SELECT 1 FROM "TicketApprovalQuestion" q
+                WHERE q."approverId" = a.id AND q."answeredAt" IS NULL AND q."closedAt" IS NULL)))
         ORDER BY a.id
         LIMIT ${TICKET_REMINDER_BATCH_SIZE}
         FOR UPDATE OF t, a SKIP LOCKED`;
