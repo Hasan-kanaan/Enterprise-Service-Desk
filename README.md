@@ -443,7 +443,7 @@ pnpm build
 pnpm --dir server lint
 pnpm --dir server typecheck
 pnpm --dir server test
-pnpm --dir server test:e2e --runInBand
+pnpm --dir server test:e2e
 pnpm --dir server test:db:reset
 pnpm --dir server test:dependencies
 pnpm --dir client lint
@@ -452,4 +452,4 @@ pnpm --dir client test:phone
 pnpm --dir client test:browser
 ```
 
-Server end-to-end tests require a separately configured isolated PostgreSQL test database (`TEST_DATABASE_URL`). The backup suite runs the real `pg_dump` and `pg_restore` (inside `PG_DOCKER_CONTAINER`, or on `PATH`/in `PG_BIN_DIR`). Do not point tests at a development or production database. Every e2e suite deletes what it creates; `pnpm --dir server test:db:reset` empties the test database and applies all migrations again (it refuses any database whose name doesn't end in `_test`, or that is also `DATABASE_URL`). Prisma asks for explicit confirmation when an AI agent runs it. `pnpm --dir client test:browser` runs browser workflows and needs a running local API and a built client. `pnpm --dir server test:dependencies` is an offline compatibility check.
+Server end-to-end tests require a separately configured isolated PostgreSQL test database (`TEST_DATABASE_URL`). The backup suite runs the real `pg_dump` and `pg_restore` (inside `PG_DOCKER_CONTAINER`, or on `PATH`/in `PG_BIN_DIR`). Do not point tests at a development or production database. The suites share that database, so `test:e2e` always runs them one at a time (`--runInBand`, `maxWorkers: 1`); the test setup refuses to start in a second Jest worker. Every e2e suite deletes what it creates; `pnpm --dir server test:db:reset` empties the test database and applies all migrations again (it refuses any database whose name doesn't end in `_test`, or that is also `DATABASE_URL`). Prisma asks for explicit confirmation when an AI agent runs it. `pnpm --dir client test:browser` runs browser workflows and needs a running local API and a built client. `pnpm --dir server test:dependencies` is an offline compatibility check.

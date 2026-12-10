@@ -2,6 +2,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
+// The suites share one database: parallel workers hit serializable 409s and
+// leave changed settings and queued emails behind. Refuse to run that way.
+if (process.env.JEST_WORKER_ID && process.env.JEST_WORKER_ID !== '1')
+  throw new Error(
+    'E2E suites must run one at a time: use `pnpm test:e2e` (runs in band)',
+  );
+
 // Jest gives every test file its own copy of process.env, taken from the real
 // one when the file starts. node:process loadEnvFile writes to the real one,
 // so with several files in one process the first file saw none of server/.env
