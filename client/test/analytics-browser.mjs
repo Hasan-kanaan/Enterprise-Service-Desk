@@ -84,6 +84,7 @@ export function analyticsFixture() {
             approved: empty ? 0 : 3,
             declined: empty ? 0 : 1,
             skippedNoApprover: 0,
+            skippedByAdmin: empty ? 0 : 1,
             notRequestedMovedBySupport: 0,
             medianWaitHours: empty ? null : 6,
           },
@@ -252,7 +253,7 @@ export async function analyticsBrowser({
       'awaitingNow',
       'approved',
       'declined',
-      'skippedNoApprover',
+      'skippedNoApprover', 'skippedByAdmin',
       'notRequestedMovedBySupport',
       'medianWaitHours',
     ])

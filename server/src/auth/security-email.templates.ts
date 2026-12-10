@@ -204,3 +204,49 @@ export function mfaNoticeEmail(notice: MfaNotice) {
     }),
   };
 }
+
+export type OwnershipNotice =
+  | { kind: 'received'; other: string }
+  | { kind: 'handed-over'; other: string }
+  | { kind: 'recovered-received'; other: string | null }
+  | { kind: 'recovered-removed'; other: string };
+
+const OWNERSHIP_NOTICES = {
+  received: (n: { other: string }) => ({
+    subject: 'You are now the super admin',
+    heading: 'You are now the super admin',
+    introduction: `${n.other} transferred ownership of Kino Service Desk to you. You are now its super admin and were signed out everywhere; sign in again to continue. ${n.other} is now an admin.`,
+  }),
+  'handed-over': (n: { other: string }) => ({
+    subject: 'You transferred ownership',
+    heading: 'You transferred ownership of the service desk',
+    introduction: `You transferred ownership of Kino Service Desk to ${n.other}, who is now the super admin. Your account is now an admin, and your other sessions were signed out.`,
+  }),
+  'recovered-received': (n: { other: string | null }) => ({
+    subject: 'You are now the super admin',
+    heading: 'You were made the super admin',
+    introduction: `Ownership of Kino Service Desk was recovered from the server and given to your account${n.other ? `, replacing ${n.other}` : ''}. You were signed out everywhere and your two-step sign-in was reset: sign in again and set up an authenticator app.`,
+  }),
+  'recovered-removed': (n: { other: string }) => ({
+    subject: 'You are no longer the super admin',
+    heading: 'Ownership was recovered from the server',
+    introduction: `Ownership of Kino Service Desk was given to ${n.other} from the server. Your account is now an admin and was signed out everywhere.`,
+  }),
+};
+
+export function ownershipNoticeEmail(notice: OwnershipNotice) {
+  const { subject, heading, introduction } = OWNERSHIP_NOTICES[notice.kind](
+    notice as never,
+  );
+  return {
+    subject,
+    ...securityEmail({
+      heading,
+      introduction,
+      guidance:
+        'If you did not expect this, contact company IT/security immediately.',
+      reason:
+        'You received this security notice because the super admin of Kino Service Desk changed.',
+    }),
+  };
+}

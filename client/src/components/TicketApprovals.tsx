@@ -1,8 +1,8 @@
 import {
   approvalRuleLabels,
-  approvalStateLabels,
+  approvalStateLabel,
   approverSlotLabels,
-  skipReasonLabels,
+  skipText,
   type ApproverRow,
   type TicketApprovalRecord,
 } from '@/services/approvals.service'
@@ -21,13 +21,18 @@ export function ApproverList({ approvers }: { approvers: ApproverRow[] }) {
               : ''}
           </span>
           <span className={`approver-decision approver-${(approver.decision ?? 'waiting').toLowerCase()}`}>
-            {approver.decision === 'APPROVED'
+            {approver.decision === 'APPROVED' && approver.actedBy
+              ? `Approved by ${approver.actedBy.displayName} on behalf of ${approver.user.displayName} ${formatDate(approver.decidedAt!, true)}`
+              : approver.decision === 'APPROVED'
               ? `Approved ${formatDate(approver.decidedAt!, true)}`
               : approver.decision === 'DECLINED'
                 ? `Declined ${formatDate(approver.decidedAt!, true)}`
                 : 'No decision yet'}
           </span>
           {approver.comment && <p className="small">{approver.comment}</p>}
+          {approver.actedReason && (
+            <p className="small">Reason given: {approver.actedReason}</p>
+          )}
         </li>
       ))}
     </ul>
@@ -51,14 +56,21 @@ export function TicketApprovals({
       {approvals.map((approval) => (
         <div key={approval.id} className="approval-round">
           <p>
-            <strong>{approvalStateLabels[approval.state]}</strong>
+            <strong>{approvalStateLabel(approval)}</strong>
             {approval.state !== 'SKIPPED' && (
               <span className="muted"> · {approvalRuleLabels[approval.rule]}</span>
             )}
           </p>
-          {approval.skipReason ? (
+          {approval.skipReason === 'ADMIN_SKIPPED' ? (
+            <>
+              <p className="small muted">
+                {skipText(approval)} {formatDate(approval.decidedAt ?? approval.requestedAt, true)}
+              </p>
+              <ApproverList approvers={approval.approvers} />
+            </>
+          ) : approval.skipReason ? (
             <p className="small muted">
-              {skipReasonLabels[approval.skipReason]}
+              {skipText(approval)}
               {approval.recordedBy ? ` Moved by ${approval.recordedBy.displayName}.` : ''}{' '}
               {formatDate(approval.requestedAt, true)}
             </p>

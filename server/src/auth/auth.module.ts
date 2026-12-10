@@ -1,3 +1,5 @@
+import { OwnershipController } from './ownership.controller';
+import { OwnershipService } from './ownership.service';
 import { AccountSecurityService } from './account-security.service';
 import { MailModule } from './mail.module';
 import { Module } from '@nestjs/common';
@@ -21,13 +23,19 @@ import { jwtConstants } from './auth.constants';
       signOptions: { expiresIn: '1h' },
     }),
   ],
-  controllers: [AuthController, ProfileController, MfaController],
+  controllers: [
+    AuthController,
+    ProfileController,
+    MfaController,
+    OwnershipController,
+  ],
   providers: [
     AccountSecurityService,
     AuthService,
     AuthGuard,
     RolesGuard,
     MfaService,
+    OwnershipService,
   ],
   exports: [AuthGuard, RolesGuard, AccountSecurityService, MfaService],
 })

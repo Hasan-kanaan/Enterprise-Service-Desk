@@ -41,3 +41,13 @@ export async function resetUserMfa(userId: number, reason: string, code: string)
 export async function setUserMfaRequired(userId: number, required: boolean) {
   return (await api.patch<{ mfaRequired: boolean }>(`/users/${userId}/mfa-required`, { required })).data
 }
+
+/** Super admin only: makes this admin the super admin; you become an admin. */
+export async function transferOwnership(userId: number, password: string, code: string) {
+  return (
+    await api.post<{ message: string }>(`/users/${userId}/transfer-ownership`, {
+      password,
+      code: code.replace(/\s/g, ''),
+    })
+  ).data
+}

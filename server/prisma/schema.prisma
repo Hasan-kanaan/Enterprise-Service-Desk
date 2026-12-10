@@ -61,6 +61,8 @@ enum ApprovalSkipReason {
   NO_APPROVER
   /// Support moved the ticket into an approval category: approval not requested.
   MOVED_BY_SUPPORT
+  /// An administrator skipped a pending approval (skipNote says why).
+  ADMIN_SKIPPED
 }
 
 enum ApproverSource {
@@ -184,6 +186,13 @@ enum NotificationType {
   APPROVED_TICKET_DECLINED
   /// To the super admin: a database backup failed. Always emailed, no ticket.
   BACKUP_FAILED
+  /// To the requester and responsible manager: an administrator approved on
+  /// behalf of an approver, and the request is now with support.
+  APPROVAL_ADMIN_APPROVED
+  /// To the requester and responsible manager: an administrator skipped approval.
+  APPROVAL_ADMIN_SKIPPED
+  /// To approvers: an administrator approved on someone's behalf or skipped.
+  APPROVAL_ADMIN_ACTED
 }
 
 enum SlaEscalationLevel {
@@ -404,6 +413,7 @@ model User {
   headOfDepartments                 Department[]                         @relation("DepartmentHead")
   approverRows                      TicketApprover[]                     @relation("TicketApproverUser")
   recordedApprovals                 TicketApproval[]                     @relation("TicketApprovalRecorder")
+  approvalsActedOn                  TicketApprover[]                     @relation("TicketApproverActedBy")
   savedTicketViews                  SavedTicketView[]
   replyTemplates                    ReplyTemplate[]                      @relation("ReplyTemplateOwner")
   replyTemplatesEdited              ReplyTemplate[]                      @relation("ReplyTemplateEditor")
@@ -1735,8 +1745,11 @@ model TicketApproval {
   skipReason   ApprovalSkipReason?
   requestedAt  DateTime            @default(now())
   decidedAt    DateTime?
-  /// Who moved the ticket into the category (MOVED_BY_SUPPORT).
+  /// Who moved the ticket into the category (MOVED_BY_SUPPORT), or the
+  /// administrator who skipped approval (ADMIN_SKIPPED).
   recordedById Int?
+  /// Why an administrator skipped approval. Shown in the ticket's history.
+  skipNote     String?             @db.VarChar(500)
   ticket       Ticket              @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   recordedBy   User?               @relation("TicketApprovalRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
   approvers    TicketApprover[]
@@ -1760,8 +1773,12 @@ model TicketApprover {
   escalatedAt     DateTime?
   chainEnded      Boolean           @default(false)
   escalatedFromId Int?
+  /// An administrator approved on this approver's behalf, and why.
+  actedById       Int?
+  actedReason     String?           @db.VarChar(500)
   approval        TicketApproval    @relation(fields: [approvalId], references: [id], onDelete: Cascade)
   user            User              @relation("TicketApproverUser", fields: [userId], references: [id], onDelete: Restrict)
+  actedBy         User?             @relation("TicketApproverActedBy", fields: [actedById], references: [id], onDelete: Restrict)
   escalatedFrom   TicketApprover?   @relation("ApproverEscalation", fields: [escalatedFromId], references: [id], onDelete: Cascade)
   escalations     TicketApprover[]  @relation("ApproverEscalation")
 

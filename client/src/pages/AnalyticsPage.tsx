@@ -383,7 +383,9 @@ export function AnalyticsPage() {
               <p className="muted">
                 Approval declines are counted here, not under declined by
                 support. {number(data.approvals.skippedNoApprover)} request(s)
-                skipped approval because nobody could approve, and{' '}
+                skipped approval because nobody could approve,{' '}
+                {number(data.approvals.skippedByAdmin)} had approval skipped by
+                an administrator, and{' '}
                 {number(data.approvals.notRequestedMovedBySupport)} were moved into
                 an approval category by support. Resolution time for approved
                 requests starts at approval.

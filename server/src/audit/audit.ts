@@ -21,6 +21,7 @@ export const AUDIT_ENTITY_TYPES = [
   'HelpArticle',
   'KnowledgeDocument',
   'Backup',
+  'Ticket',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

@@ -85,6 +85,7 @@ export interface AnalyticsResponse {
     approved: number
     declined: number
     skippedNoApprover: number
+    skippedByAdmin: number
     notRequestedMovedBySupport: number
     medianWaitHours: number | null
   }

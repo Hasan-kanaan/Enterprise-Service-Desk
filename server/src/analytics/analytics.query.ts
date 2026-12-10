@@ -117,6 +117,8 @@ SELECT jsonb_build_object(
       AND "requestedAt" >= ${from} AND "requestedAt" < ${to}),
     'notRequestedMovedBySupport', (SELECT count(*) FROM "TicketApproval" WHERE state = 'SKIPPED' AND "skipReason" = 'MOVED_BY_SUPPORT'
       AND "requestedAt" >= ${from} AND "requestedAt" < ${to}),
+    'skippedByAdmin', (SELECT count(*) FROM "TicketApproval" WHERE state = 'SKIPPED' AND "skipReason" = 'ADMIN_SKIPPED'
+      AND "decidedAt" >= ${from} AND "decidedAt" < ${to}),
     'medianWaitHours', (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM ("decidedAt" - "requestedAt")) / 3600)
       FROM approvals_decided)),
   'declines', (SELECT jsonb_agg(jsonb_build_object('category', c,

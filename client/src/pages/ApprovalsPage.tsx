@@ -21,6 +21,8 @@ import {
   getApproval,
   type ApprovalDetail,
   type ApprovalListItem,
+  approvalStateLabel,
+  skipText,
 } from '@/services/approvals.service'
 import { formatDate } from '@/types/ticketPresentation'
 
@@ -167,7 +169,7 @@ export function ApprovalPage() {
             <div className="button-row">
               <p className="eyebrow">Request #{ticket.id}</p>
               <span className={`approval-state approval-${approval.state.toLowerCase()}`}>
-                {approvalStateLabels[approval.state]}
+                {approvalStateLabel(approval)}
               </span>
             </div>
             <h1>{ticket.title}</h1>
@@ -290,6 +292,11 @@ export function ApprovalPage() {
             <section className="panel detail-body">
               <h2>Approvers</h2>
               <p className="small muted">{approvalRuleLabels[approval.rule]} must approve.</p>
+              {approval.skipReason === 'ADMIN_SKIPPED' && (
+                <p className="small">
+                  {skipText({ ...approval, recordedBy: approval.skippedBy })}
+                </p>
+              )}
               <ApproverList approvers={approval.approvers} />
             </section>
           </aside>

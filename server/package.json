@@ -16,6 +16,7 @@
     "backup:list": "node --env-file-if-exists=.env dist/src/backup/backup-cli.js list",
     "backup:restore": "node --env-file-if-exists=.env dist/src/backup/backup-cli.js restore",
     "backup:verify": "node --env-file-if-exists=.env dist/src/backup/backup-cli.js verify",
+    "superadmin:recover": "node --env-file-if-exists=.env dist/src/auth/superadmin-recover-cli.js",
     "typecheck": "tsc -p tsconfig.json --noEmit --incremental false",
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

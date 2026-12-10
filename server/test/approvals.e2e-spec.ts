@@ -18,6 +18,10 @@ import {
 } from '../src/settings/runtime-settings';
 import { removeFixtures } from './fixture-cleanup';
 import {
+  OWN_APPROVAL_MESSAGE,
+  OWN_REQUEST_MESSAGE,
+} from '../src/approvals/approvals.service';
+import {
   ApprovalRule,
   NotificationType,
   User,
@@ -60,8 +64,20 @@ describe('Line manager approval (PostgreSQL and HTTP)', () => {
         decision: string | null;
       }[];
     };
-    approvals: { state: string; skipReason: string | null }[];
-    items: { ticketId: number; myDecision: string | null }[];
+    approvals: {
+      state: string;
+      skipReason: string | null;
+      skipNote?: string | null;
+      recordedBy?: { id: number } | null;
+      approvers: Record<string, unknown>[];
+    }[];
+    items: {
+      ticketId: number;
+      myDecision: string | null;
+      blocked?: string | null;
+      approvers?: { id: number; user: { id: number } }[];
+    }[];
+    decided: boolean;
     count: number;
     currentCycle: { id: number };
     period: { declined: number; approverDeclined: number };
@@ -143,6 +159,7 @@ describe('Line manager approval (PostgreSQL and HTTP)', () => {
       manager: 'MANAGER',
       agent: 'AGENT',
       admin: 'ADMIN',
+      otherAdmin: 'ADMIN',
     })) {
       sessionIds[name] = randomUUID();
       users[name] = await db.user.create({
@@ -599,5 +616,238 @@ describe('Line manager approval (PostgreSQL and HTTP)', () => {
         select: { action: true },
       }),
     ).toHaveLength(2);
+  });
+
+  describe('administrators moving a stuck approval along', () => {
+    const ADMIN_REASON = 'Approver is on leave until next month.';
+    /** The admin list entry for a ticket, and its approver rows. */
+    const listed = async (who: string, ticketId: number) =>
+      json(await get('/admin/approvals', who).expect(200)).items.find(
+        (item) => item.ticketId === ticketId,
+      );
+    const approverRow = async (ticketId: number, who: string) =>
+      (
+        await db.ticketApprover.findFirstOrThrow({
+          where: { userId: users[who].id, approval: { ticketId } },
+        })
+      ).id;
+    const audits = (action: string, ticketId: number) =>
+      db.auditEvent.findMany({
+        where: { action, entityType: 'Ticket', entityId: String(ticketId) },
+      });
+
+    it('approves on behalf of an approver: audited, notified, shown in the history', async () => {
+      const id = json(await submit()).id;
+      for (const who of ['employee', 'boss', 'manager', 'agent'])
+        await get('/admin/approvals', who).expect(403);
+      expect(await listed('admin', id)).toMatchObject({
+        blocked: null,
+        approvers: [
+          expect.objectContaining({
+            user: expect.objectContaining({ id: users.boss.id }) as unknown,
+          }),
+        ],
+      });
+      const approverId = await approverRow(id, 'boss');
+      await post(`/admin/approvals/${id}/approve-on-behalf`, 'boss', {
+        approverId,
+        reason: ADMIN_REASON,
+      }).expect(403);
+      await post(`/admin/approvals/${id}/approve-on-behalf`, 'admin', {
+        approverId,
+        reason: 'short',
+      }).expect(400);
+      await post(`/admin/approvals/${id}/approve-on-behalf`, 'admin', {
+        approverId: approverId + 100000,
+        reason: ADMIN_REASON,
+      }).expect(404);
+      expect(
+        json(
+          await post(`/admin/approvals/${id}/approve-on-behalf`, 'admin', {
+            approverId,
+            reason: ADMIN_REASON,
+          }).expect(201),
+        ).decided,
+      ).toBe(true);
+      const ticket = await db.ticket.findUniqueOrThrow({ where: { id } });
+      expect(ticket.status).toBe('NEW');
+      expect(ticket.approvedAt).not.toBeNull();
+      expect(ticket.firstResponseDueAt).not.toBeNull();
+      expect(
+        await db.ticketApprover.findUniqueOrThrow({
+          where: { id: approverId },
+        }),
+      ).toMatchObject({
+        decision: 'APPROVED',
+        actedById: users.admin.id,
+        actedReason: ADMIN_REASON,
+      });
+      expect(await notified('employee', 'APPROVAL_ADMIN_APPROVED', id)).toBe(1);
+      expect(await notified('employee', 'APPROVAL_GRANTED', id)).toBe(0);
+      expect(await notified('boss', 'APPROVAL_ADMIN_ACTED', id)).toBe(1);
+      const [entry] = await audits('approval.approved_on_behalf', id);
+      expect(entry).toMatchObject({
+        actorId: users.admin.id,
+        scope: 'BUSINESS',
+        details: expect.objectContaining({
+          reason: ADMIN_REASON,
+          onBehalfOfId: users.boss.id,
+        }) as unknown,
+      });
+      // The requester sees who approved for whom, but not the reason.
+      const history = json(await get(`/tickets/${id}`, 'employee').expect(200));
+      expect(history.approvals[0].approvers[0]).toMatchObject({
+        decision: 'APPROVED',
+        actedBy: { id: users.admin.id, displayName: users.admin.displayName },
+      });
+      expect(history.approvals[0].approvers[0]).not.toHaveProperty(
+        'actedReason',
+      );
+      // The approver sees the reason on their approval page.
+      const view = json(await get(`/approvals/${id}`, 'boss').expect(200));
+      expect(view.canDecide).toBe(false);
+      expect(view.approval.approvers[0]).toMatchObject({
+        actedReason: ADMIN_REASON,
+      });
+      expect(await listed('admin', id)).toBeUndefined();
+      await post(`/admin/approvals/${id}/approve-on-behalf`, 'admin', {
+        approverId,
+        reason: ADMIN_REASON,
+      }).expect(409);
+      await post(`/admin/approvals/${id}/skip`, 'admin', {
+        reason: ADMIN_REASON,
+      }).expect(409);
+    });
+
+    it('under ALL, approving for one approver leaves the others needed', async () => {
+      await lineManager('employee', 'second', 'SECONDARY');
+      await setRule('ALL');
+      const id = json(await submit()).id;
+      const result = json(
+        await post(`/admin/approvals/${id}/approve-on-behalf`, 'admin', {
+          approverId: await approverRow(id, 'boss'),
+          reason: ADMIN_REASON,
+        }).expect(201),
+      );
+      expect(result.decided).toBe(false);
+      expect(
+        (await db.ticket.findUniqueOrThrow({ where: { id } })).status,
+      ).toBe('PENDING_APPROVAL');
+      expect(await notified('boss', 'APPROVAL_ADMIN_ACTED', id)).toBe(1);
+      expect(await notified('second', 'APPROVAL_ADMIN_ACTED', id)).toBe(0);
+      expect(await notified('employee', 'APPROVAL_ADMIN_APPROVED', id)).toBe(0);
+      await post(`/approvals/${id}/approve`, 'boss').expect(409);
+      await post(`/approvals/${id}/approve`, 'second').expect(201);
+      expect(
+        (await db.ticket.findUniqueOrThrow({ where: { id } })).status,
+      ).toBe('NEW');
+    });
+
+    it('skips approval with a reason the requester sees in the history', async () => {
+      const id = json(await submit()).id;
+      await post(`/admin/approvals/${id}/skip`, 'admin', {}).expect(400);
+      expect(
+        json(
+          await post(`/admin/approvals/${id}/skip`, 'otherAdmin', {
+            reason: ADMIN_REASON,
+          }).expect(201),
+        ).decided,
+      ).toBe(true);
+      expect(
+        await db.ticketApproval.findFirstOrThrow({ where: { ticketId: id } }),
+      ).toMatchObject({
+        state: 'SKIPPED',
+        skipReason: 'ADMIN_SKIPPED',
+        skipNote: ADMIN_REASON,
+        recordedById: users.otherAdmin.id,
+        source: 'LINE_MANAGERS',
+      });
+      const ticket = await db.ticket.findUniqueOrThrow({ where: { id } });
+      expect(ticket.status).toBe('NEW');
+      expect(ticket.approvedAt).not.toBeNull();
+      expect(await notified('employee', 'APPROVAL_ADMIN_SKIPPED', id)).toBe(1);
+      expect(await notified('boss', 'APPROVAL_ADMIN_ACTED', id)).toBe(1);
+      const history = json(await get(`/tickets/${id}`, 'employee').expect(200));
+      expect(history.approvals[0]).toMatchObject({
+        state: 'SKIPPED',
+        skipReason: 'ADMIN_SKIPPED',
+        skipNote: ADMIN_REASON,
+        recordedBy: { id: users.otherAdmin.id },
+      });
+      expect(
+        (await get(`/approvals/${id}`, 'boss').expect(200)).body,
+      ).toMatchObject({
+        canDecide: false,
+        approval: {
+          skippedBy: { id: users.otherAdmin.id },
+          skipNote: ADMIN_REASON,
+        },
+      });
+      await post(`/approvals/${id}/approve`, 'boss').expect(409);
+      expect(await audits('approval.skipped', id)).toEqual([
+        expect.objectContaining({
+          actorId: users.otherAdmin.id,
+          details: { reason: ADMIN_REASON },
+        }),
+      ]);
+    });
+
+    it('never lets an admin approve or skip their own request', async () => {
+      await lineManager('admin', 'boss', 'PRIMARY');
+      const id = json(await submit('admin')).id;
+      const approverId = await approverRow(id, 'boss');
+      expect((await listed('admin', id))?.blocked).toBe('OWN_REQUEST');
+      const onBehalf = await post(
+        `/admin/approvals/${id}/approve-on-behalf`,
+        'admin',
+        { approverId, reason: ADMIN_REASON },
+      ).expect(403);
+      expect(json(onBehalf).message).toBe(OWN_REQUEST_MESSAGE);
+      const skip = await post(`/admin/approvals/${id}/skip`, 'admin', {
+        reason: ADMIN_REASON,
+      }).expect(403);
+      expect(json(skip).message).toBe(OWN_REQUEST_MESSAGE);
+      expect(
+        (await db.ticket.findUniqueOrThrow({ where: { id } })).status,
+      ).toBe('PENDING_APPROVAL');
+      expect(await audits('approval.approved_on_behalf', id)).toHaveLength(0);
+      expect(await audits('approval.skipped', id)).toHaveLength(0);
+      // Another administrator may still move it along.
+      expect((await listed('otherAdmin', id))?.blocked).toBeNull();
+      await post(`/admin/approvals/${id}/approve-on-behalf`, 'otherAdmin', {
+        approverId,
+        reason: ADMIN_REASON,
+      }).expect(201);
+    });
+
+    it('sends an admin who is an approver to their own decision instead', async () => {
+      await db.userLineManager.deleteMany({
+        where: { userId: users.employee.id },
+      });
+      await lineManager('employee', 'admin', 'PRIMARY');
+      await lineManager('employee', 'boss', 'SECONDARY');
+      await setRule('ALL');
+      const id = json(await submit()).id;
+      expect((await listed('admin', id))?.blocked).toBe('APPROVER');
+      for (const who of ['admin', 'boss'] as const) {
+        const onBehalf = await post(
+          `/admin/approvals/${id}/approve-on-behalf`,
+          'admin',
+          { approverId: await approverRow(id, who), reason: ADMIN_REASON },
+        ).expect(403);
+        expect(json(onBehalf).message).toBe(OWN_APPROVAL_MESSAGE);
+      }
+      const skip = await post(`/admin/approvals/${id}/skip`, 'admin', {
+        reason: ADMIN_REASON,
+      }).expect(403);
+      expect(json(skip).message).toBe(OWN_APPROVAL_MESSAGE);
+      // Still allowed: their own approver decision.
+      await post(`/approvals/${id}/approve`, 'admin').expect(201);
+      expect(
+        await db.ticketApprover.findFirstOrThrow({
+          where: { userId: users.admin.id, approval: { ticketId: id } },
+        }),
+      ).toMatchObject({ decision: 'APPROVED', actedById: null });
+    });
   });
 });

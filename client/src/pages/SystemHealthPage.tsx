@@ -184,7 +184,7 @@ function HealthReport({ report, onChange }: { report: SystemHealth; onChange: ()
       <section className="panel">
         <h2 className="health-title">Outside services</h2>
         <ul className="health-workers">
-          <Service name="Mail (SMTP)" check={report.services.mail} configuredOnly />
+          <Service name="Mail (SMTP)" check={report.services.mail} note="Checked by connecting and signing in, without sending mail. Delivery problems show up as failed emails in the queue above." />
           <Service name="Docling (document conversion)" check={report.services.docling} />
           <Service name="Gemini (AI and meaning search)" check={report.services.gemini} />
         </ul>
@@ -324,24 +324,20 @@ function Queue({ label, main, alert, note }: { label: string; main: string; aler
   )
 }
 
-function Service({ name, check, configuredOnly }: { name: string; check: ServiceCheck; configuredOnly?: boolean }) {
+function Service({ name, check, note }: { name: string; check: ServiceCheck; note?: string }) {
   const state = check.invalid
     ? { text: 'Settings invalid', tone: 'bad' }
     : !check.configured
       ? { text: 'Not set up', tone: 'quiet' }
-      : configuredOnly
-        ? { text: 'Configured', tone: 'good' }
-        : check.reachable
-          ? { text: `Reachable (${check.latencyMs} ms)`, tone: 'good' }
-          : { text: 'Not reachable', tone: 'bad' }
+      : check.reachable
+        ? { text: `Reachable (${check.latencyMs} ms)`, tone: 'good' }
+        : { text: 'Not reachable', tone: 'bad' }
   return (
     <li className="admin-row">
       <div>
         <h3>{name}</h3>
         {check.detail && <p className="small muted">{check.detail}</p>}
-        {configuredOnly && check.configured && (
-          <p className="small muted">Delivery problems show up as failed emails in the queue above.</p>
-        )}
+        {note && check.configured && <p className="small muted">{note}</p>}
       </div>
       <span className={`health-pill health-${state.tone}`}>{state.text}</span>
     </li>

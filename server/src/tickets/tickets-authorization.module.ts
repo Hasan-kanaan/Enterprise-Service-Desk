@@ -54,6 +54,7 @@ import { TicketLiveListener } from './live/ticket-live.listener';
 import { TicketRatingController } from './ticket-rating.controller';
 import { TicketRatingService } from './ticket-rating.service';
 import { ApprovalsController } from '../approvals/approvals.controller';
+import { AdminApprovalsController } from '../approvals/admin-approvals.controller';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { ApprovalRemindersService } from '../approvals/approval-reminders.service';
 @Module({
@@ -80,6 +81,7 @@ import { ApprovalRemindersService } from '../approvals/approval-reminders.servic
     TicketWorkspaceController,
     TicketRatingController,
     ApprovalsController,
+    AdminApprovalsController,
   ],
   providers: [
     ApprovalsService,

@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -18,6 +19,12 @@ import {
   submissionInclude,
 } from '../tickets/category-forms';
 import { approvalOutcome } from './approval-rules';
+import { recordAudit } from '../audit/audit';
+
+export const OWN_REQUEST_MESSAGE =
+  "You can't approve or skip approval on your own request.";
+export const OWN_APPROVAL_MESSAGE =
+  "You're an approver on this request. Give your own decision from Approvals instead.";
 
 type Actor = { id: number; role: UserRole; sessionVersion?: number };
 type Db = Prisma.TransactionClient;
@@ -123,6 +130,9 @@ export class ApprovalsService {
         rule: true,
         state: true,
         source: true,
+        skipReason: true,
+        skipNote: true,
+        recordedBy: person,
         requestedAt: true,
         decidedAt: true,
         approvers: {
@@ -135,6 +145,8 @@ export class ApprovalsService {
             decidedAt: true,
             comment: true,
             user: person,
+            actedBy: person,
+            actedReason: true,
             escalatedFrom: { select: { user: person } },
           },
         },
@@ -215,6 +227,10 @@ export class ApprovalsService {
         rule: approval.rule,
         state: approval.state,
         source: approval.source,
+        skipReason: approval.skipReason,
+        skipNote: approval.skipNote,
+        skippedBy:
+          approval.skipReason === 'ADMIN_SKIPPED' ? approval.recordedBy : null,
         requestedAt: approval.requestedAt,
         decidedAt: approval.decidedAt,
         approvers: approval.approvers.map((a) => ({
@@ -225,6 +241,8 @@ export class ApprovalsService {
           decision: a.decision,
           decidedAt: a.decidedAt,
           comment: a.comment,
+          actedBy: a.actedBy,
+          actedReason: a.actedReason,
           escalatedFrom: a.escalatedFrom?.user ?? null,
         })),
       },
@@ -289,7 +307,8 @@ export class ApprovalsService {
           where: { id: approval.id },
           data: { state: outcome, decidedAt: now },
         });
-        if (outcome === 'APPROVED') await this.approve(db, ticketId, user, now);
+        if (outcome === 'APPROVED')
+          await this.approve(db, ticketId, user, now, 'APPROVAL_GRANTED');
         else await this.decline(db, ticketId, user, text!, now);
         await notify(
           db,
@@ -301,8 +320,19 @@ export class ApprovalsService {
     });
   }
 
-  /** Approved: routing and the response clock start now. */
-  private async approve(db: Db, ticketId: number, user: Actor, now: Date) {
+  /**
+   * Approved (or skipped by an administrator): routing and the response
+   * clock start now. An administrator's action also tells the responsible
+   * manager, since nobody on the team asked for it.
+   */
+  private async approve(
+    db: Db,
+    ticketId: number,
+    user: Actor,
+    now: Date,
+    notice:
+      'APPROVAL_GRANTED' | 'APPROVAL_ADMIN_APPROVED' | 'APPROVAL_ADMIN_SKIPPED',
+  ) {
     const ticket = await db.ticket.findUniqueOrThrow({
       where: { id: ticketId },
     });
@@ -325,11 +355,223 @@ export class ApprovalsService {
         }),
       },
     });
-    await notify(db, [ticket.requesterId], {
-      type: 'APPROVAL_GRANTED',
-      actorUserId: user.id,
-      ticketId,
+    await notify(
+      db,
+      notice === 'APPROVAL_GRANTED'
+        ? [ticket.requesterId]
+        : [ticket.requesterId, assignedManagerId],
+      { type: notice, actorUserId: user.id, ticketId },
+    );
+  }
+
+  /**
+   * Requests waiting for approval, oldest first, for administrators to move
+   * along. Shows who was asked and since when; never the conversation.
+   */
+  async pendingForAdmin(admin: Actor, cursor?: number) {
+    const rows = await this.prisma.ticketApproval.findMany({
+      where: {
+        state: 'PENDING',
+        ...(cursor ? { id: { gt: cursor } } : {}),
+      },
+      orderBy: { id: 'asc' },
+      take: PAGE + 1,
+      select: {
+        id: true,
+        rule: true,
+        source: true,
+        requestedAt: true,
+        ticket: {
+          select: {
+            id: true,
+            title: true,
+            createdAt: true,
+            category: { select: { name: true } },
+            requester: person,
+          },
+        },
+        approvers: {
+          orderBy: { id: 'asc' },
+          select: {
+            id: true,
+            slot: true,
+            askedAt: true,
+            decision: true,
+            escalatedAt: true,
+            user: { select: { id: true, displayName: true, status: true } },
+          },
+        },
+      },
     });
+    const items = rows.slice(0, PAGE);
+    return {
+      items: items.map((row) => ({
+        id: row.id,
+        ticketId: row.ticket.id,
+        title: row.ticket.title,
+        category: row.ticket.category.name,
+        requester: row.ticket.requester,
+        submittedAt: row.ticket.createdAt,
+        requestedAt: row.requestedAt,
+        rule: row.rule,
+        source: row.source,
+        approvers: row.approvers.map((a) => ({
+          id: a.id,
+          user: { id: a.user.id, displayName: a.user.displayName },
+          active: a.user.status === 'ACTIVE',
+          slot: a.slot,
+          askedAt: a.askedAt,
+          decision: a.decision,
+          escalatedAt: a.escalatedAt,
+        })),
+        /** Why this administrator can't act here, if they can't. */
+        blocked:
+          row.ticket.requester.id === admin.id
+            ? ('OWN_REQUEST' as const)
+            : row.approvers.some((a) => a.user.id === admin.id)
+              ? ('APPROVER' as const)
+              : null,
+      })),
+      hasMore: rows.length > PAGE,
+      nextCursor: rows.length > PAGE ? String(items.at(-1)!.id) : null,
+    };
+  }
+
+  /**
+   * An administrator approves for one undecided approver. Under ALL the
+   * other approvers are still needed; otherwise this decides the request.
+   */
+  async approveOnBehalf(
+    admin: Actor,
+    ticketId: number,
+    approverId: number,
+    reason: string,
+  ) {
+    return serializable(this.prisma, async (db) => {
+      const { approval } = await this.lockForAdmin(db, admin, ticketId);
+      const target = approval.approvers.find((a) => a.id === approverId);
+      if (!target)
+        throw new NotFoundException('That approver is not on this request.');
+      if (target.decision)
+        throw new ConflictException('That approver has already decided.');
+      const now = new Date();
+      await db.ticketApprover.update({
+        where: { id: target.id },
+        data: {
+          decision: 'APPROVED',
+          decidedAt: now,
+          actedById: admin.id,
+          actedReason: reason,
+        },
+      });
+      const approvers = approval.approvers.map((a) =>
+        a.id === target.id ? { ...a, decision: 'APPROVED' as const } : a,
+      );
+      const outcome = approvalOutcome(approval.rule, approvers);
+      if (outcome === 'APPROVED') {
+        await db.ticketApproval.update({
+          where: { id: approval.id },
+          data: { state: 'APPROVED', decidedAt: now },
+        });
+        await this.approve(db, ticketId, admin, now, 'APPROVAL_ADMIN_APPROVED');
+      }
+      // The approver they acted for always hears; the others only when the
+      // request no longer needs them.
+      await notify(
+        db,
+        outcome
+          ? approval.approvers.filter((a) => !a.decision).map((a) => a.userId)
+          : [target.userId],
+        { type: 'APPROVAL_ADMIN_ACTED', actorUserId: admin.id, ticketId },
+      );
+      await recordAudit(db, {
+        action: 'approval.approved_on_behalf',
+        entityType: 'Ticket',
+        entityId: ticketId,
+        entityLabel: `#${ticketId} ${approval.ticket.title}`,
+        details: {
+          onBehalfOf: target.user.displayName,
+          onBehalfOfId: target.userId,
+          reason,
+          decided: outcome === 'APPROVED',
+        },
+      });
+      return { decided: outcome === 'APPROVED' };
+    });
+  }
+
+  /** An administrator moves the request on as if no approval were needed. */
+  async skipByAdmin(admin: Actor, ticketId: number, reason: string) {
+    return serializable(this.prisma, async (db) => {
+      const { approval } = await this.lockForAdmin(db, admin, ticketId);
+      const now = new Date();
+      await db.ticketApproval.update({
+        where: { id: approval.id },
+        data: {
+          state: 'SKIPPED',
+          skipReason: 'ADMIN_SKIPPED',
+          skipNote: reason,
+          recordedById: admin.id,
+          decidedAt: now,
+        },
+      });
+      await this.approve(db, ticketId, admin, now, 'APPROVAL_ADMIN_SKIPPED');
+      await notify(
+        db,
+        approval.approvers.filter((a) => !a.decision).map((a) => a.userId),
+        { type: 'APPROVAL_ADMIN_ACTED', actorUserId: admin.id, ticketId },
+      );
+      await recordAudit(db, {
+        action: 'approval.skipped',
+        entityType: 'Ticket',
+        entityId: ticketId,
+        entityLabel: `#${ticketId} ${approval.ticket.title}`,
+        details: { reason },
+      });
+      return { decided: true };
+    });
+  }
+
+  /**
+   * Same lock as an approver's decision. Refuses the administrator's own
+   * request, and requests they were asked to approve themselves.
+   */
+  private async lockForAdmin(db: Db, admin: Actor, ticketId: number) {
+    const locked = await db.$queryRaw<
+      { id: number }[]
+    >`SELECT id FROM "Ticket" WHERE id = ${ticketId} FOR UPDATE`;
+    if (!locked.length)
+      throw new NotFoundException('Approval request not found');
+    await requireActiveActor(db, admin);
+    const approval = await db.ticketApproval.findFirst({
+      where: { ticketId },
+      orderBy: { id: 'desc' },
+      select: {
+        id: true,
+        rule: true,
+        state: true,
+        ticket: { select: { title: true, requesterId: true } },
+        approvers: {
+          select: {
+            id: true,
+            userId: true,
+            decision: true,
+            escalatedFromId: true,
+            user: { select: { displayName: true } },
+          },
+        },
+      },
+    });
+    if (!approval) throw new NotFoundException('Approval request not found');
+    if (approval.ticket.requesterId === admin.id)
+      throw new ForbiddenException(OWN_REQUEST_MESSAGE);
+    if (approval.approvers.some((a) => a.userId === admin.id))
+      throw new ForbiddenException(OWN_APPROVAL_MESSAGE);
+    if (approval.state !== 'PENDING')
+      throw new ConflictException(
+        'This request has already been decided or withdrawn.',
+      );
+    return { approval };
   }
 
   /** Declined at approval: final, like a support decline (text only). */

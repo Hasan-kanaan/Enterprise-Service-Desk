@@ -31,6 +31,7 @@ import {
 } from './mfa-crypto';
 import { base32Encode, otpauthUri, reusedTotp, verifyTotp } from './totp';
 import {
+  clearMfa,
   MFA_OPTIONAL_ROLES,
   mfaRequiredFor,
   mfaRoleSettings,
@@ -742,10 +743,8 @@ export class MfaService {
     return codes;
   }
 
-  private async clear(db: Db, userId: number) {
-    await db.mfaRecoveryCode.deleteMany({ where: { userId } });
-    await db.mfaLoginChallenge.deleteMany({ where: { userId } });
-    await db.userMfa.deleteMany({ where: { userId } });
+  private clear(db: Db, userId: number) {
+    return clearMfa(db, userId);
   }
 
   private async notify(email: string, notice: MfaNotice) {

@@ -30,6 +30,7 @@ export const APPROVER_TYPES: readonly NotificationType[] = [
   'APPROVAL_WITHDRAWN',
   'APPROVAL_DECIDED',
   'APPROVED_TICKET_DECLINED',
+  'APPROVAL_ADMIN_ACTED',
 ];
 
 export const DECLINE_CATEGORY_LABELS: Record<DeclineCategory, string> = {
@@ -58,6 +59,8 @@ export const REQUESTER_TICKET_TYPES: readonly NotificationType[] = [
   'TICKET_DECLINED',
   'APPROVAL_GRANTED',
   'APPROVAL_STILL_WAITING',
+  'APPROVAL_ADMIN_APPROVED',
+  'APPROVAL_ADMIN_SKIPPED',
 ];
 
 /** Wording for someone following a ticket they did not request. */
@@ -162,6 +165,12 @@ export function notificationSummary(n: EmailNotification) {
       return `${ticket[0].toUpperCase()}${ticket.slice(1)} no longer needs your decision: another approver decided it.`;
     case 'APPROVED_TICKET_DECLINED':
       return `Support declined ${ticket}, which you approved.`;
+    case 'APPROVAL_ADMIN_APPROVED':
+      return `An administrator${actor ? `, ${actor},` : ''} approved ${ticket} on behalf of the approver. It is now with support.`;
+    case 'APPROVAL_ADMIN_SKIPPED':
+      return `An administrator${actor ? `, ${actor},` : ''} skipped approval for ${ticket}. It is now with support.`;
+    case 'APPROVAL_ADMIN_ACTED':
+      return `An administrator${actor ? `, ${actor},` : ''} acted on the approval for ${ticket}. Open it to see what changed.`;
     case 'LOW_RATING':
       return actor
         ? `${actor} gave ${ticket} a low rating. It may need a follow-up.`

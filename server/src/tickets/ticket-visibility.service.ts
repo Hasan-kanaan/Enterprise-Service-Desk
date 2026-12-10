@@ -615,6 +615,7 @@ export class TicketVisibilityService {
             state: true,
             source: true,
             skipReason: true,
+            skipNote: true,
             requestedAt: true,
             decidedAt: true,
             recordedBy: { select: { id: true, displayName: true } },
@@ -626,6 +627,8 @@ export class TicketVisibilityService {
                 decision: true,
                 decidedAt: true,
                 user: { select: { id: true, displayName: true } },
+                // Who approved on their behalf; the reason stays with approvers.
+                actedBy: { select: { id: true, displayName: true } },
                 escalatedFrom: {
                   select: {
                     user: { select: { id: true, displayName: true } },

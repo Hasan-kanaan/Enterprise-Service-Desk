@@ -33,6 +33,7 @@ const navigation = {
     { label: 'Administration', to: '/admin', icon: LayoutDashboard },
     { label: 'Accounts', to: '/admin/accounts', icon: Users },
     { label: 'Organization', to: '/admin/organization', icon: Settings2 },
+    { label: 'Waiting approvals', to: '/admin/approvals', icon: Stamp },
     {
       label: 'Ticket configuration',
       to: '/admin/ticket-configuration',
@@ -55,6 +56,7 @@ const navigation = {
     { label: 'Administration', to: '/admin', icon: LayoutDashboard },
     { label: 'Accounts', to: '/admin/accounts', icon: Users },
     { label: 'Organization', to: '/admin/organization', icon: Settings2 },
+    { label: 'Waiting approvals', to: '/admin/approvals', icon: Stamp },
     {
       label: 'Ticket configuration',
       to: '/admin/ticket-configuration',

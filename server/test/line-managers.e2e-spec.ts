@@ -245,6 +245,34 @@ describe('Line managers (PostgreSQL and HTTP)', () => {
     await put('admin', 'bigBoss', null, ['employee']).expect(200);
   });
 
+  it('lists active people with no line manager at all', async () => {
+    await put('admin', 'employee', 'boss').expect(200);
+    await put('admin', 'e1', null, ['boss']).expect(200);
+    await setStatus('admin', 'agent', 'INACTIVE').expect(200);
+    const listed = (
+      (
+        await server()
+          .get('/users')
+          .query({ search: prefix, noLineManager: 'true', limit: 100 })
+          .set('Authorization', auth('admin'))
+          .expect(200)
+      ).body as { items: { id: number; status: string }[] }
+    ).items;
+    const ids = listed.map((u) => u.id);
+    // A primary or only an additional line manager both count as having one.
+    expect(ids).not.toContain(users.employee.id);
+    expect(ids).not.toContain(users.e1.id);
+    expect(ids).toContain(users.boss.id);
+    // Deactivated people are left out.
+    expect(ids).not.toContain(users.agent.id);
+    expect(listed.every((u) => u.status === 'ACTIVE')).toBe(true);
+    await server()
+      .get('/users')
+      .query({ noLineManager: 'yes' })
+      .set('Authorization', auth('admin'))
+      .expect(400);
+  });
+
   it('flags people whose line manager is deactivated, without reassigning them', async () => {
     await put('admin', 'employee', 'boss').expect(200);
     await put('admin', 'e1', null, ['boss']).expect(200);

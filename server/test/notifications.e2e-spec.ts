@@ -703,11 +703,14 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
         'APPROVAL_WITHDRAWN',
         'APPROVAL_DECIDED',
         'APPROVED_TICKET_DECLINED',
+        'APPROVAL_ADMIN_APPROVED',
+        'APPROVAL_ADMIN_SKIPPED',
+        'APPROVAL_ADMIN_ACTED',
       ].map((type) => ({ type, email: true })),
     );
     const agent = (await get('/notifications/preferences', 'agent').expect(200))
       .body.items;
-    expect(agent).toHaveLength(22);
+    expect(agent).toHaveLength(25);
 
     const put = (who: string, body: object) =>
       request(app.getHttpServer())

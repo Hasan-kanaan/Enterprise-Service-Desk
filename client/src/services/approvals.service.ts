@@ -25,7 +25,12 @@ export type ApproverRow = {
   /** Shown to approvers only. */
   comment?: string | null
   escalatedFrom: Person | null
+  /** An administrator approved on this approver's behalf. */
+  actedBy?: Person | null
+  /** Why, shown to approvers only. */
+  actedReason?: string | null
 }
+export type SkipReason = 'NO_APPROVER' | 'MOVED_BY_SUPPORT' | 'ADMIN_SKIPPED'
 
 /** One approval round (or a skip) as the requester and support see it. */
 export type TicketApprovalRecord = {
@@ -33,7 +38,9 @@ export type TicketApprovalRecord = {
   rule: ApprovalRule
   state: ApprovalState
   source: 'LINE_MANAGERS' | 'DEPARTMENT_HEAD' | null
-  skipReason: 'NO_APPROVER' | 'MOVED_BY_SUPPORT' | null
+  skipReason: SkipReason | null
+  /** Why an administrator skipped approval. */
+  skipNote?: string | null
   requestedAt: string
   decidedAt: string | null
   recordedBy: Person | null
@@ -72,6 +79,9 @@ export type ApprovalDetail = {
     rule: ApprovalRule
     state: ApprovalState
     source: 'LINE_MANAGERS' | 'DEPARTMENT_HEAD' | null
+    skipReason: SkipReason | null
+    skipNote: string | null
+    skippedBy: Person | null
     requestedAt: string
     decidedAt: string | null
     approvers: (ApproverRow & { id: number })[]
@@ -91,6 +101,10 @@ export const approvalStateLabels: Record<ApprovalState, string> = {
   WITHDRAWN: 'Cancelled by the requester',
   SKIPPED: 'Approval not requested',
 }
+/** The state, naming an administrator's skip as such. */
+export function approvalStateLabel(approval: { state: ApprovalState; skipReason?: SkipReason | null }) {
+  return approval.skipReason === 'ADMIN_SKIPPED' ? 'Approval skipped' : approvalStateLabels[approval.state]
+}
 export const approverSlotLabels: Record<ApproverSlot, string> = {
   PRIMARY: 'Primary line manager',
   ADDITIONAL: 'Line manager',
@@ -100,7 +114,58 @@ export const approverSlotLabels: Record<ApproverSlot, string> = {
 export const skipReasonLabels = {
   NO_APPROVER: 'No line manager or department head could approve, so it went straight to support.',
   MOVED_BY_SUPPORT: 'Support moved the ticket into a category that needs approval; approval was not requested.',
+  ADMIN_SKIPPED: 'Approval skipped by an administrator.',
 } as const
+
+/** "Approval skipped by <admin>: <reason>" for an administrator's skip. */
+export function skipText(approval: {
+  skipReason: SkipReason | null
+  skipNote?: string | null
+  recordedBy?: Person | null
+}) {
+  if (approval.skipReason !== 'ADMIN_SKIPPED')
+    return approval.skipReason ? skipReasonLabels[approval.skipReason] : ''
+  const who = approval.recordedBy?.displayName ?? 'an administrator'
+  return `Approval skipped by ${who}${approval.skipNote ? `: ${approval.skipNote}` : '.'}`
+}
+
+/** A stuck request as administrators see it. */
+export type AdminPendingApproval = {
+  /** The approval round. */
+  id: number
+  ticketId: number
+  title: string
+  category: string
+  requester: Person
+  submittedAt: string
+  requestedAt: string
+  rule: ApprovalRule
+  source: 'LINE_MANAGERS' | 'DEPARTMENT_HEAD' | null
+  approvers: {
+    id: number
+    user: Person
+    active: boolean
+    slot: ApproverSlot
+    askedAt: string
+    decision: 'APPROVED' | 'DECLINED' | null
+    escalatedAt: string | null
+  }[]
+  /** Why this administrator can't act on it. */
+  blocked: 'OWN_REQUEST' | 'APPROVER' | null
+}
+export const ADMIN_APPROVAL_REASON_MIN = 10
+
+export async function approveOnBehalf(ticketId: number, approverId: number, reason: string) {
+  return (
+    await api.post<{ decided: boolean }>(`/admin/approvals/${ticketId}/approve-on-behalf`, {
+      approverId,
+      reason,
+    })
+  ).data
+}
+export async function skipApproval(ticketId: number, reason: string) {
+  return (await api.post<{ decided: boolean }>(`/admin/approvals/${ticketId}/skip`, { reason })).data
+}
 export const APPROVER_DECLINE_MIN = 10
 
 export async function getApprovalSummary(signal: AbortSignal) {

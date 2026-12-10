@@ -1,4 +1,5 @@
 import { companyKnowledgeDoclingConfig } from '../company-knowledge/company-knowledge-docling.config';
+import nodemailer from 'nodemailer';
 import { mailConfig } from '../auth/mail.provider';
 
 export type ServiceCheck = {
@@ -69,6 +70,69 @@ export function mailCheck(env: NodeJS.ProcessEnv = process.env): ServiceCheck {
       detail: error instanceof Error ? error.message : 'Invalid mail settings',
     };
   }
+}
+
+export const SMTP_CHECK_TIMEOUT_MS = 10_000;
+
+/** A short, safe reason: never the server's own words or credentials. */
+function smtpFailure(error: unknown, timeoutMs: number) {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String(error.code)
+      : '';
+  if (code === 'ETIMEDOUT')
+    return `No answer within ${Math.round(timeoutMs / 1000)} s`;
+  if (code === 'EAUTH') return 'The mail server refused the sign-in';
+  if (code === 'ETLS') return 'Secure connection (TLS) failed';
+  if (code === 'EDNS') return 'Mail server name not found';
+  if (code === 'EPROTOCOL') return 'Unexpected answer from the mail server';
+  return 'Connection failed';
+}
+
+/**
+ * Talks to the configured SMTP server without sending anything: connects,
+ * waits for its greeting, says EHLO, upgrades with STARTTLS when offered
+ * (required in production) and signs in if credentials are set.
+ */
+export function smtpCheck(
+  env: NodeJS.ProcessEnv = process.env,
+  timeoutMs = SMTP_CHECK_TIMEOUT_MS,
+): Promise<ServiceCheck> {
+  const settings = mailCheck(env);
+  if (!settings.configured) return Promise.resolve(settings);
+  const config = mailConfig(env);
+  return cached(`smtp:${config.host}:${config.port}`, async () => {
+    const started = Date.now();
+    const transport = nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      auth: config.auth,
+      requireTLS: config.production,
+      logger: false,
+      debug: false,
+      connectionTimeout: timeoutMs,
+      greetingTimeout: timeoutMs,
+      socketTimeout: timeoutMs,
+    });
+    try {
+      await transport.verify();
+      return {
+        ...settings,
+        reachable: true,
+        latencyMs: Date.now() - started,
+      };
+    } catch (error) {
+      return {
+        ...settings,
+        reachable: false,
+        latencyMs: Date.now() - started,
+        detail: `${settings.detail}: ${smtpFailure(error, timeoutMs)}`,
+      };
+    } finally {
+      transport.close();
+    }
+  });
 }
 
 export function doclingConfigured(env: NodeJS.ProcessEnv = process.env): {

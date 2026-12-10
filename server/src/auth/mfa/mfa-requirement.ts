@@ -92,3 +92,10 @@ export async function syncMfaSetupSessions(
       AND s."revokedAt" IS NULL
       AND s."mfaSetupRequired" IS DISTINCT FROM need.required`;
 }
+
+/** Removes someone's authenticator, recovery codes and sign-in challenges. */
+export async function clearMfa(db: Prisma.TransactionClient, userId: number) {
+  await db.mfaRecoveryCode.deleteMany({ where: { userId } });
+  await db.mfaLoginChallenge.deleteMany({ where: { userId } });
+  await db.userMfa.deleteMany({ where: { userId } });
+}

@@ -30,6 +30,9 @@ export const notificationTypes = [
   'APPROVAL_DECIDED',
   'APPROVED_TICKET_DECLINED',
   'BACKUP_FAILED',
+  'APPROVAL_ADMIN_APPROVED',
+  'APPROVAL_ADMIN_SKIPPED',
+  'APPROVAL_ADMIN_ACTED',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -73,6 +76,9 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   APPROVAL_DECIDED: 'Decided by another approver',
   APPROVED_TICKET_DECLINED: 'Approved request declined by support',
   BACKUP_FAILED: 'Database backup failed',
+  APPROVAL_ADMIN_APPROVED: 'Approved by an administrator',
+  APPROVAL_ADMIN_SKIPPED: 'Approval skipped by an administrator',
+  APPROVAL_ADMIN_ACTED: 'Administrator acted on an approval',
 }
 
 /** Anyone can be asked to approve; these open the approval page. */
@@ -83,6 +89,7 @@ const approverTypes: NotificationType[] = [
   'APPROVAL_WITHDRAWN',
   'APPROVAL_DECIDED',
   'APPROVED_TICKET_DECLINED',
+  'APPROVAL_ADMIN_ACTED',
 ]
 
 const employeeTypes: NotificationType[] = [
@@ -98,6 +105,8 @@ const employeeTypes: NotificationType[] = [
   'LINE_MANAGERS_CHANGED',
   'APPROVAL_GRANTED',
   'APPROVAL_STILL_WAITING',
+  'APPROVAL_ADMIN_APPROVED',
+  'APPROVAL_ADMIN_SKIPPED',
   ...approverTypes,
 ]
 const managerTypes: NotificationType[] = ['LOW_RATING', 'SLA_ESCALATED']
@@ -148,6 +157,8 @@ const requesterTicketTypes: NotificationType[] = [
   'TICKET_DECLINED',
   'APPROVAL_GRANTED',
   'APPROVAL_STILL_WAITING',
+  'APPROVAL_ADMIN_APPROVED',
+  'APPROVAL_ADMIN_SKIPPED',
 ]
 
 export function notificationDestination(record: Notification, role: UserRole) {
@@ -265,6 +276,12 @@ export function notificationText(record: Notification) {
       return `Ticket #${record.ticketId} no longer needs your decision: another approver decided it.`
     case 'APPROVED_TICKET_DECLINED':
       return `Support declined ${ticket}, which you approved.`
+    case 'APPROVAL_ADMIN_APPROVED':
+      return `An administrator${actor ? `, ${actor},` : ''} approved ${ticket} on behalf of the approver. It is now with support.`
+    case 'APPROVAL_ADMIN_SKIPPED':
+      return `An administrator${actor ? `, ${actor},` : ''} skipped approval for ${ticket}. It is now with support.`
+    case 'APPROVAL_ADMIN_ACTED':
+      return `An administrator${actor ? `, ${actor},` : ''} acted on the approval for ${ticket}. Open it to see what changed.`
     case 'MANAGER_TRANSFERRED':
       return actor
         ? `${actor} transferred responsibility for ${ticket} to you.`
@@ -318,6 +335,9 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   APPROVAL_DECIDED: 'Another approver decided a request you were asked to approve.',
   APPROVED_TICKET_DECLINED: 'Support declines a request you approved.',
   BACKUP_FAILED: 'A database backup fails (super admin). Always emailed.',
+  APPROVAL_ADMIN_APPROVED: 'An administrator approves your request on behalf of your approver.',
+  APPROVAL_ADMIN_SKIPPED: 'An administrator skips approval on your request.',
+  APPROVAL_ADMIN_ACTED: 'An administrator approves or skips a request you were asked to approve.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

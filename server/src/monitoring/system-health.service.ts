@@ -15,6 +15,7 @@ import {
   doclingCheck,
   doclingConfigured,
   geminiCheck,
+  smtpCheck,
   geminiConfigured,
   mailCheck,
 } from './service-checks';
@@ -131,7 +132,7 @@ export class SystemHealthService {
     await this.heartbeats.flush();
     const now = Date.now();
     const uptimeMs = Math.round(process.uptime() * 1000);
-    const [database, saved, queues, docling, gemini, backup] =
+    const [database, saved, queues, docling, gemini, backup, mail] =
       await Promise.all([
         this.database(),
         this.prisma.workerHeartbeat.findMany(),
@@ -139,6 +140,7 @@ export class SystemHealthService {
         doclingCheck(),
         geminiCheck(),
         this.backups.status(new Date(now)),
+        smtpCheck(),
       ]);
     const local = workerRunStates();
     const byName = new Map(saved.map((row) => [row.name, row]));
@@ -180,7 +182,7 @@ export class SystemHealthService {
       workers,
       queues,
       backup,
-      services: { mail: mailCheck(), docling, gemini },
+      services: { mail, docling, gemini },
     };
   }
 

@@ -121,6 +121,25 @@ let refreshCount = 0,
   failureCode = 409,
   rejectMutation = false
 let catalogDelay = 0
+const adminApprovalActions = []
+const ownershipTransfers = []
+const pendingApproval = (id, title, requester, blocked) => ({
+  id,
+  ticketId: 500 + id,
+  title,
+  category: 'Hardware',
+  requester,
+  submittedAt: '2026-12-01T09:00:00.000Z',
+  requestedAt: '2026-12-01T09:00:00.000Z',
+  rule: 'PRIMARY',
+  source: 'LINE_MANAGERS',
+  approvers: [{ id: 90 + id, user: { id: 6, displayName: 'Manager Sara' }, active: false, slot: 'PRIMARY', askedAt: '2026-12-01T09:00:00.000Z', decision: null, escalatedAt: null }],
+  blocked,
+})
+const adminApprovals = [
+  pendingApproval(1, 'New laptop for Eve', { id: 3, displayName: 'Employee Eve' }, null),
+  pendingApproval(2, 'Monitor for the admin', { id: 1, displayName: 'Admin user' }, 'OWN_REQUEST'),
+]
 const accounts = [
   {
     id: 1,
@@ -451,6 +470,22 @@ function response(request) {
     if (request.method === 'GET') return [200, links.map(id => catalogs.specialties.find(item => item.id === id))]
     specialtyLinks.set(key, request.method === 'DELETE' ? links.filter(id => id !== Number(specialty[3])) : [...links, Number(specialty[3])])
     return [request.method === 'DELETE' ? 200 : 201, { message: 'Updated' }]
+  }
+  if (path === '/admin/approvals' && request.method === 'GET')
+    return [200, { items: adminApprovals, hasMore: false, nextCursor: null }]
+  const adminApproval = /^\/admin\/approvals\/(\d+)\/(skip|approve-on-behalf)$/.exec(path)
+  if (adminApproval) {
+    const index = adminApprovals.findIndex((item) => item.ticketId === Number(adminApproval[1]))
+    if (adminApprovals[index].blocked) return [403, { message: "You can't approve or skip approval on your own request." }]
+    adminApprovalActions.push({ ticketId: Number(adminApproval[1]), action: adminApproval[2], ...body })
+    adminApprovals.splice(index, 1)
+    return [201, { decided: true }]
+  }
+  const transfer = /^\/users\/(\d+)\/transfer-ownership$/.exec(path)
+  if (transfer) {
+    if (user.role !== 'SUPER_ADMIN') return [403, { message: 'Forbidden' }]
+    ownershipTransfers.push({ id: Number(transfer[1]), ...body })
+    return [200, { message: 'Done' }]
   }
   if (path === '/users') {
     const pageUrl = new URL(url)
@@ -1591,7 +1626,47 @@ try {
     await click('Save ticket timing')
     await until(() => settings.staleTicketDays === 5, 'admin saved a business setting')
     settings.staleTicketDays = 3
+
+    // Waiting approvals: skip one; your own request offers no actions.
+    assert(await evaluate(`!!document.querySelector('nav a[href="/admin/approvals"]')`), 'admins see Waiting approvals')
+    await navigate('/admin/approvals')
+    await waitText('New laptop for Eve')
+    await waitText("This is your own request: you can't approve or skip it.")
+    assert.equal(
+      await evaluate(`[...document.querySelectorAll('button')].filter(b => b.textContent === 'Skip approval').length`),
+      1,
+      'no skip button on your own request',
+    )
+    await click('Skip approval')
+    await waitText('Skip approval for request #501?')
+    assert(await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm').disabled`), 'a reason is required')
+    await fill('[aria-label="Reason"]', 'Manager Sara left the company last week.')
+    await click('Confirm')
+    await until(() => adminApprovalActions.length === 1, 'admin skipped the approval')
+    assert.deepEqual(adminApprovalActions[0], { ticketId: 501, action: 'skip', reason: 'Manager Sara left the company last week.' })
+    await until(() => evaluate(`!document.body.textContent.includes('New laptop for Eve')`), 'skipped request leaves the list')
+
     user = { ...user, role: 'SUPER_ADMIN' }
+    // Transfer ownership: needs the admin to have two-step sign-in.
+    await navigate('/admin/accounts')
+    await waitText('Admin user')
+    await click('Transfer ownership')
+    await waitText('Make Admin user the super admin?')
+    await waitText('Admin user has not set up two-step sign-in.')
+    assert(await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm').disabled`), 'no transfer without their two-step sign-in')
+    await click('Cancel')
+    accounts[0].mfaEnabled = true
+    await navigate('/admin/accounts')
+    await waitText('Admin user')
+    await click('Transfer ownership')
+    await fill('[aria-label="Code from your authenticator app"]', '123456')
+    assert(await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm').disabled`), 'password is required')
+    await fill('input[type="password"]', 'Root-password-1!')
+    await click('Confirm')
+    await until(() => ownershipTransfers.length === 1, 'ownership transferred')
+    assert.deepEqual(ownershipTransfers[0], { id: 1, password: 'Root-password-1!', code: '123456' })
+    delete accounts[0].mfaEnabled
+
     await navigate('/admin/settings')
     await waitText('System settings')
     // The page loads on first visit; the nav already says "System settings".

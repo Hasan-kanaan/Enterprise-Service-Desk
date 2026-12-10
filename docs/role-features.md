@@ -166,8 +166,8 @@ Admins run the organization. **The role gives no access to other people's ticket
 | Approval categories: none, primary line manager, any one, or all line managers | ✅ | Ticket configuration → category → Approval. Audited. Fixed per request at submission |
 | Department head per department (fallback approver) | ✅ | Organization → Departments. Any active account. Audited |
 | Approval timings (reminder interval, reminders per approver, escalation days) | ✅ | Business settings |
-| Approve / skip a stuck approval | ⬜ | Next round, step 4 (admin tools). Audit-logged |
-| "No line manager" filter on the users list | ⬜ | Next round, step 4 (admin tools) |
+| Waiting approvals (`/admin/approvals`): approve on behalf of an approver, or skip approval | ✅ | Any time, oldest first. Reason required (10–500), audited, notifies the requester, the undecided approvers and the responsible manager. Under "all line managers" approving for one leaves the others needed. History: "Approved by <admin> on behalf of <approver>" / "Approval skipped by <admin>: <reason>". Never on their own request (403); an admin who is an approver uses their own approve/decline instead (403). No conversation shown |
+| "No line manager" filter on the accounts page | ✅ | Active people with no primary or additional line manager |
 | Admin home overview | ⬜ | Next round, step 5 |
 | Sign-in with an authenticator code (MFA, TOTP) | ✅ | Required for ADMIN and SUPER_ADMIN; admins and the super admin can also require it for managers/agents/employees per role (settings) or per person (Accounts). QR setup, 10 recovery codes, replace authenticator, turn off (when not required). Super admin resets anyone below; admins reset the roles they manage (reason + own code, audited, emailed, signs the person out). See README "Two-step sign-in" |
 | Organization: regions, departments, specialties (create, rename, archive) | ✅ | |
@@ -191,13 +191,13 @@ Everything an admin can do, plus:
 | Manage ADMIN accounts too | ✅ | Including their line managers |
 | Technical settings (`/admin/settings`), apply with no restart | ✅ | AI feature switches and AI search limits, help search mode, email delay, daily backup on/off and time. Business settings are shared with admins |
 | Company knowledge: upload documents, review extraction, publish, reject, retry | ✅ | Feeds AI solution suggestions. Admins only read |
-| System health page (`/admin/system-health`) | ✅ | Each worker's last run and failures, queue backlogs (emails, activation emails from imports, documents, embeddings), mail settings, Docling and Gemini reachability. Refreshes every 30 s |
+| System health page (`/admin/system-health`) | ✅ | Each worker's last run and failures, queue backlogs (emails, activation emails from imports, documents, embeddings), a real mail server check (connect, greeting, EHLO/STARTTLS, sign-in; never sends mail; 10 s timeout), Docling and Gemini reachability. Refreshes every 30 s |
 | Database backups | ✅ | Daily encrypted `pg_dump` (AES-256-GCM, key from env) to a separate write-only GCS bucket (`daily/` 7 days, Sunday `weekly/` 28 days, by bucket lifecycle rules) or a local folder in development. "Database backup" section on System health (last success, size, next run, red after 26 h, last restore test, `pg_dump` version check, storage estimate with a warning past 4 GB), audited "Back up now", in-app notice and email on failure, status email after each success. Terminal only: `backup:run`, `backup:list`, `backup:restore`, `backup:verify`. Locally `pg_dump`/`pg_restore` run inside the Docker database container (`PG_DOCKER_CONTAINER`); deployments ship the client tools. Attachments and company document files are not backed up |
 | Audit log (everything, including security events) | ✅ | Adds sign-ins, failed sign-ins, sign-outs, session revocations, password changes and resets, technical setting changes, plus IP, session and request ID per entry |
 | Metrics (Prometheus and Grafana) | ⬜ | Optional extra infrastructure; not decided |
-| Transfer ownership: hand the SUPER_ADMIN role to an active ADMIN | ⬜ | Next round, step 4. One transaction (target becomes SUPER_ADMIN, current becomes ADMIN, always exactly one). Password re-entry plus a fresh MFA code, signs out both accounts' other sessions, notifies both, audited |
-| Emergency recovery command `superadmin:recover --email <address>` | ⬜ | Next round, step 4. Server terminal only, no API route. Also resets the target's MFA, so they set it up again at next sign-in. Shows current and new super admin, asks to type the email again; target must be an existing active account; promotes it, demotes the current SUPER_ADMIN to ADMIN, revokes both accounts' sessions, audit entry marked as a server recovery. Documented in the README |
-| Real SMTP reachability check on the system health page | ⬜ | Next round, step 4 |
+| Transfer ownership: hand the SUPER_ADMIN role to an active ADMIN | ✅ | Accounts → "Transfer ownership". One transaction (current becomes ADMIN, target becomes SUPER_ADMIN, always exactly one). Password plus a fresh MFA code; refused if the target has no MFA. The target is signed out everywhere; the old super admin keeps the current session (as ADMIN) and their other sessions end. Both emailed, audited |
+| Emergency recovery command `superadmin:recover --email <address>` | ✅ | Server terminal only, no API route. Shows current and new super admin, asks to type the email again. Target: an active ADMIN or EMPLOYEE account. One transaction: current SUPER_ADMIN → ADMIN, target → SUPER_ADMIN, target's MFA reset, both accounts signed out everywhere, audit entry marked as a server recovery. See README "Super admin ownership" |
+| Real SMTP check on the system health page | ✅ | See System health above |
 
 ---
 
@@ -230,7 +230,7 @@ Decided not to build: merging two tickets' conversations into one (linking cover
 | 1 | Dependency audit: server and client findings split into runtime vs dev-only, upgrades/overrides, the rest explained | ✅ Done (server 25 → 5 dev-only, client 19 → 0; see README) |
 | 2 | Backups (database only, separate write-only GCS bucket, Always Free tier) | ✅ Done |
 | 3 | MFA (TOTP) for ADMIN and SUPER_ADMIN, optional per role/person | ✅ Done |
-| 4 | Admin tools: approve/skip stuck approvals (audited), "No line manager" filter, transfer ownership, emergency recovery command, real SMTP reachability check | ⬜ |
+| 4 | Admin tools: approve/skip stuck approvals (audited), "No line manager" filter, transfer ownership, emergency recovery command, real SMTP reachability check | ✅ Done |
 | 5 | Admin home overview | ⬜ |
 | 6 | Approver "request more information" | ⬜ |
 | 7 | Automated accessibility checks | ⬜ |

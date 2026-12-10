@@ -20,6 +20,9 @@ const requesterTypes: NotificationType[] = [
   NotificationType.APPROVAL_WITHDRAWN,
   NotificationType.APPROVAL_DECIDED,
   NotificationType.APPROVED_TICKET_DECLINED,
+  NotificationType.APPROVAL_ADMIN_APPROVED,
+  NotificationType.APPROVAL_ADMIN_SKIPPED,
+  NotificationType.APPROVAL_ADMIN_ACTED,
 ];
 
 const managerTypes: NotificationType[] = [

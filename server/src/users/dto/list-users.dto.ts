@@ -16,4 +16,9 @@ export class ListUsersDto extends ListQuery {
   @IsOptional()
   @IsIn(['true'])
   lineManagerInactive?: 'true';
+
+  /** Only active people with no line manager at all. */
+  @IsOptional()
+  @IsIn(['true'])
+  noLineManager?: 'true';
 }

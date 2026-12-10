@@ -45,6 +45,11 @@ const lineManagerInactiveWhere: Prisma.UserWhereInput = {
   status: 'ACTIVE',
   lineManagers: { some: { manager: { status: 'INACTIVE' } } },
 };
+/** Active people with no line manager at all (approvals fall back or skip). */
+const noLineManagerWhere: Prisma.UserWhereInput = {
+  status: 'ACTIVE',
+  lineManagers: { none: {} },
+};
 const names = {
   region: { select: { name: true } },
   department: { select: { name: true } },
@@ -760,6 +765,7 @@ export class UsersService {
               }
             : {},
           query.lineManagerInactive ? lineManagerInactiveWhere : {},
+          query.noLineManager ? noLineManagerWhere : {},
         ],
       },
       orderBy: { id: 'desc' },

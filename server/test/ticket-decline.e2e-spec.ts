@@ -327,9 +327,14 @@ describe('Declining tickets (PostgreSQL and HTTP)', () => {
       .expect(200);
     const mail = app.get<FakeMailProvider>(MailProvider);
     mail.messages = [];
-    await app
-      .get(NotificationEmailService)
-      .runBatch(new Date(Date.now() + notificationEmailDelayMs() + 1000));
+    // Drain the whole queue: in a full run, earlier suites' emails may fill
+    // the first batches (oldest first, 25 at a time).
+    const emails = app.get(NotificationEmailService);
+    const due = new Date(Date.now() + notificationEmailDelayMs() + 1000);
+    for (let i = 0; i < 40; i++) {
+      const done = await emails.runBatch(due);
+      if (!Object.values(done).some(Boolean)) break;
+    }
     const toRequester = mail.messages.filter(
       (m) => m.email === users.employee.email,
     );

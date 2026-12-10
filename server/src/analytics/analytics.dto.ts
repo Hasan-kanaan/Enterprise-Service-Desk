@@ -100,6 +100,8 @@ export interface AnalyticsResponse {
     declined: number;
     /** No eligible line manager or department head: routed without approval. */
     skippedNoApprover: number;
+    /** Pending requests an administrator skipped, by when they did. */
+    skippedByAdmin: number;
     /** Support moved a ticket into an approval category. */
     notRequestedMovedBySupport: number;
     /** From submission to decision, for decisions in the period. */

@@ -61,6 +61,7 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       'approved',
       'declined',
       'skippedNoApprover',
+      'skippedByAdmin',
       'notRequestedMovedBySupport',
       'medianWaitHours',
     ]);

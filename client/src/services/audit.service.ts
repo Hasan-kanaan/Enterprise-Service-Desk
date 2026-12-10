@@ -34,6 +34,7 @@ export const actionGroups: { value: string; label: string; security?: boolean }[
   { value: 'announcement', label: 'Announcements' },
   { value: 'article', label: 'Help articles' },
   { value: 'knowledge', label: 'Company knowledge' },
+  { value: 'approval', label: 'Approvals moved on by an administrator' },
   { value: 'auth', label: 'Sign-ins and sign-outs', security: true },
   { value: 'session', label: 'Session revocations', security: true },
   { value: 'password', label: 'Passwords', security: true },
@@ -57,6 +58,7 @@ export const entityTypes: { value: string; label: string }[] = [
   { value: 'HelpArticle', label: 'Help article' },
   { value: 'KnowledgeDocument', label: 'Company document' },
   { value: 'Backup', label: 'Database backup' },
+  { value: 'Ticket', label: 'Ticket' },
 ]
 
 /** What happened, as a verb phrase; `self` actions name no other record. */
@@ -69,6 +71,8 @@ const verbs: Record<string, string> = {
   'account.reactivated': 'reactivated',
   'account.activation_sent': 'sent an activation email to',
   'account.activated': 'activated their account',
+  'account.ownership_transferred': 'transferred ownership (super admin) to',
+  'account.ownership_recovered': 'Ownership (super admin) recovered from the server for',
   'profile.updated': 'updated their profile',
   'password.changed': 'changed the password of',
   'password.reset_sent': 'sent a password reset to',
@@ -104,6 +108,8 @@ const verbs: Record<string, string> = {
   'knowledge.published': 'published the company document',
   'knowledge.rejected': 'rejected the company document',
   'backup.requested': 'started a manual',
+  'approval.approved_on_behalf': 'approved on behalf of an approver:',
+  'approval.skipped': 'skipped approval for',
   'mfa.enabled': 'turned on two-step sign-in',
   'mfa.replaced': 'replaced their authenticator app',
   'mfa.disabled': 'turned off two-step sign-in',
@@ -129,7 +135,11 @@ const selfActions = new Set([
   'mfa.locked',
 ])
 /** Events with no person behind them read as a sentence on their own. */
-const impersonal = new Set(['auth.sign_in_failed', 'setup.started'])
+const impersonal = new Set([
+  'auth.sign_in_failed',
+  'setup.started',
+  'account.ownership_recovered',
+])
 const genericVerbs: Record<string, string> = {
   created: 'created the',
   renamed: 'renamed the',
