@@ -19,8 +19,9 @@
   --muted-foreground: #566575;
   --border: #d7e0e6;
   --ring: #38a3b8;
-  --success: #15803d;
-  --warning: #b45309;
+  /* Dark enough for 4.5:1 text contrast on their own tinted backgrounds. */
+  --success: #166534;
+  --warning: #92400e;
   --danger: #b42318;
   --radius: 6px;
   --space-1: 4px;
@@ -81,4 +82,13 @@ body {
   * { scrollbar-color: auto; }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: Canvas; }
   ::-webkit-scrollbar-thumb { background: ButtonText; border-color: Canvas; }
+}
+
+/* Toasts: the library's light colours fall just short of 4.5:1 text contrast.
+   The extra "html" outranks its own rules, which load after this file. */
+html [data-sonner-toaster][data-sonner-theme='light'] {
+  --success-text: #166534;
+  --info-text: #1e40af;
+  --warning-text: #92400e;
+  --error-text: #991b1b;
 }

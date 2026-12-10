@@ -31,6 +31,7 @@ function SubtaskContent({ id }: { id: number }) {
   if (resource.error || !resource.data)
     return (
       <ErrorState
+        title="Subtask unavailable"
         resourceName="subtask"
         error={resource.error}
         onRetry={reload}

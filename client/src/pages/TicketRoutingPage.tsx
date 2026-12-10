@@ -57,6 +57,7 @@ export function TicketRoutingPage() {
   if (resource.error || !resource.data)
     return (
       <ErrorState
+        title="Ticket routing"
         error={resource.error}
         onRetry={resource.reload}
         resourceName="routing configuration"

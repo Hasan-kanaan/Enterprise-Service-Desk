@@ -78,12 +78,12 @@ export function LoginPage() {
     <section className="grid w-full items-center gap-16 lg:grid-cols-[1.05fr_0.95fr]">
       <div className="hidden max-w-xl lg:block">
         <p className="mb-5 text-sm font-semibold uppercase tracking-[0.2em] text-cyan-700 dark:text-cyan-300">Internal service operations</p>
-        <h1 className="max-w-lg text-5xl font-semibold tracking-[-0.04em] text-slate-950 dark:text-white xl:text-6xl">Make every support request feel handled.</h1>
+        <p className="max-w-lg text-5xl font-semibold tracking-[-0.04em] text-slate-950 dark:text-white xl:text-6xl">Make every support request feel handled.</p>
         <p className="mt-6 max-w-md text-lg leading-8 text-slate-600 dark:text-slate-300">One calm workspace for employees, agents, managers, and administrators to move work forward.</p>
         <div className="mt-10 flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400"><span className="flex size-9 items-center justify-center rounded-full border border-cyan-200 bg-white/60 text-cyan-700 dark:border-cyan-900 dark:bg-slate-900/40 dark:text-cyan-300">01</span> Secure company access <MoveRight className="size-4" /> Role-aware workspace</div>
       </div>
       <div className="mx-auto w-full max-w-md rounded-2xl border border-white/70 bg-white/85 p-7 shadow-2xl shadow-slate-900/10 backdrop-blur sm:p-9 dark:border-slate-700/70 dark:bg-slate-900/80">
-        <div className="mb-8"><div className="mb-4 inline-flex rounded-xl bg-cyan-50 p-3 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300"><LockKeyhole className="size-5" /></div><h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2><p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">Sign in with your company credentials to continue.</p></div>
+        <div className="mb-8"><div className="mb-4 inline-flex rounded-xl bg-cyan-50 p-3 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300"><LockKeyhole className="size-5" /></div><h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1><p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">Sign in with your company credentials to continue.</p></div>
         {challenge ? (
           <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void submitCode() }}>
             <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">

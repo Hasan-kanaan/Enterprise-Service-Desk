@@ -34,7 +34,7 @@ export function SessionBootstrap({ children }: { children: ReactNode }) {
     )
   if (status === 'error')
     return (
-      <div className="session-state">
+      <main className="session-state">
         <h1>Unable to connect</h1>
         <p>{recoveryMessage}</p>
         <div className="button-row">
@@ -51,7 +51,7 @@ export function SessionBootstrap({ children }: { children: ReactNode }) {
             Go to sign in
           </button>
         </div>
-      </div>
+      </main>
     )
   return children
 }

@@ -1,5 +1,5 @@
 export async function setMultiSelectFilter(evaluate, label, selectedLabel = '') {
-  const selector = `summary[aria-label=${JSON.stringify(label)}]`
+  const selector = `summary[data-filter=${JSON.stringify(label)}]`
   const checkedLabels = await evaluate(`(() => {
     const summary = document.querySelector(${JSON.stringify(selector)})
     if (!summary) throw new Error('Missing filter: ' + ${JSON.stringify(label)})

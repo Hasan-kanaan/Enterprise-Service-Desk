@@ -91,7 +91,7 @@ function OperationalTicket({ id }: { id: number }) {
         <Link className="back-link" to={origin ? workPaths[origin] : '/dashboard'}>
           {origin ? `Back to ${workLabels[origin]}` : 'Back to support workspace'}
         </Link>
-        <ErrorState error={resource.error} onRetry={reload} />
+        <ErrorState title="Ticket unavailable" error={resource.error} onRetry={reload} />
       </div>
     )
   const { ticket, operations, history, options } = resource.data
@@ -305,7 +305,7 @@ function OperationalTicket({ id }: { id: number }) {
             />
           </section>
         </div>
-        <aside id="ticket-information" className="detail-aside">
+        <aside id="ticket-information" className="detail-aside" aria-label="Ticket details">
           <TicketApprovals approvals={ticket.approvals} />
           <TicketSlaPanel
             key={ticket.updatedAt}

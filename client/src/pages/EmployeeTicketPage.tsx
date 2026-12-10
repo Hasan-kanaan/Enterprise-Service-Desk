@@ -187,6 +187,7 @@ function TicketContent({ id }: { id: number }) {
         </Link>
         <div className="panel">
           <ErrorState
+            title="Request unavailable"
             error={ticketResource.error}
             onRetry={ticketResource.reload}
           />
@@ -242,7 +243,7 @@ function TicketContent({ id }: { id: number }) {
             )}
             <TicketAttachments ticketId={id} refreshKey={ticketResource.revision} liveKey={liveKey} />
           </div>
-          <aside className="detail-aside">
+          <aside className="detail-aside" aria-label="Ticket details">
             <section className="panel detail-body">
               <h2>Who is handling it</h2>
               <dl className="metadata-grid">
@@ -479,7 +480,7 @@ function TicketContent({ id }: { id: number }) {
             )}
           </section>
         </div>
-        <aside id="ticket-information" className="detail-aside">
+        <aside id="ticket-information" className="detail-aside" aria-label="Ticket details">
           <TicketWatchers ticket={ticket} canManage onChanged={reload} />
           <TicketApprovals approvals={ticket.approvals} viewer="requester" />
           <section className="panel detail-body">

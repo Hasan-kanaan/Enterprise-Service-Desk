@@ -325,7 +325,7 @@ export function ApprovalPage() {
               </section>
             )}
           </div>
-          <aside className="detail-aside">
+          <aside className="detail-aside" aria-label="Approvers">
             <section className="panel detail-body">
               <h2>Approvers</h2>
               <p className="small muted">{approvalRuleLabels[approval.rule]} must approve.</p>

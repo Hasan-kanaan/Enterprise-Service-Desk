@@ -234,6 +234,6 @@ Decided not to build: merging two tickets' conversations into one (linking cover
 | 4 | Admin tools: approve/skip stuck approvals (audited), "No line manager" filter, transfer ownership, emergency recovery command, real SMTP reachability check | ✅ Done |
 | 5 | Admin home overview | ✅ Done |
 | 6 | Approver "request more information" ("Ask the requester") | ✅ Done |
-| 7 | Automated accessibility checks | ⬜ |
+| 7 | Automated accessibility checks | ✅ Done (axe-core in the browser flows, every role and dialog, light and dark; serious/critical fail the run; see README "Accessibility checks") |
 
 Not planned: translations.

@@ -225,10 +225,11 @@ export function NotificationsPage() {
                         <button
                           className="text-button"
                           disabled={busy}
-                          aria-label={`Mark notification ${record.id} read`}
+                          data-mark-read={record.id}
                           onClick={() => void markOne(record, false)}
                         >
                           Mark read
+                          <span className="sr-only">: {notificationTypeLabels[record.type]}</span>
                         </button>
                       )}
                     </div>

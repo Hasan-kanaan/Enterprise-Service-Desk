@@ -40,11 +40,14 @@ export function ErrorState({
   onRetry,
   message = 'We could not load this information.',
   resourceName = 'ticket',
+  title,
 }: {
   error: unknown
   onRetry?: () => void
   message?: string
   resourceName?: string
+  /** When the error replaces the whole page: its main heading. */
+  title?: string
 }) {
   const status = getApiStatus(error)
   const text =
@@ -59,6 +62,7 @@ export function ErrorState({
     <div className="error-state" role="alert">
       <AlertCircle size={20} />
       <div>
+        {title && <h1 className="error-state-title">{title}</h1>}
         <p>{text}</p>
         {onRetry && (
           <button className="text-button" onClick={onRetry}>

@@ -14,6 +14,7 @@ import {
   markNotificationRead,
   notificationDestination,
   notificationText,
+  notificationTypeLabels,
   type Notification,
 } from '@/services/notifications.service'
 import { formatDate } from '@/types/ticketPresentation'
@@ -63,7 +64,6 @@ export function NotificationBell({ role }: { role: UserRole }) {
     <>
       <button
         className="notification-bell"
-        aria-label="Notifications"
         aria-haspopup="dialog"
         onClick={() => {
           refresh()
@@ -71,12 +71,11 @@ export function NotificationBell({ role }: { role: UserRole }) {
         }}
       >
         <Bell size={21} aria-hidden="true" />
+        <span className="sr-only">Notifications</span>
         {!!resource.data?.unread && (
-          <span
-            className="notification-badge"
-            aria-label={`${resource.data.unread} unread notifications`}
-          >
+          <span className="notification-badge">
             {resource.data.unread > 99 ? '99+' : resource.data.unread}
+            <span className="sr-only"> unread</span>
           </span>
         )}
         {!!resource.error && (
@@ -135,10 +134,11 @@ export function NotificationBell({ role }: { role: UserRole }) {
                         <button
                           className="text-button"
                           disabled={busy}
-                          aria-label={`Mark notification ${record.id} read`}
+                          data-mark-read={record.id}
                           onClick={() => void mark(record)}
                         >
                           Mark read
+                          <span className="sr-only">: {notificationTypeLabels[record.type]}</span>
                         </button>
                       )}
                     </div>

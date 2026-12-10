@@ -470,6 +470,28 @@ pnpm --dir client lint
 pnpm --dir client build
 pnpm --dir client test:phone
 pnpm --dir client test:browser
+pnpm --dir client test:a11y
 ```
 
 Server end-to-end tests require a separately configured isolated PostgreSQL test database (`TEST_DATABASE_URL`). The backup suite runs the real `pg_dump` and `pg_restore` (inside `PG_DOCKER_CONTAINER`, or on `PATH`/in `PG_BIN_DIR`). Do not point tests at a development or production database. The suites share that database, so `test:e2e` always runs them one at a time (`--runInBand`, `maxWorkers: 1`); the test setup refuses to start in a second Jest worker. Every e2e suite deletes what it creates; `pnpm --dir server test:db:reset` empties the test database and applies all migrations again (it refuses any database whose name doesn't end in `_test`, or that is also `DATABASE_URL`). Prisma asks for explicit confirmation when an AI agent runs it. `pnpm --dir client test:browser` runs browser workflows and needs a running local API and a built client. `pnpm --dir server test:dependencies` is an offline compatibility check.
+
+### Accessibility checks
+
+The browser flows check accessibility as they go, with [axe-core](https://github.com/dequelabs/axe-core) (a client dev dependency, loaded into the page by the test harness; nothing ships to users).
+
+- **What is scanned.** Every page state the flows reach, for each role they use (employee, manager, agent, admin, super admin, and signed out): pages, open dialogs and confirmations, sign-in, activation and password reset, the two-step sign-in code and setup steps, and phone width where the flows resize. Each state is scanned once in light mode and once in dark mode. A state is the role, the page (ids collapsed), its main heading, the open dialog, the visible form fields and the screen width. Loading screens are skipped, toasts are checked on their own (so one covering a button isn't blamed on the button), and results are dropped if the page changes during a scan.
+- **Rules.** WCAG 2.0, 2.1 and 2.2 at levels A and AA, plus axe's best-practice rules.
+- **When it fails.** Any **serious** or **critical** violation fails the flow at its end, listing each one (rule, role, page, dialog, theme). **Moderate** and **minor** findings, and every best-practice rule, are reported without failing.
+- **Running it.** `pnpm --dir client test:browser` scans by default. `pnpm --dir client test:a11y` runs the same flows and then prints one merged report grouped by rule and page, saved as `eds-a11y-report.md` in the system temp folder (each flow also writes `eds-a11y-<flow>.json` there). `A11Y=0 pnpm --dir client test:browser` turns scanning off for a quicker local run; don't use it to get a failing change through.
+- **Fixing a finding.** The report names the rule, links to its explanation, and shows example elements and, for contrast or overlap, the colours or covering element involved. Fix the component rather than the test: these rules describe what a person using a screen reader, voice control, a keyboard or a small screen runs into.
+
+**What automated checks don't catch.** Axe only finds problems a machine can measure, which is a part of what people actually run into. It can't tell whether:
+
+- the keyboard order makes sense, focus is visible everywhere, focus moves to a dialog and back when it closes, and nothing traps the keyboard;
+- names and labels are meaningful ("Delete" vs "Delete ticket #142"), and announcements (toasts, live updates, errors) are spoken at the right moment and not twice;
+- a screen reader (NVDA or JAWS on Windows, VoiceOver on macOS and iOS, TalkBack on Android) actually reads the page in a sensible order;
+- the layout still works at 200% and 400% zoom and with larger text, beyond the widths the flows test;
+- colour is the only way something is shown, motion respects "reduce motion", and time limits can be extended;
+- the wording is plain and the instructions are understandable.
+
+So keep testing by hand for new screens and big changes: go through the flow with only the keyboard, then with a screen reader, then zoomed in.

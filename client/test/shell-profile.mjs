@@ -57,7 +57,7 @@ export async function shellProfileChecks({ send, navigate, evaluate, click, wait
   await evaluate('localStorage.removeItem("kino-theme")')
 
   await navigate('/admin'); await waitText('Administration')
-  assert.deepEqual(await evaluate('[...document.querySelector(".topbar-account").children].map(el => el.getAttribute("aria-label"))'), ['Notifications', 'Switch to light theme', 'Account settings'])
+  assert.deepEqual(await evaluate('[...document.querySelector(".topbar-account").children].map(el => el.getAttribute("aria-label") ?? el.querySelector(".sr-only")?.textContent)'), ['Notifications', 'Switch to light theme', 'Account settings'])
   assert.equal(await evaluate('document.querySelector(".topbar-account").innerText.trim()'), '')
   assert.equal(await evaluate('document.querySelector(".sidebar-account strong").textContent'), 'Admin user')
   assert.equal(await evaluate('document.querySelector(".sidebar-account .avatar").textContent'), 'A')
@@ -74,7 +74,7 @@ export async function shellProfileChecks({ send, navigate, evaluate, click, wait
   await until(() => evaluate('location.pathname === "/admin"'), 'back to originating page')
   await evaluate('history.forward()')
   await waitText('Change password')
-  await icon('Notifications')
+  await evaluate(`document.querySelector('.notification-bell').click()`)
   await waitText('No notifications yet')
   assert(await evaluate('getComputedStyle(document.querySelector("dialog")).backgroundColor !== "rgb(255, 255, 255)"'))
   await key('Escape','Escape',27)

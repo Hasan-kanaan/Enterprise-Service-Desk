@@ -188,7 +188,7 @@ export function UsersPage() {
                   <th scope="col">Region</th>
                   <th scope="col">Role</th>
                   <th scope="col">Status</th>
-                  <th scope="col" aria-label="Account options" />
+                  <th scope="col"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>

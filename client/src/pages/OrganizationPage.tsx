@@ -73,6 +73,7 @@ export function OrganizationPage() {
   if (resource.error || !resource.data)
     return (
       <ErrorState
+        title="Organization"
         error={resource.error}
         resourceName="organization"
         onRetry={reload}

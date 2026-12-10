@@ -284,10 +284,9 @@ export function AppLayout() {
           onClick={closeNavigation}
           className={({ isActive }) => `nav-item account-link ${isActive ? 'active' : ''}`}
           title={identity}
-          aria-label={`Account settings for ${identity}`}
         >
           <Avatar displayName={identity} />
-          <span className="account-identity"><strong>{identity}</strong></span>
+          <span className="account-identity"><strong>{identity}</strong><span className="sr-only">, account settings</span></span>
         </NavLink>
         <button
           onClick={() => void handleLogout()}
@@ -304,7 +303,7 @@ export function AppLayout() {
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <aside className="desktop-sidebar">{renderNavigation()}</aside>
+      <aside className="desktop-sidebar" aria-label="Sidebar">{renderNavigation()}</aside>
       {sidebarOpen && (
         <dialog
           ref={drawer}

@@ -1458,7 +1458,7 @@ try {
   assert(!(await aliRow()).includes('AGENT'))
   const toggleMemberFilter = label => evaluate(`(() => {
     const filter = [...document.querySelectorAll('.team-member-toolbar details')]
-      .find(item => item.querySelector('summary[aria-label="${label}"]'));
+      .find(item => item.querySelector('summary[data-filter="${label}"]'));
     filter.open = true;
     filter.querySelector('input').click();
   })()`)
@@ -1808,7 +1808,7 @@ try {
   await waitText('No matching accounts')
   await navigate('/admin/accounts?search=scale&role=EMPLOYEE&status=ACTIVE')
   await until(() => evaluate("document.querySelectorAll('[data-account-id]').length === 25"), 'directory deep filters')
-  assert.equal(await evaluate("document.querySelector('[aria-label=\"Account role filter\"]').textContent.trim()"), 'EMPLOYEE')
+  assert.equal(await evaluate("document.querySelector('[data-filter=\"Account role filter\"]').textContent.trim()"), 'Account role filter: EMPLOYEE')
   const scaleTeam = teams.find(t => t.id === 1)
   const originalMemberIds = scaleTeam.memberIds
   scaleTeam.memberIds = accounts.filter(a => a.id >= 1000).map(a => a.id)
