@@ -260,6 +260,40 @@ function HelpUsage({ help }: { help: AnalyticsHelp }) {
   )
 }
 
+/** A CSV cell; text that a spreadsheet would run as a formula gets an apostrophe. */
+const csvCell = (text: string) => {
+  const value = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+/**
+ * Every aggregate table on the page as one CSV, a section per table. Built in
+ * the browser from what is on screen: aggregates only, no ticket details.
+ */
+function downloadAnalyticsCsv(days: string) {
+  const lines: string[] = []
+  for (const table of document.querySelectorAll<HTMLTableElement>('.analytics-page table')) {
+    const title =
+      table.closest('[aria-label]')?.getAttribute('aria-label') ??
+      table.closest('section')?.querySelector('h2')?.textContent ??
+      'Table'
+    lines.push(csvCell(title.trim()))
+    for (const row of table.querySelectorAll('tr'))
+      lines.push(
+        [...row.querySelectorAll('th,td')]
+          .map((cell) => csvCell((cell.textContent ?? '').replace(/\s+/g, ' ').trim()))
+          .join(','),
+      )
+    lines.push('')
+  }
+  const url = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `service-analytics-${days}-days.csv`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export function AnalyticsPage() {
   const [params, setParams] = useSearchParams()
   const selected = params.get('days') ?? '30'
@@ -278,9 +312,16 @@ export function AnalyticsPage() {
             Ticket details remain limited to your existing access.
           </p>
         </div>
-        <Link className="button secondary" to="/work/tickets">
-          My Work
-        </Link>
+        <div className="button-row">
+          {data && (
+            <button type="button" className="button secondary" onClick={() => downloadAnalyticsCsv(days)}>
+              Download CSV
+            </button>
+          )}
+          <Link className="button secondary" to="/work/tickets">
+            My Work
+          </Link>
+        </div>
       </header>
       <div className="compact-toolbar analytics-controls">
         <label htmlFor="analytics-range">Activity period</label>

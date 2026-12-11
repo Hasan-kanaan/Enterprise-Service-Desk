@@ -20,6 +20,8 @@ export type Account = AuthUser & {
   mfaRequired?: boolean
   /** Required for this person specifically (managers, agents, employees). */
   mfaRequiredForPerson?: boolean
+  /** Erased on request or automatically: shown as "Former user #id". */
+  erasedAt?: string | null
 }
 export type Team = Reference & {
   scope: 'REGION' | 'GLOBAL'

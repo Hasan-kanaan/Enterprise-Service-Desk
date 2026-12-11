@@ -4,6 +4,7 @@ import { useAppSelector } from '@/hooks/storeHooks'
 import { useResource } from '@/hooks/useResource'
 import { ErrorState, LoadingState } from '@/components/TicketUI'
 import { getAdminOverview, type AdminOverview } from '@/services/admin-overview.service'
+import { getBlockedErasures, type BlockedErasure } from '@/services/privacy.service'
 import { describeAuditEvent } from '@/services/audit.service'
 import { formatDate } from '@/types/ticketPresentation'
 
@@ -19,8 +20,20 @@ function waitedFor(since: string, now: string) {
 }
 
 /** Only what needs attention: an item appears when its count is above zero. */
-function attentionItems(overview: AdminOverview): AttentionItem[] {
+function attentionItems(overview: AdminOverview, blocked: BlockedErasure[] = []): AttentionItem[] {
   const items: AttentionItem[] = []
+  if (blocked.length)
+    items.push({
+      key: 'erasure',
+      title: `${plural(blocked.length, 'deactivated account')} waiting for automatic erasure`,
+      detail: `${blocked
+        .slice(0, 3)
+        .map((person) => person.displayName)
+        .join(', ')}${blocked.length > 3 ? ' and more' : ''}: hand over their work${
+        blocked.some((person) => person.onHold) ? ' (or release the legal hold)' : ''
+      } first.`,
+      to: '/admin/accounts',
+    })
   const { approvals, lineManagers, accounts, mfa, system } = overview
   if (approvals.waiting) {
     const parts = [
@@ -117,6 +130,7 @@ function attentionItems(overview: AdminOverview): AttentionItem[] {
 
 function Overview() {
   const resource = useResource(getAdminOverview)
+  const blocked = useResource(getBlockedErasures)
   const overview = resource.data
   if (!overview)
     return resource.error ? (
@@ -124,7 +138,7 @@ function Overview() {
     ) : (
       <LoadingState label="Checking what needs attention..." />
     )
-  const items = attentionItems(overview)
+  const items = attentionItems(overview, blocked.data)
   return (
     <>
       <section className="panel admin-overview" aria-labelledby="attention-heading">
@@ -238,6 +252,11 @@ export function AdministrationPage() {
             title: 'System health',
             description: 'Background workers, email backlog, Docling and Gemini',
             to: '/admin/system-health',
+          },
+          {
+            title: 'Data protection',
+            description: 'Legal holds, exports and personal data requests',
+            to: '/admin/data-protection',
           },
         ]
       : []),

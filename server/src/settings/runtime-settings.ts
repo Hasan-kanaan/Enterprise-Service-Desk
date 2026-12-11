@@ -42,6 +42,11 @@ export type RuntimeSettings = {
   mfaRequiredManagers: boolean;
   mfaRequiredAgents: boolean;
   mfaRequiredEmployees: boolean;
+  /** Shown on the public privacy page; empty until an admin sets it. */
+  privacyContactName: string | null;
+  privacyContactEmail: string | null;
+  /** Most tickets one all-tickets export may hold. */
+  ticketExportMaxTickets: number;
 };
 
 export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
@@ -90,6 +95,9 @@ export const SETTINGS_DEFAULTS: Readonly<RuntimeSettings> = Object.freeze({
   mfaRequiredManagers: false,
   mfaRequiredAgents: false,
   mfaRequiredEmployees: false,
+  privacyContactName: null,
+  privacyContactEmail: null,
+  ticketExportMaxTickets: 10000,
 });
 
 let current: RuntimeSettings = { ...SETTINGS_DEFAULTS };

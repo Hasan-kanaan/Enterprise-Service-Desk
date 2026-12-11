@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url)
 const enabled = process.env.A11Y !== '0'
 const FAILING = new Set(['serious', 'critical'])
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']
-const PUBLIC_PATHS = /^\/(login|setup|activate|reset-password|forgot-password|unsubscribe)/
+const PUBLIC_PATHS = /^\/(login|setup|activate|reset-password|forgot-password|unsubscribe|privacy)/
 let source
 
 /** One state per page the flows reach; the same key is never scanned twice. */

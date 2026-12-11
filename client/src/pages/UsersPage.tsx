@@ -24,6 +24,7 @@ import { CircleCheck, CircleSlash2, Network, Pencil } from 'lucide-react'
 import { LineManagersForm } from '@/components/LineManagersForm'
 import { UserImportWizard } from '@/components/UserImportWizard'
 import { CodeField } from '@/components/TwoStepSetup'
+import { EraseAccountDialog } from '@/components/EraseAccountDialog'
 import { resetUserMfa, setUserMfaRequired, transferOwnership, validCode } from '@/services/mfa.service'
 export function UsersPage() {
   const role = useAppSelector((state) => state.auth.user)!.role
@@ -53,6 +54,7 @@ export function UsersPage() {
   const [mfaCode, setMfaCode] = useState('')
   const [requiring, setRequiring] = useState<Account | null>(null)
   const [transferring, setTransferring] = useState<Account | null>(null)
+  const [erasing, setErasing] = useState<Account | null>(null)
   const [ownerPassword, setOwnerPassword] = useState('')
   const navigate = useNavigate()
   const [importing, setImporting] = useState(false)
@@ -225,7 +227,7 @@ export function UsersPage() {
                       <td>
                         <div className="directory-state">
                           <span>
-                            {account.status === 'ACTIVE' ? 'Active' : 'Inactive'}{' '}
+                            {account.erasedAt ? 'Erased' : account.status === 'ACTIVE' ? 'Active' : 'Inactive'}{' '}
                             &#183;{' '}
                             {account.activatedAt
                               ? 'Verified'
@@ -264,7 +266,7 @@ export function UsersPage() {
                           >
                             <Network size={16} aria-hidden="true" />
                           </button>
-                          {manageableRoles(role).includes(account.role) && (
+                          {manageableRoles(role).includes(account.role) && !account.erasedAt && (
                             <ActionMenu
                               label={`More options for ${account.displayName}`}
                             >
@@ -386,6 +388,11 @@ export function UsersPage() {
                       {account.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
                     </button>
                   )}
+                  {role === 'SUPER_ADMIN' && account.role !== 'SUPER_ADMIN' && (
+                    <button className="button secondary account-deactivate" onClick={() => setErasing(account)}>
+                      Erase personal data
+                    </button>
+                  )}
                             </ActionMenu>
                           )}
                         </div>
@@ -483,6 +490,17 @@ export function UsersPage() {
           </label>
           <CodeField value={mfaCode} onChange={setMfaCode} label="Code from your own authenticator app" />
         </AdminDialog>
+      )}
+      {erasing && (
+        <EraseAccountDialog
+          account={erasing}
+          onClose={() => setErasing(null)}
+          onDone={(message) => {
+            toast.success(message || 'The account is erased')
+            setErasing(null)
+            reload()
+          }}
+        />
       )}
       {transferring && (
         <AdminDialog

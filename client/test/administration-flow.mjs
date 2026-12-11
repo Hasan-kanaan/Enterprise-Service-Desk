@@ -399,6 +399,11 @@ function response(request) {
     return [202, { runId: 1, status: 'RUNNING', startedAt: new Date().toISOString() }]
   }
   if (path === '/settings/features') return [200, settings]
+  if (path === '/settings/retention' && request.method === 'GET')
+    return ['ADMIN', 'SUPER_ADMIN'].includes(user.role)
+      ? [200, { periods: { anonymizeAfterDays: 1095, deleteAnonymizedAfterDays: null, attachmentDays: 365, auditSecurityDays: 365, auditBusinessDays: 1825, autoEraseInactiveAfterDays: null }, pending: {}, minimums: { anonymizeAfterDays: 365, deleteAnonymizedAfterDays: 366, attachmentDays: 30, auditSecurityDays: 365, auditBusinessDays: 365, autoEraseInactiveAfterDays: 365 }, fixed: { mfaChallengeDays: 1, refreshTokenDays: 7, sessionDays: 30, notificationDays: 180, auditIpDays: 90 }, shorteningDelayDays: 7, lastRunAt: null, updatedAt: null }]
+      : [403, { message: 'Forbidden' }]
+  if (path === '/privacy/erasure-blocked') return ['ADMIN', 'SUPER_ADMIN'].includes(user.role) ? [200, []] : [403, { message: 'Forbidden' }]
   if (path === '/settings' && request.method === 'GET') return ['ADMIN', 'SUPER_ADMIN'].includes(user.role) ? [200, settings] : [403, { message: 'Forbidden' }]
   if (path === '/settings' && request.method === 'PUT') {
     const technical = ['aiDraftAssistance', 'aiVoiceDictation', 'aiRoutingSuggestions', 'aiKnowledgeSuggestions', 'helpSearchMode', 'helpSearchHourlyLimit', 'helpSearchDailyLimit', 'notificationEmailDelaySeconds', 'backupEnabled', 'backupTimeMinute']

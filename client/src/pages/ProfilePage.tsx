@@ -2,6 +2,7 @@ import { Avatar } from '@/components/Avatar'
 import { ArrowLeft } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { SessionsPanel } from '@/components/SessionsPanel'
+import { MyDataPanel } from '@/components/MyDataPanel'
 import { NotificationSettingsPanel } from '@/components/NotificationSettingsPanel'
 import { PasswordForm } from '@/components/PasswordForm'
 import { TwoStepPanel } from '@/components/TwoStepPanel'
@@ -144,6 +145,7 @@ export function ProfilePage() {
       <PasswordForm />
       {!user?.passwordChangeRequired && <TwoStepPanel />}
       {!user?.passwordChangeRequired && <SessionsPanel />}
+      {!user?.passwordChangeRequired && <MyDataPanel />}
     </div>
   )
 }

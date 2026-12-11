@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { ExportButton } from '@/components/MyDataPanel'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Pagination } from '@/components/Pagination'
 import { EmptyState, ErrorState, LoadingState } from '@/components/TicketUI'
@@ -82,6 +83,7 @@ export function WorkHistoryPage() {
           </p>
         </div>
       </header>
+      <ExportButton kind="MY_WORK" label="Export my work (CSV)" />
       <div className="list-filters history-filters">
         <label className="flex min-w-0 flex-col gap-1 text-sm">
           Contribution

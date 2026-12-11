@@ -137,6 +137,12 @@ function OperationalTicket({ id }: { id: number }) {
         </div>
       </header>
       <TicketPresenceBar viewers={live.viewers} />
+      {ticket.anonymizedAt && (
+        <p className="notice" role="note">
+          Anonymized under the retention policy on {formatDate(ticket.anonymizedAt)}: the conversation, notes,
+          attachments and names were removed. Category, dates, response times and the team stay for reporting.
+        </p>
+      )}
       {!working && (
         <p className="notice read-only-banner" role="note">
           {admin

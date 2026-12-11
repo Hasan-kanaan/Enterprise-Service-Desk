@@ -344,6 +344,8 @@ describe('Audit log and monitoring (PostgreSQL and HTTP)', () => {
       'helpEmbeddings',
       'knowledgeEmbeddings',
       'documentProcessing',
+      'retention',
+      'dataExports',
     ]);
     expect(typeof report.queues.emails.waiting).toBe('number');
     expect(Object.keys(report.services).sort()).toEqual([

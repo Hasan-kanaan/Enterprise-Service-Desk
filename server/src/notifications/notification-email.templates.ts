@@ -20,6 +20,14 @@ type EmailNotification = {
   declineCategory?: DeclineCategory | null;
   /** Who declined, for TICKET_DECLINED wording. */
   declineSource?: 'SUPPORT' | 'APPROVER' | null;
+  /** For DATA_EXPORT_REQUESTED: what was exported, when and why. */
+  dataExport?: {
+    createdAt: Date;
+    format: string;
+    ticketCount: number | null;
+    reason: string | null;
+    filters: string[];
+  } | null;
 };
 
 /** Notifications for approvers: they open the approval page, not the ticket. */
@@ -198,14 +206,36 @@ export function notificationSummary(n: EmailNotification) {
       return `Ticket #${n.ticketId} is still past its response target and was escalated to you.`;
     case 'BACKUP_FAILED':
       return 'The database backup failed. Open System health to see why and back up again.';
+    case 'DATA_EXPORT_REQUESTED': {
+      const count = n.dataExport?.ticketCount;
+      const what =
+        count === null || count === undefined
+          ? 'tickets'
+          : `${count.toLocaleString('en-US')} ${count === 1 ? 'ticket' : 'tickets'}`;
+      return `${actor ?? 'Someone'} exported ${what} as ${n.dataExport?.format ?? 'a file'}.`;
+    }
     default:
       return 'You have a new service desk update.';
   }
 }
 
+/** When, what and why, for an export alert; empty for every other type. */
+export function exportDetails(n: EmailNotification): string[] {
+  if (n.type !== 'DATA_EXPORT_REQUESTED' || !n.dataExport) return [];
+  const e = n.dataExport;
+  return [
+    `When: ${e.createdAt.toISOString().replace('T', ' ').slice(0, 16)} UTC`,
+    `Format: ${e.format}`,
+    `Tickets: ${e.ticketCount ?? 'unknown'}`,
+    `Filters: ${e.filters.join('; ')}`,
+    `Reason: ${e.reason ?? 'none given'}`,
+  ];
+}
+
 /** Same routing as the web client's notification links. */
 export function notificationPath(n: EmailNotification, role: UserRole) {
   if (n.type === 'BACKUP_FAILED') return '/admin/system-health';
+  if (n.type === 'DATA_EXPORT_REQUESTED') return '/admin/data-protection';
   if (n.ticketId && APPROVER_TYPES.includes(n.type))
     return `/approvals/${n.ticketId}`;
   if (
@@ -249,9 +279,11 @@ export function notificationEmail(
   const reason =
     n.type === 'BACKUP_FAILED'
       ? 'You received this email because you are the super admin. Backup alerts are always sent.'
-      : always
-        ? 'You received this email because it is a decision about a ticket you raised or follow. These emails are always sent.'
-        : 'You received this email because email notifications are on for this kind of update.';
+      : n.type === 'DATA_EXPORT_REQUESTED'
+        ? 'You received this email because you are the super admin. Export alerts are always sent.'
+        : always
+          ? 'You received this email because it is a decision about a ticket you raised or follow. These emails are always sent.'
+          : 'You received this email because email notifications are on for this kind of update.';
   const footerLinks = always
     ? `<a href="${escapeHtml(settings)}" style="color:#155e75;">All email settings</a>`
     : `<a href="${escapeHtml(unsubscribe)}" style="color:#155e75;">Unsubscribe</a> · <a href="${escapeHtml(settings)}" style="color:#155e75;">All email settings</a>`;
@@ -259,10 +291,14 @@ export function notificationEmail(
     ? 'Open ticket'
     : n.type === 'BACKUP_FAILED'
       ? 'Open System health'
-      : 'View notifications';
+      : n.type === 'DATA_EXPORT_REQUESTED'
+        ? 'Open Data protection'
+        : 'View notifications';
+  const details = exportDetails(n);
   const text = [
     'Kino Service Desk',
     summary,
+    ...(details.length ? [details.join('\n')] : []),
     `${label}:\n${link}`,
     reason,
     ...(always ? [] : [`Unsubscribe from these emails:\n${unsubscribe}`]),
@@ -275,7 +311,7 @@ export function notificationEmail(
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:#ffffff;border:1px solid #d7e0e6;border-radius:12px;">
 <tr><td style="padding:24px;border-bottom:1px solid #d7e0e6;color:#155e75;font-size:18px;font-weight:bold;">Kino Service Desk</td></tr>
 <tr><td style="padding:28px 24px;font-size:16px;line-height:1.6;">
-<p style="margin:0 0 24px;font-size:18px;">${escapeHtml(summary)}</p>
+<p style="margin:0 0 24px;font-size:18px;">${escapeHtml(summary)}</p>${details.length ? `<p style="margin:0 0 24px;font-size:15px;">${details.map(escapeHtml).join('<br>')}</p>` : ''}
 <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td bgcolor="#155e75" style="border-radius:6px;text-align:center;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:14px 24px;border:1px solid #155e75;border-radius:6px;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">${escapeHtml(label)}</a></td></tr></table>
 <p style="margin:24px 0 0;font-size:13px;color:#566575;word-break:break-all;overflow-wrap:anywhere;"><a href="${escapeHtml(link)}" style="color:#155e75;">${escapeHtml(link)}</a></p>
 </td></tr>

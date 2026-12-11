@@ -36,6 +36,7 @@ export const notificationTypes = [
   'APPROVAL_QUESTION',
   'APPROVAL_QUESTION_REMINDER',
   'APPROVAL_ANSWERED',
+  'DATA_EXPORT_REQUESTED',
 ] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
@@ -49,6 +50,8 @@ export type Notification = {
   /** Sent because the recipient follows the ticket. */
   watching?: boolean
   actor: { id: number; displayName: string } | null
+  /** For DATA_EXPORT_REQUESTED: the export it is about. */
+  dataExport?: { id: number; format: 'CSV' | 'ZIP'; ticketCount: number | null } | null
 }
 
 export const notificationTypeLabels: Record<NotificationType, string> = {
@@ -85,6 +88,7 @@ export const notificationTypeLabels: Record<NotificationType, string> = {
   APPROVAL_QUESTION: 'Question from your approver',
   APPROVAL_QUESTION_REMINDER: 'Reminder: your approver is waiting for an answer',
   APPROVAL_ANSWERED: 'Requester answered a question',
+  DATA_EXPORT_REQUESTED: 'Tickets exported',
 }
 
 /** Anyone can be asked to approve; these open the approval page. */
@@ -120,7 +124,7 @@ const employeeTypes: NotificationType[] = [
 ]
 const managerTypes: NotificationType[] = ['LOW_RATING', 'SLA_ESCALATED']
 /** Always emailed, so they have no setting. */
-const alwaysEmailed: NotificationType[] = ['TICKET_DECLINED', 'BACKUP_FAILED']
+const alwaysEmailed: NotificationType[] = ['TICKET_DECLINED', 'BACKUP_FAILED', 'DATA_EXPORT_REQUESTED']
 export function notificationTypesFor(role: UserRole): NotificationType[] {
   if (role === 'EMPLOYEE') return employeeTypes
   return notificationTypes.filter(
@@ -175,6 +179,7 @@ const requesterTicketTypes: NotificationType[] = [
 export function notificationDestination(record: Notification, role: UserRole) {
   if (record.type === 'LINE_MANAGERS_CHANGED') return '/profile'
   if (record.type === 'BACKUP_FAILED') return '/admin/system-health'
+  if (record.type === 'DATA_EXPORT_REQUESTED') return '/admin/data-protection'
   if (record.ticketId && approverTypes.includes(record.type))
     return `/approvals/${record.ticketId}`
   if (
@@ -321,6 +326,11 @@ export function notificationText(record: Notification) {
         : 'Your line managers were updated. See them on your profile.'
     case 'BACKUP_FAILED':
       return 'The database backup failed. Open System health to see why and back up again.'
+    case 'DATA_EXPORT_REQUESTED': {
+      const count = record.dataExport?.ticketCount
+      const what = count == null ? 'tickets' : `${count.toLocaleString('en-US')} ${count === 1 ? 'ticket' : 'tickets'}`
+      return `${actor ?? 'Someone'} exported ${what} as ${record.dataExport?.format ?? 'a file'}. See who, why and which filters on Data protection.`
+    }
     default:
       return 'Service desk update.'
   }
@@ -362,6 +372,7 @@ export const notificationEmailDescriptions: Record<NotificationType, string> = {
   APPROVAL_QUESTION: 'An approver asks you a question about your request.',
   APPROVAL_QUESTION_REMINDER: 'Reminders about an approver question still waiting for your answer.',
   APPROVAL_ANSWERED: 'A requester answers a question on a request waiting for your approval.',
+  DATA_EXPORT_REQUESTED: 'Someone exports all tickets (super admin). Always emailed.',
 }
 
 export async function getNotificationPreferences(signal: AbortSignal) {

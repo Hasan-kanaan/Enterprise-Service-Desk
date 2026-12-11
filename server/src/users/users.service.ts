@@ -13,6 +13,7 @@ import {
   UserRole as PrismaUserRole,
 } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { FORMER_USER_EMAIL } from '../privacy/anonymize';
 import { UserRole } from './user-role.enum';
 import { UserStatus } from '../../generated/prisma/client';
 import { after, listPage, listWindow } from '../common/list-query';
@@ -571,6 +572,10 @@ export class UsersService {
       const allowed = manageableRoles(actor.role);
       if (!allowed.includes(target.role))
         throw new ForbiddenException('No lifecycle authority for this account');
+      if (target.erasedAt)
+        throw new ConflictException(
+          'This account was erased and stays inactive',
+        );
       if (target.status === status)
         return {
           id: target.id,
@@ -588,8 +593,8 @@ export class UsersService {
         data: {
           status,
           ...(status === 'INACTIVE'
-            ? { sessionVersion: { increment: 1 } }
-            : {}),
+            ? { sessionVersion: { increment: 1 }, deactivatedAt: new Date() }
+            : { deactivatedAt: null }),
         },
         select: { id: true, status: true },
       });
@@ -732,6 +737,8 @@ export class UsersService {
       where: {
         AND: [
           after(position),
+          // The shared placeholder of anonymized tickets is not an account.
+          { NOT: { email: FORMER_USER_EMAIL } },
           ...(query.role
             ? [
                 {
@@ -779,6 +786,7 @@ export class UsersService {
         status: true,
         sessionVersion: true,
         activatedAt: true,
+        erasedAt: true,
         phoneNumber: true,
         mfaRequired: true,
         mfa: { select: { confirmedAt: true } },

@@ -15,6 +15,7 @@ import { SettingsModule } from './settings/settings.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { AuditModule } from './audit/audit.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
+import { PrivacyModule } from './privacy/privacy.module';
 @Module({
   imports: [
     AnalyticsModule,
@@ -30,6 +31,7 @@ import { MonitoringModule } from './monitoring/monitoring.module';
     AnnouncementsModule,
     AuditModule,
     MonitoringModule,
+    PrivacyModule,
   ],
   controllers: [AppController],
   providers: [AppService],

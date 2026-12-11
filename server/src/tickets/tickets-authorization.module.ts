@@ -120,6 +120,11 @@ import { ApprovalRemindersService } from '../approvals/approval-reminders.servic
     AuthGuard,
     RolesGuard,
   ],
-  exports: [TicketAuthorizationService, TicketVisibilityService],
+  exports: [
+    TicketAuthorizationService,
+    TicketVisibilityService,
+    WorkHistoryService,
+    AttachmentStorage,
+  ],
 })
 export class TicketsAuthorizationModule {}

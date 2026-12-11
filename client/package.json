@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "test:phone": "node --test test/phone.test.mjs",
     "test:a11y": "node test/a11y-run.mjs",
-    "test:browser": "node test/employee-flow.mjs && node test/operations-flow.mjs && node test/administration-flow.mjs && node test/session-flow.mjs && node test/mfa-flow.mjs && node test/administration-flow.mjs --manual-polish"
+    "test:browser": "node test/employee-flow.mjs && node test/operations-flow.mjs && node test/administration-flow.mjs && node test/session-flow.mjs && node test/mfa-flow.mjs && node test/data-protection-flow.mjs && node test/administration-flow.mjs --manual-polish"
   },
   "dependencies": {
     "@hookform/resolvers": "5.9.1",

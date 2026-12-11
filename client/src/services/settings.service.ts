@@ -34,6 +34,11 @@ export type SystemSettings = FeatureSettings & {
   mfaRequiredManagers: boolean
   mfaRequiredAgents: boolean
   mfaRequiredEmployees: boolean
+  /** Shown on the public privacy notice (admins change it). */
+  privacyContactName: string | null
+  privacyContactEmail: string | null
+  /** Most tickets one all-tickets export may hold (super admin). */
+  ticketExportMaxTickets: number
 } & SlaSettings
 /** Default priority, response targets (minutes) and business hours. */
 export type SlaSettings = {

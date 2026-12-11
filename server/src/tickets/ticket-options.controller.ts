@@ -12,6 +12,7 @@ import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../users/user-role.enum';
 import { PrismaService } from '../prisma/prisma.service';
 import { storedFields } from './category-forms';
+import { realPersonWhere } from '../privacy/anonymize';
 
 @Controller('ticket-options')
 @UseGuards(AuthGuard, RolesGuard)
@@ -127,6 +128,7 @@ export class TicketOptionsController {
       where: {
         activatedAt: { not: null },
         displayName: { contains: text, mode: 'insensitive' },
+        ...realPersonWhere,
         ...role,
       },
       select: { id: true, displayName: true },

@@ -452,6 +452,11 @@ export class TicketCommunicationService {
     for (const file of cleanup) {
       try {
         await this.storage.remove(file.storageKey);
+        // The daily retention run retries any file not marked purged.
+        await this.prisma.attachment.update({
+          where: { id: file.id },
+          data: { purgedAt: new Date() },
+        });
       } catch {
         new Logger('AttachmentCleanup').error(
           `Tombstoned attachment ${file.id} cleanup failed; retry required`,

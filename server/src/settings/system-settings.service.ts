@@ -42,6 +42,7 @@ export const TECHNICAL_SETTING_KEYS = [
   'notificationEmailDelaySeconds',
   'backupEnabled',
   'backupTimeMinute',
+  'ticketExportMaxTickets',
 ] as const satisfies readonly (keyof RuntimeSettings)[];
 const SETTING_KEYS = Object.keys(
   SETTINGS_DEFAULTS,
@@ -114,7 +115,7 @@ export class SystemSettingsService implements OnModuleInit, OnModuleDestroy {
     );
     if (technical.length && actor.role !== 'SUPER_ADMIN')
       throw new ForbiddenException(
-        'Only the super admin can change AI, search, email and backup settings.',
+        'Only the super admin can change AI, search, email, backup and export settings.',
       );
     if (
       dto.businessTimezone !== undefined &&

@@ -8,6 +8,8 @@ export const WORKER_NAMES = [
   'helpEmbeddings',
   'knowledgeEmbeddings',
   'documentProcessing',
+  'retention',
+  'dataExports',
 ] as const;
 export type WorkerName = (typeof WORKER_NAMES)[number];
 

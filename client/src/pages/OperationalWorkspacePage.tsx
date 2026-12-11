@@ -24,6 +24,7 @@ import { getWorkspace } from '@/services/operations.service'
 import { getTicketOptions } from '@/services/tickets.service'
 import { usePagedList, useDebouncedValue } from '@/hooks/usePagedList'
 import { useListFilters } from '@/hooks/useListFilters'
+import { TicketExportDialog } from '@/components/DataExports'
 import { ListContinuation } from '@/components/ListContinuation'
 import type { TicketSummary } from '@/types/tickets'
 import type { Subtask } from '@/types/operations'
@@ -119,9 +120,7 @@ export function OperationalWorkspacePage({
       [view],
     ),
   )
-  const tickets = usePagedList<TicketSummary>(
-    view === 'subtasks' ? null : '/tickets',
-    {
+  const listQuery = {
       queue:
         view === 'intake'
           ? 'intake'
@@ -143,8 +142,11 @@ export function OperationalWorkspacePage({
       ...people,
       createdFrom: createdFrom || undefined,
       createdTo: createdTo || undefined,
-    },
-  )
+  }
+  const tickets = usePagedList<TicketSummary>(view === 'subtasks' ? null : '/tickets', listQuery)
+  const [exporting, setExporting] = useState(false)
+  /** Managers and administrators export what All tickets shows. */
+  const canExport = everything && (manager || admin)
   const tasks = usePagedList<Subtask>(
     view === 'subtasks' ? '/tickets/subtasks' : null,
     {
@@ -203,7 +205,23 @@ export function OperationalWorkspacePage({
                   : 'Tickets assigned to you and work you collaborate on.'}
           </p>
         </div>
+        {canExport && (
+          <button type="button" className="button secondary" onClick={() => setExporting(true)}>
+            Export these tickets
+          </button>
+        )}
       </header>
+      {exporting && (
+        <TicketExportDialog
+          filters={Object.fromEntries(
+            Object.entries(listQuery).filter(
+              (entry): entry is [string, string | number] =>
+                entry[1] !== undefined && entry[0] !== 'queue' && entry[0] !== 'sort',
+            ),
+          )}
+          onClose={() => setExporting(false)}
+        />
+      )}
       {!admin && <nav className="queue-tabs" aria-label="Work queues">
         {manager && <NavLink to="/work/intake">New ticket intake</NavLink>}
         <NavLink to="/work/tickets">

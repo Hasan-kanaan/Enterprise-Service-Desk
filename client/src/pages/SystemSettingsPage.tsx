@@ -13,6 +13,7 @@ import {
   type SystemSettings,
 } from '@/services/settings.service'
 import { ResponseTargetSettings } from '@/components/ResponseTargetSettings'
+import { RetentionSettingsPanel } from '@/components/RetentionSettingsPanel'
 
 const aiSwitches: { key: FeatureKey; label: string; help: string }[] = [
   { key: 'aiDraftAssistance', label: 'AI assistance on new tickets', help: 'Employees can have AI suggest the category, tags and who is affected from their description.' },
@@ -23,7 +24,14 @@ const aiSwitches: { key: FeatureKey; label: string; help: string }[] = [
 
 type NumberKey = Exclude<
   keyof SystemSettings,
-  FeatureKey | 'helpSearchMode' | 'backupEnabled' | 'backupTimeMinute' | MfaRoleKey | keyof SlaSettings
+  | FeatureKey
+  | 'helpSearchMode'
+  | 'backupEnabled'
+  | 'backupTimeMinute'
+  | 'privacyContactName'
+  | 'privacyContactEmail'
+  | MfaRoleKey
+  | keyof SlaSettings
 >
 type MfaRoleKey = 'mfaRequiredManagers' | 'mfaRequiredAgents' | 'mfaRequiredEmployees'
 const mfaRoles: { key: MfaRoleKey; label: string }[] = [
@@ -49,6 +57,9 @@ const approvalTimings: NumberField[] = [
 ]
 const emailTimings: NumberField[] = [
   { key: 'notificationEmailDelaySeconds', label: 'Email notifications after', unit: 'seconds', min: 0, max: 86400, help: 'Grace period: notifications already read in the app are not emailed.' },
+]
+const exportLimits: NumberField[] = [
+  { key: 'ticketExportMaxTickets', label: 'Most tickets in one export', unit: 'tickets', min: 100, max: 100000, help: 'An all-tickets export that matches more is refused; people narrow the filters and export in parts.' },
 ]
 const searchLimits: NumberField[] = [
   { key: 'helpSearchHourlyLimit', label: 'New AI searches per person', unit: 'per hour', min: 0, max: 1000, help: 'Text already searched (by anyone) is cached and does not count. Past the limit, suggestions use keywords.' },
@@ -241,9 +252,78 @@ export function SystemSettingsPage() {
               onSave={(backupTimeMinute) => save({ backupTimeMinute })}
             />
           </section>
+          <section className="panel" aria-labelledby="privacy-settings">
+            <h2 id="privacy-settings">Privacy</h2>
+            <PrivacyContact
+              key={`${current.privacyContactName}|${current.privacyContactEmail}`}
+              name={current.privacyContactName}
+              email={current.privacyContactEmail}
+              saving={saving}
+              onSave={save}
+            />
+            {locked && <p className="muted small">Only the super admin can change the export limit.</p>}
+            <NumberSettings
+              title="Export limit"
+              fields={exportLimits}
+              values={current}
+              saving={saving}
+              locked={locked}
+              onSave={save}
+            />
+          </section>
+          <RetentionSettingsPanel locked={locked} />
         </>
       )}
     </div>
+  )
+}
+
+/** Named on the public privacy notice as the person to contact. */
+function PrivacyContact({
+  name,
+  email,
+  saving,
+  onSave,
+}: {
+  name: string | null
+  email: string | null
+  saving: boolean
+  onSave: (changes: Partial<SystemSettings>) => Promise<boolean>
+}) {
+  const [draftName, setDraftName] = useState(name ?? '')
+  const [draftEmail, setDraftEmail] = useState(email ?? '')
+  const changed = draftName.trim() !== (name ?? '') || draftEmail.trim() !== (email ?? '')
+  return (
+    <form
+      className="settings-numbers"
+      aria-label="Privacy contact"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (changed)
+          void onSave({ privacyContactName: draftName.trim(), privacyContactEmail: draftEmail.trim() })
+      }}
+    >
+      <label className="field">
+        Privacy contact name
+        <input value={draftName} maxLength={100} disabled={saving} onChange={(event) => setDraftName(event.target.value)} />
+      </label>
+      <label className="field">
+        Privacy contact email
+        <input
+          type="email"
+          value={draftEmail}
+          maxLength={254}
+          disabled={saving}
+          onChange={(event) => setDraftEmail(event.target.value)}
+        />
+        <span className="small muted">
+          Shown on the public <a href="/privacy">privacy notice</a> for questions and requests about personal data.
+        </span>
+      </label>
+      <button className="button primary" disabled={saving || !changed}>
+        Save privacy contact
+      </button>
+    </form>
   )
 }
 

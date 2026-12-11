@@ -12,6 +12,7 @@ import { ListQuery, after, listPage, listWindow } from '../common/list-query';
 import { ListSubtasksDto } from './dto/list-tickets.dto';
 import { ListTicketsDto } from './dto/list-tickets.dto';
 import { cycleInclude, mapCycle, mapTicket } from './ticket-response.mapper';
+import { hidePeople } from '../privacy/anonymize';
 import { ratingVisibleWhere } from './ticket-rating.service';
 import { presentSubmission, submissionInclude } from './category-forms';
 import { slaSummary, zonedParts, zonedTime } from './sla';
@@ -371,6 +372,28 @@ export class TicketVisibilityService {
     };
   }
 
+  /**
+   * An all-tickets export: the list's filters and read rule, without
+   * requests still waiting for approval (those are not support's yet).
+   */
+  exportWhere(
+    user: TicketVisibilityUser,
+    query: ListTicketsDto,
+  ): Prisma.TicketWhereInput {
+    return {
+      AND: [
+        this.listWhere(user, {
+          ...query,
+          queue: 'all',
+          cursor: undefined,
+          limit: undefined,
+          sort: undefined,
+        }),
+        { status: { not: 'PENDING_APPROVAL' } },
+      ],
+    };
+  }
+
   /** Support work queues open most urgent first; other lists newest first. */
   private sortFor(
     user: TicketVisibilityUser,
@@ -446,8 +469,14 @@ export class TicketVisibilityService {
               allRegions: ticket.allRegions,
               allDepartments: ticket.allDepartments,
               assignedTeamId: ticket.assignedTeamId,
-              assignedManagerId: ticket.assignedManagerId,
-              assignedAgentId: ticket.assignedAgentId,
+              // Anonymized tickets show the team, never the people.
+              assignedManagerId: ticket.anonymizedAt
+                ? null
+                : ticket.assignedManagerId,
+              assignedAgentId: ticket.anonymizedAt
+                ? null
+                : ticket.assignedAgentId,
+              anonymized: Boolean(ticket.anonymizedAt),
               resolvedAt: ticket.resolvedAt,
               closedAt: ticket.closedAt,
               createdAt: ticket.createdAt,
@@ -723,7 +752,7 @@ export class TicketVisibilityService {
               },
             })
           : undefined;
-        return {
+        const detail = {
           ...(priorityChanges ? { priorityChanges } : {}),
           ...mapTicket(ticket),
           form: current ? presentSubmission(current) : null,
@@ -748,6 +777,8 @@ export class TicketVisibilityService {
             !support &&
             watchers.some((w) => w.user.id === user.id),
         };
+        // Anonymized under the retention policy: the team stays, names go.
+        return ticket.anonymizedAt ? hidePeople(detail) : detail;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -826,7 +857,7 @@ export class TicketVisibilityService {
             });
         const tasksPage = listPage(subtasks, 25);
         const access = staff ? 'ALL' : 'NONE';
-        return {
+        const result = {
           ticketId,
           currentCycleId: latest?.id ?? null,
           hasMore: page.hasMore,
@@ -845,6 +876,7 @@ export class TicketVisibilityService {
                 }),
           })),
         };
+        return ticket.anonymizedAt ? hidePeople(result) : result;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -865,7 +897,7 @@ export class TicketVisibilityService {
           );
         const ticket = await db.ticket.findFirst({
           where: { AND: [{ id: ticketId }, this.readWhere(user)] },
-          select: { id: true },
+          select: { id: true, anonymizedAt: true },
         });
         if (!ticket) throw new NotFoundException('Ticket not found');
         const rows = await db.subtask.findMany({
@@ -883,7 +915,8 @@ export class TicketVisibilityService {
             },
           },
         });
-        return listPage(rows, limit);
+        const page = listPage(rows, limit);
+        return ticket.anonymizedAt ? hidePeople(page) : page;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );

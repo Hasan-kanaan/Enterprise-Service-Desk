@@ -527,6 +527,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
         'readAt',
         'watching',
         'actor',
+        'dataExport',
       ].sort(),
     );
     expect(list[0].actor).toEqual({

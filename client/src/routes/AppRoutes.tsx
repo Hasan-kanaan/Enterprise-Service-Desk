@@ -50,6 +50,8 @@ const HelpArticlePage = page(() => import('@/pages/HelpArticlePage'), 'HelpArtic
 const HelpArticleEditorPage = page(() => import('@/pages/HelpArticleEditorPage'), 'HelpArticleEditorPage')
 const NotificationsPage = page(() => import('@/pages/NotificationsPage'), 'NotificationsPage')
 const TwoStepSetupPage = page(() => import('@/pages/TwoStepSetupPage'), 'TwoStepSetupPage')
+const PrivacyPage = page(() => import('@/pages/PrivacyPage'), 'PrivacyPage')
+const DataProtectionPage = page(() => import('@/pages/DataProtectionPage'), 'DataProtectionPage')
 
 export function AppRoutes() {
   return (
@@ -59,6 +61,7 @@ export function AppRoutes() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/setup" element={<SetupPage />} />
           <Route path="/unsubscribe" element={<UnsubscribePage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
         </Route>
         <Route element={<ProtectedRoute />}>
           {/* Outside the workspace: nothing else answers until setup is done. */}
@@ -118,6 +121,7 @@ export function AppRoutes() {
                   element={<CompanyKnowledgeReviewPage />}
                 />
                 <Route path="/admin/system-health" element={<SystemHealthPage />} />
+                <Route path="/admin/data-protection" element={<DataProtectionPage />} />
               </Route>
             </Route>
             <Route path="/profile" element={<ProfilePage />} />

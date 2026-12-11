@@ -16,7 +16,7 @@ import {
   Settings,
   Ticket,
   Users,
-  X, BookOpen, Megaphone, MessageSquareText, Stamp } from 'lucide-react'
+  X, BookOpen, Megaphone, MessageSquareText, Stamp, ShieldCheck } from 'lucide-react'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -52,6 +52,7 @@ const navigation = {
     },
     { label: 'Announcements', to: '/admin/announcements', icon: Megaphone },
     { label: 'System settings', to: '/admin/settings', icon: Settings },
+    { label: 'Data protection', to: '/admin/data-protection', icon: ShieldCheck },
   ],
   ADMIN: [
     { label: 'Administration', to: '/admin', icon: LayoutDashboard },

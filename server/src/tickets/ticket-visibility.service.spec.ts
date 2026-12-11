@@ -298,6 +298,7 @@ describe('TicketVisibilityService', () => {
       assignedTeamId: null,
       assignedManagerId: null,
       assignedAgentId: null,
+      anonymized: false,
       resolvedAt: null,
       closedAt: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),

@@ -37,6 +37,9 @@ process.env.DATABASE_URL = testUrl;
 process.env.STORAGE_PROVIDER = 'local';
 // Backup suites run backups themselves; the daily timer stays off in tests.
 process.env.BACKUP_SCHEDULER = 'off';
+// Retention and export suites run those passes themselves.
+process.env.RETENTION_SCHEDULER = 'off';
+process.env.DATA_EXPORT_WORKER = 'off';
 // Tests use their own two-step sign-in key, never the development one.
 process.env.MFA_ENCRYPTION_KEY = Buffer.alloc(32, 'mfa-test').toString(
   'base64',

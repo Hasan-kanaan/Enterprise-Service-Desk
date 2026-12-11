@@ -96,6 +96,8 @@ export type PriorityChange = {
 }
 export type TicketSummary = {
   isCurrentCollaborator?: boolean
+  /** Personal content removed under the retention policy. */
+  anonymizedAt?: string | null
   id: number
   title: string
   description: string

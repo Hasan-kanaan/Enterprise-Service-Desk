@@ -101,6 +101,7 @@ export function LoginPage() {
           <button className="flex h-11 w-full items-center justify-center rounded-lg bg-cyan-700 text-sm font-semibold text-white shadow-sm shadow-cyan-950/15 transition hover:bg-cyan-800 focus:outline-none focus:ring-4 focus:ring-cyan-600/20 disabled:cursor-not-allowed disabled:opacity-60" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Signing in…' : 'Sign in'}</button>
         <p><Link className="public-auth-helper" to="/forgot-password">Forgot password?</Link></p>
           <p><Link className="public-auth-helper" to="/resend-activation">Didn't receive your activation email?</Link></p>
+          <p><Link className="public-auth-helper" to="/privacy">Privacy notice</Link></p>
           </form>
         )}
       </div>

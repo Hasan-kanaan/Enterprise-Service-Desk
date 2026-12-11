@@ -19,6 +19,7 @@ export const IN_APP_ONLY_TYPES: readonly NotificationType[] = [
 export const ALWAYS_EMAILED_TYPES: readonly NotificationType[] = [
   NotificationType.TICKET_DECLINED,
   NotificationType.BACKUP_FAILED,
+  NotificationType.DATA_EXPORT_REQUESTED,
 ];
 type Event = {
   type: NotificationType;
@@ -29,6 +30,8 @@ type Event = {
   subtaskId?: number;
   /** Sent to followers of the ticket; worded for someone who is not the requester. */
   watching?: boolean;
+  /** The export a DATA_EXPORT_REQUESTED alert is about. */
+  dataExportId?: number;
 };
 
 export async function notify(

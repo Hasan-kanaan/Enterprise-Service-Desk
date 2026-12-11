@@ -41,6 +41,7 @@ export const attachmentSelect = {
   byteSize: true,
   createdAt: true,
   deletedAt: true,
+  retentionRemoved: true,
 } as const;
 export function attachmentView<
   T extends {

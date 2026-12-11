@@ -175,7 +175,10 @@ export function AttachmentList({
           <li key={file.id}>
             {file.deletedAt ? (
               <span>
-                Attachment deleted · {formatDate(file.deletedAt, true)}
+                {file.retentionRemoved
+                  ? 'Attachment removed under the retention policy'
+                  : 'Attachment deleted'}{' '}
+                · {formatDate(file.deletedAt, true)}
               </span>
             ) : (
               <AttachmentCard

@@ -1,9 +1,11 @@
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsBoolean,
+  IsEmail,
   IsIn,
   IsInt,
   IsOptional,
@@ -221,4 +223,27 @@ export class UpdateSystemSettingsDto {
   @Min(1)
   @Max(365)
   approvalEscalationDays?: number;
+
+  /** Empty text clears it. */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() || null : value,
+  )
+  @IsString()
+  @MaxLength(100)
+  privacyContactName?: string | null;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() || null : value,
+  )
+  @IsEmail()
+  @MaxLength(254)
+  privacyContactEmail?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(100)
+  @Max(100000)
+  ticketExportMaxTickets?: number;
 }

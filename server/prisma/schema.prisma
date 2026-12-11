@@ -199,6 +199,9 @@ enum NotificationType {
   APPROVAL_QUESTION_REMINDER
   /// To approvers who haven't decided: the requester answered a question.
   APPROVAL_ANSWERED
+  /// To every super admin: someone exported all tickets (who, when, filters,
+  /// count, format and reason come from the linked DataExport).
+  DATA_EXPORT_REQUESTED
 }
 
 enum SlaEscalationLevel {
@@ -294,6 +297,9 @@ model Notification {
   actor           User?              @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: Restrict)
   ticket          Ticket?            @relation(fields: [ticketId], references: [id], onDelete: Restrict)
   subtask         Subtask?           @relation(fields: [subtaskId], references: [id], onDelete: Restrict)
+  /// The export a DATA_EXPORT_REQUESTED notice is about.
+  dataExportId    Int?
+  dataExport      DataExport?        @relation(fields: [dataExportId], references: [id], onDelete: Cascade)
   email           NotificationEmail?
 
   @@index([recipientUserId, createdAt, id])
@@ -380,6 +386,11 @@ model User {
   /// Two-step sign-in required for this person (managers, agents and
   /// employees; admins always need it).
   mfaRequired                       Boolean                              @default(false)
+  /// Erased on request (or automatically): the row stays, scrubbed, so the
+  /// records that point at it keep working; shown as "Former user #id".
+  erasedAt                          DateTime?
+  /// When the account was last deactivated; automatic erasure counts from here.
+  deactivatedAt                     DateTime?
   mfaRecoveryCodes                  MfaRecoveryCode[]
   mfaLoginChallenges                MfaLoginChallenge[]
   region                            Region?                              @relation("UserHomeRegion", fields: [regionId], references: [id], onDelete: SetNull)
@@ -387,6 +398,11 @@ model User {
   teamMemberships                   TeamMember[]
   managedTeams                      TeamManager[]
   ledTeam                           Team?                                @relation("TeamLead")
+  legalHolds                        LegalHold[]                          @relation("LegalHoldSubject")
+  legalHoldsPlaced                  LegalHold[]                          @relation("LegalHoldPlacedBy")
+  legalHoldsReleased                LegalHold[]                          @relation("LegalHoldReleasedBy")
+  dataExports                       DataExport[]                         @relation("DataExportRequester")
+  dataExportsAbout                  DataExport[]                         @relation("DataExportSubject")
   specialties                       UserSpecialty[]
   requestedTickets                  Ticket[]                             @relation("TicketRequester")
   assignedTickets                   Ticket[]                             @relation("TicketAssignedAgent")
@@ -784,6 +800,10 @@ model Ticket {
   /// Last real work on the ticket: a message, note, subtask, status, priority,
   /// assignment or detail change. Kept by triggers; drives the stale flag.
   lastActivityAt           DateTime                    @default(now())
+  /// Personal content removed under the retention policy (stage 1). The
+  /// requester is the "Former user" placeholder from then on.
+  anonymizedAt             DateTime?
+  legalHolds               LegalHold[]
   priorityChanges          TicketPriorityChange[]
   watchers                 TicketWatcher[]
   approvals                TicketApproval[]
@@ -828,6 +848,7 @@ model Ticket {
   @@index([assignedAgentId, createdAt, id])
   @@index([status, firstResponseDueAt])
   @@index([status, resolutionDueAt])
+  @@index([anonymizedAt, closedAt])
 }
 
 /// Who changed a ticket's priority, and from what. Append-only.
@@ -1058,26 +1079,32 @@ model TicketInternalNote {
 }
 
 model Attachment {
-  id             Int                 @id @default(autoincrement())
-  ticketId       Int?
-  messageId      Int?
-  internalNoteId Int?
-  uploaderId     Int
-  filename       String              @db.VarChar(200)
-  contentType    String              @db.VarChar(100)
-  byteSize       Int
-  storageKey     String              @unique @db.Uuid
-  createdAt      DateTime            @default(now())
-  deletedAt      DateTime?
-  ticket         Ticket?             @relation(fields: [ticketId], references: [id], onDelete: Restrict)
-  message        TicketMessage?      @relation(fields: [messageId], references: [id], onDelete: Restrict)
-  internalNote   TicketInternalNote? @relation(fields: [internalNoteId], references: [id], onDelete: Restrict)
-  uploader       User                @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  id               Int                 @id @default(autoincrement())
+  ticketId         Int?
+  messageId        Int?
+  internalNoteId   Int?
+  uploaderId       Int
+  filename         String              @db.VarChar(200)
+  contentType      String              @db.VarChar(100)
+  byteSize         Int
+  storageKey       String              @unique @db.Uuid
+  createdAt        DateTime            @default(now())
+  deletedAt        DateTime?
+  /// The stored file is gone (deleted, or removed under the retention
+  /// policy). Rows with deletedAt but no purgedAt are retried daily.
+  purgedAt         DateTime?
+  /// Removed by the retention policy, not by a person.
+  retentionRemoved Boolean             @default(false)
+  ticket           Ticket?             @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  message          TicketMessage?      @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  internalNote     TicketInternalNote? @relation(fields: [internalNoteId], references: [id], onDelete: Restrict)
+  uploader         User                @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
 
   @@index([ticketId])
   @@index([messageId])
   @@index([internalNoteId])
   @@index([uploaderId])
+  @@index([deletedAt, purgedAt])
 }
 
 enum AccountActionType {
@@ -1538,6 +1565,11 @@ model SystemSettings {
   mfaRequiredManagers           Boolean        @default(false)
   mfaRequiredAgents             Boolean        @default(false)
   mfaRequiredEmployees          Boolean        @default(false)
+  /// Shown on the public privacy page (business setting).
+  privacyContactName            String?        @db.VarChar(100)
+  privacyContactEmail           String?        @db.VarChar(254)
+  /// Most tickets one all-tickets export may hold (technical setting).
+  ticketExportMaxTickets        Int            @default(10000)
   updatedById                   Int?
   updatedAt                     DateTime       @default(now()) @updatedAt
 }
@@ -1821,4 +1853,102 @@ model TicketApprovalQuestion {
   answeredBy     User?          @relation("ApprovalQuestionAnsweredBy", fields: [answeredById], references: [id], onDelete: Restrict)
 
   @@index([approvalId, id])
+}
+
+/// Retention periods, in days (super admin). A shorter period waits 7 days in
+/// `pending` ({ field: { value, effectiveAt } }) before it applies, so a
+/// mistake can be undone before anything is removed.
+model RetentionSettings {
+  id                         Int       @id @default(1)
+  /// Closed tickets lose their personal content this long after closing.
+  anonymizeAfterDays         Int       @default(1095)
+  /// Anonymized tickets are deleted this long after closing; null = never.
+  deleteAnonymizedAfterDays  Int?
+  /// Attachments are removed this long after the ticket closed.
+  attachmentDays             Int       @default(365)
+  auditSecurityDays          Int       @default(365)
+  /// Business and technical audit rows.
+  auditBusinessDays          Int       @default(1825)
+  /// Accounts deactivated this long are erased automatically; null = never.
+  autoEraseInactiveAfterDays Int?
+  pending                    Json      @default("{}")
+  /// The retention worker's last complete run.
+  lastRunAt                  DateTime?
+  updatedById                Int?
+  updatedAt                  DateTime  @default(now()) @updatedAt
+}
+
+/// Pauses retention and erasure for a ticket or a person. Rows are kept after
+/// release, so the history of holds stays.
+model LegalHold {
+  id            Int       @id @default(autoincrement())
+  ticketId      Int?
+  userId        Int?
+  reason        String    @db.VarChar(500)
+  placedById    Int
+  placedAt      DateTime  @default(now())
+  releasedById  Int?
+  releasedAt    DateTime?
+  releaseReason String?   @db.VarChar(500)
+  ticket        Ticket?   @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  user          User?     @relation("LegalHoldSubject", fields: [userId], references: [id], onDelete: Restrict)
+  placedBy      User      @relation("LegalHoldPlacedBy", fields: [placedById], references: [id], onDelete: Restrict)
+  releasedBy    User?     @relation("LegalHoldReleasedBy", fields: [releasedById], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, releasedAt])
+  @@index([userId, releasedAt])
+}
+
+enum DataExportKind {
+  /// Anyone: their own data ("Download my data").
+  MY_DATA
+  /// Agents and managers: the tickets in their Work History.
+  MY_WORK
+  /// Managers, admins and the super admin: tickets matching the filters.
+  ALL_TICKETS
+  /// The super admin: one person's data, for a formal access request.
+  PERSON_DATA
+}
+
+enum DataExportFormat {
+  CSV
+  ZIP
+}
+
+enum DataExportStatus {
+  QUEUED
+  RUNNING
+  READY
+  FAILED
+  EXPIRED
+}
+
+/// A file built in the background. Only the person who asked downloads it,
+/// for 24 hours; then the file is removed.
+model DataExport {
+  id            Int              @id @default(autoincrement())
+  requestedById Int
+  kind          DataExportKind
+  format        DataExportFormat
+  /// List filters for ALL_TICKETS, as sent.
+  filters       Json             @default("{}")
+  reason        String?          @db.VarChar(500)
+  /// The person a PERSON_DATA export is about.
+  subjectUserId Int?
+  status        DataExportStatus @default(QUEUED)
+  /// Tickets counted when it was asked for (ALL_TICKETS and MY_WORK).
+  ticketCount   Int?
+  storageKey    String?          @unique @db.Uuid
+  byteSize      Int?
+  error         String?          @db.VarChar(300)
+  createdAt     DateTime         @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  expiresAt     DateTime?
+  requestedBy   User             @relation("DataExportRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  subject       User?            @relation("DataExportSubject", fields: [subjectUserId], references: [id], onDelete: Restrict)
+  notifications Notification[]
+
+  @@index([requestedById, createdAt])
+  @@index([status, createdAt])
 }

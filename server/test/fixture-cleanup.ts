@@ -14,12 +14,20 @@ export async function removeFixtures(
     teams?: number[];
     categories?: number[];
     regions?: number[];
+    /** Tickets no longer requested by these users (anonymized ones). */
+    tickets?: number[];
   },
 ) {
   const users = fixtures.users;
   if (!users.length) return;
+  const ticketWhere = {
+    OR: [
+      { requesterId: { in: users } },
+      { id: { in: fixtures.tickets ?? [] } },
+    ],
+  };
   const tickets = await db.ticket.findMany({
-    where: { requesterId: { in: users } },
+    where: ticketWhere,
     select: { id: true, categoryId: true },
   });
   const categories = [
@@ -41,7 +49,22 @@ export async function removeFixtures(
   await db.ticketInternalNote.deleteMany({ where: owned });
   await db.subtask.deleteMany({ where: owned });
   await db.ticketRating.deleteMany({ where: owned });
-  await db.ticket.deleteMany({ where: { requesterId: { in: users } } });
+  await db.legalHold.deleteMany({
+    where: {
+      OR: [
+        { ticketId: { in: tickets.map((ticket) => ticket.id) } },
+        { userId: { in: users } },
+        { placedById: { in: users } },
+        { releasedById: { in: users } },
+      ],
+    },
+  });
+  await db.ticket.deleteMany({ where: ticketWhere });
+  await db.dataExport.deleteMany({
+    where: {
+      OR: [{ requestedById: { in: users } }, { subjectUserId: { in: users } }],
+    },
+  });
   if (fixtures.teams?.length)
     await db.team.deleteMany({ where: { id: { in: fixtures.teams } } });
   await db.user.deleteMany({ where: { id: { in: users } } });

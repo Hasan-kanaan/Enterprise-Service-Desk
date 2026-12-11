@@ -8,6 +8,8 @@ export type Attachment = {
   byteSize: number | null
   createdAt: string
   deletedAt: string | null
+  /** Removed by the retention policy rather than by a person. */
+  retentionRemoved?: boolean
 }
 type AttachmentBytesEntry = {
   promise: Promise<Blob>

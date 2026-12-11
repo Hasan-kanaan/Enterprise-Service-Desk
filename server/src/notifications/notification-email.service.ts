@@ -1,4 +1,5 @@
 import { ticketReadWhere } from '../tickets/ticket-access';
+import { describeFilters } from '../privacy/exports/data-export.filters';
 import { Injectable, Logger } from '@nestjs/common';
 import { MailProvider, mailConfig } from '../auth/mail.provider';
 import { PrismaService } from '../prisma/prisma.service';
@@ -159,6 +160,15 @@ export class NotificationEmailService {
               },
             },
             actor: { select: { displayName: true } },
+            dataExport: {
+              select: {
+                createdAt: true,
+                format: true,
+                ticketCount: true,
+                reason: true,
+                filters: true,
+              },
+            },
             recipient: {
               select: {
                 id: true,
@@ -220,6 +230,15 @@ export class NotificationEmailService {
           notification.ticket?.workCycles[0]?.declineCategory ?? null,
         declineSource:
           notification.ticket?.workCycles[0]?.declineSource ?? null,
+        dataExport: notification.dataExport
+          ? {
+              ...notification.dataExport,
+              filters: await describeFilters(
+                this.prisma,
+                notification.dataExport.filters,
+              ),
+            }
+          : null,
       },
       recipient.role,
       {

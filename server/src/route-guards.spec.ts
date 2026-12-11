@@ -31,6 +31,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'POST /auth/forgot-password': 'Sends a reset email; same answer for anyone',
   'POST /auth/resend-activation': 'Sends an activation email; same answer',
   'POST /notifications/unsubscribe': 'Authorized by the signed email token',
+  'GET /privacy': 'The public privacy notice, linked from sign-in',
 };
 
 function files(dir: string, suffix: string): string[] {

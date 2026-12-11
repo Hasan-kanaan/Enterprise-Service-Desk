@@ -44,6 +44,7 @@ const projection = {
   readAt: true,
   watching: true,
   actor: { select: { id: true, displayName: true } },
+  dataExport: { select: { id: true, format: true, ticketCount: true } },
 } as const satisfies Prisma.NotificationSelect;
 
 @Controller('notifications')

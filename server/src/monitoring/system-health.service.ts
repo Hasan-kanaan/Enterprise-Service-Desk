@@ -6,6 +6,7 @@ import { HELP_EMBEDDING_INTERVAL_MS } from '../help/help-embedding.worker';
 import { NOTIFICATION_EMAIL_SWEEP_INTERVAL_MS } from '../notifications/notification-email.config';
 import { AUTO_CLOSE_SWEEP_INTERVAL_MS } from '../tickets/auto-close.scheduler';
 import { TICKET_REMINDER_SWEEP_INTERVAL_MS } from '../tickets/ticket-reminders.config';
+import { DATA_EXPORT_POLL_INTERVAL_MS } from '../privacy/exports/data-export.config';
 import {
   WORKER_NAMES,
   workerRunStates,
@@ -49,6 +50,8 @@ const WORKERS: Record<
     label: 'Document processing (Docling)',
     everyMs: COMPANY_KNOWLEDGE_QUEUE_POLL_INTERVAL_MS,
   },
+  retention: { label: 'Data retention (daily)', everyMs: 24 * 60 * 60 * 1000 },
+  dataExports: { label: 'Data exports', everyMs: DATA_EXPORT_POLL_INTERVAL_MS },
 };
 
 /** A run longer than this is reported as stuck. */
