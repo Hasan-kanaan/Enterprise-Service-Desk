@@ -168,6 +168,7 @@ describe('Ticket ratings (PostgreSQL and HTTP)', () => {
     await get(`/tickets/${ticketId}/rating`, 'employee').expect(200, {
       canRate: false,
       rating: null,
+      visible: true,
     });
     await rate('employee', { score: 5 }).expect(409);
     await resolve();
@@ -181,7 +182,7 @@ describe('Ticket ratings (PostgreSQL and HTTP)', () => {
       }),
     ).toBe(1);
     const body = (await get(`/tickets/${ticketId}/rating`, 'employee')).body;
-    expect(body).toEqual({ canRate: true, rating: null });
+    expect(body).toEqual({ canRate: true, rating: null, visible: true });
   });
 
   it('lets the requester rate, edit and clear the comment on one row', async () => {
@@ -227,9 +228,15 @@ describe('Ticket ratings (PostgreSQL and HTTP)', () => {
       expect(body.rating).toMatchObject({ score: 3, comment: 'Took a while' });
       expect(body.canRate).toBe(who === 'employee');
     }
-    for (const who of ['collaborator', 'outsider', 'otherManager', 'stranger'])
-      await get(`/tickets/${ticketId}/rating`, who).expect(404);
-    for (const who of ['agent', 'manager'])
+    // Staff who only read the ticket learn nothing about the rating.
+    for (const who of ['collaborator', 'outsider', 'otherManager'])
+      await get(`/tickets/${ticketId}/rating`, who).expect(200, {
+        canRate: false,
+        rating: null,
+        visible: false,
+      });
+    await get(`/tickets/${ticketId}/rating`, 'stranger').expect(404);
+    for (const who of ['agent', 'manager', 'outsider'])
       await rate(who, { score: 5 }).expect(403);
     await rate('stranger', { score: 5 }).expect(404);
     await rate('employee', { score: 5 }, 2147483647).expect(404);
@@ -261,6 +268,7 @@ describe('Ticket ratings (PostgreSQL and HTTP)', () => {
     await get(`/tickets/${ticketId}/rating`, 'employee').expect(200, {
       canRate: false,
       rating: null,
+      visible: true,
     });
     await rate('employee', { score: 5 }).expect(409);
     expect(
@@ -280,6 +288,7 @@ describe('Ticket ratings (PostgreSQL and HTTP)', () => {
     await get(`/tickets/${ticketId}/rating`, 'manager').expect(200, {
       canRate: false,
       rating: null,
+      visible: true,
     });
     await rate('employee', { score: 5 }).expect(200);
     expect(await db.ticketRating.count({ where: { ticketId } })).toBe(2);

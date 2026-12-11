@@ -27,7 +27,11 @@ export function encodePresence(announcement: PresenceAnnouncement) {
     t: announcement.ticketId,
     v: announcement.viewers
       .slice(0, MAX_PRESENCE_VIEWERS)
-      .map(({ userId, typing }) => [userId, typing ? 1 : 0]),
+      .map(({ userId, typing, working }) => [
+        userId,
+        typing ? 1 : 0,
+        working ? 1 : 0,
+      ]),
   });
 }
 
@@ -50,14 +54,21 @@ export function parsePresence(
       return null;
     const viewers: PresenceViewer[] = [];
     for (const item of v) {
+      // Two-element entries come from instances older than read-only
+      // viewers, where everyone listed was working.
       if (
         !Array.isArray(item) ||
-        item.length !== 2 ||
+        (item.length !== 2 && item.length !== 3) ||
         !positiveId(item[0]) ||
-        (item[1] !== 0 && item[1] !== 1)
+        (item[1] !== 0 && item[1] !== 1) ||
+        (item.length === 3 && item[2] !== 0 && item[2] !== 1)
       )
         return null;
-      viewers.push({ userId: item[0], typing: item[1] === 1 });
+      viewers.push({
+        userId: item[0],
+        typing: item[1] === 1,
+        working: item.length === 2 || item[2] === 1,
+      });
     }
     return { instanceId: i, ticketId: t, viewers };
   } catch {

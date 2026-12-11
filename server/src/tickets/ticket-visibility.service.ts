@@ -28,6 +28,19 @@ import {
   type TicketSort,
 } from './ticket-list-order';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  ADMIN_READ_ONLY_MESSAGE,
+  isAdminRole,
+  isStaffRole,
+  ticketReadWhere,
+} from './ticket-access';
+
+export {
+  ADMIN_READ_ONLY_MESSAGE,
+  isAdminRole,
+  isStaffRole,
+  ticketReadWhere,
+} from './ticket-access';
 
 export type TicketVisibilityUser = {
   id: number;
@@ -65,6 +78,22 @@ export function endOfBusinessDay(
 ) {
   const today = zonedParts(now, timezone);
   return zonedTime(today.year, today.month, today.day + 1, 0, timezone);
+}
+
+/** Midnight starting a YYYY-MM-DD day (plus offset days), business time. */
+function businessDay(value: string, offset = 0) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) throw new BadRequestException('Dates must be YYYY-MM-DD');
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = zonedTime(
+    year,
+    month,
+    day + offset,
+    0,
+    runtimeSettings().businessTimezone,
+  );
+  if (isNaN(+date)) throw new BadRequestException('Invalid date filter');
+  return date;
 }
 
 /**
@@ -144,26 +173,32 @@ function ratingFilter(
 export class TicketVisibilityService {
   constructor(private readonly prisma: PrismaService) {}
 
-  buildWhere(user: TicketVisibilityUser): Prisma.TicketWhereInput {
-    if (user.role === UserRole.AGENT || user.role === UserRole.MANAGER)
-      return { OR: [{ requesterId: user.id }, this.operationalWhere(user)] };
-    return { requesterId: user.id };
-  }
-
   /** Tickets this person follows as a watcher. */
   watcherWhere(user: TicketVisibilityUser): Prisma.TicketWhereInput {
     return { watchers: { some: { userId: user.id } } };
   }
 
   /**
-   * Read-only access: everything buildWhere allows plus followed tickets.
-   * Use only where nothing is changed; writes keep their own checks.
+   * READ access (lists, lookups, links, history, live updates). Never use it
+   * to decide a change: writes use actWhere or supportWhere and the policy.
    */
   readWhere(user: TicketVisibilityUser): Prisma.TicketWhereInput {
-    return { OR: [this.buildWhere(user), this.watcherWhere(user)] };
+    return ticketReadWhere(user);
   }
 
-  operationalWhere(user: TicketVisibilityUser): Prisma.TicketWhereInput {
+  /** Internal notes: every staff role reads them; employees never do. */
+  notesReadWhere(user: TicketVisibilityUser): Prisma.TicketWhereInput {
+    if (!isStaffRole(user.role))
+      throw new ForbiddenException('Internal notes are for support staff');
+    return this.readWhere(user);
+  }
+
+  /**
+   * Tickets this person may WORK on: the assigned agent, the team lead or a
+   * collaborator; the responsible manager or unclaimed intake for managers.
+   * Administrators act on no one else's ticket.
+   */
+  actWhere(user: TicketVisibilityUser): Prisma.TicketWhereInput {
     switch (user.role) {
       case UserRole.EMPLOYEE:
         return { requesterId: user.id };
@@ -184,9 +219,7 @@ export class TicketVisibilityService {
         };
       case UserRole.SUPER_ADMIN:
       case UserRole.ADMIN:
-        throw new ForbiddenException(
-          'System administration does not grant ticket visibility',
-        );
+        throw new ForbiddenException(ADMIN_READ_ONLY_MESSAGE);
       default:
         throw new ForbiddenException('Unknown service-desk role');
     }
@@ -201,9 +234,15 @@ export class TicketVisibilityService {
     };
   }
 
+  /**
+   * Writing messages and notes: like actWhere, but a manager must be the
+   * responsible one (unclaimed intake is taken first).
+   */
   supportWhere(user: TicketVisibilityUser): Prisma.TicketWhereInput {
-    if (user.role === UserRole.AGENT) return this.operationalWhere(user);
+    if (user.role === UserRole.AGENT) return this.actWhere(user);
     if (user.role === UserRole.MANAGER) return { assignedManagerId: user.id };
+    if (isAdminRole(user.role))
+      throw new ForbiddenException(ADMIN_READ_ONLY_MESSAGE);
     throw new ForbiddenException(
       'Support communication requires current support responsibility',
     );
@@ -215,11 +254,15 @@ export class TicketVisibilityService {
   ): Prisma.TicketWhereInput {
     if (queue === 'requests') return { requesterId: user.id };
     if (queue === 'watching') return this.watcherWhere(user);
-    if (
-      (user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN) &&
-      queue
-    )
-      throw new ForbiddenException('Only the requests queue is available');
+    if (queue === 'all') {
+      if (!isStaffRole(user.role))
+        throw new ForbiddenException('All tickets is for support staff');
+      return {};
+    }
+    if (isAdminRole(user.role) && queue)
+      throw new ForbiddenException(
+        'Administrators have the requests, watching and all-tickets lists',
+      );
     switch (queue) {
       case 'intake':
         return user.role === UserRole.MANAGER
@@ -259,15 +302,38 @@ export class TicketVisibilityService {
   ): Prisma.TicketWhereInput {
     const { search } = listWindow({ ...query, cursor: undefined });
     const reference = Number(query.search?.trim().replace(/^#/, ''));
+    const from = query.createdFrom ? businessDay(query.createdFrom) : undefined;
+    // Inclusive: up to the end of that day.
+    const to = query.createdTo ? businessDay(query.createdTo, 1) : undefined;
+    if (from && to && from >= to)
+      throw new BadRequestException(
+        'The start date must be on or before the end date',
+      );
     return {
       AND: [
         query.queue === 'watching'
           ? this.watcherWhere(user)
-          : query.queue === 'requests' ||
-              (user.role !== UserRole.AGENT && user.role !== UserRole.MANAGER)
-            ? { requesterId: user.id }
-            : this.operationalWhere(user),
+          : query.queue === 'all'
+            ? this.readWhere(user)
+            : query.queue === 'requests' ||
+                (user.role !== UserRole.AGENT && user.role !== UserRole.MANAGER)
+              ? { requesterId: user.id }
+              : this.actWhere(user),
         this.queueWhere(user, query.queue),
+        query.teamId ? { assignedTeamId: query.teamId } : {},
+        query.assignedAgentId ? { assignedAgentId: query.assignedAgentId } : {},
+        query.assignedManagerId
+          ? { assignedManagerId: query.assignedManagerId }
+          : {},
+        query.requesterId ? { requesterId: query.requesterId } : {},
+        from || to
+          ? {
+              createdAt: {
+                ...(from ? { gte: from } : {}),
+                ...(to ? { lt: to } : {}),
+              },
+            }
+          : {},
         query.statuses
           ? { status: { in: parseTicketStatusFilters(query.statuses) } }
           : {},
@@ -332,9 +398,10 @@ export class TicketVisibilityService {
       ],
     };
     const support =
-      (user.role === UserRole.AGENT || user.role === UserRole.MANAGER) &&
+      isStaffRole(user.role) &&
       query.queue !== 'requests' &&
-      query.queue !== 'watching';
+      query.queue !== 'watching' &&
+      (query.queue === 'all' || !isAdminRole(user.role));
     const cutoff = support ? staleCutoff() : null;
     return this.prisma.$transaction(
       async (db) => {
@@ -585,14 +652,15 @@ export class TicketVisibilityService {
           },
         });
 
+        const staff = isStaffRole(user.role);
         const support =
           user.role === UserRole.AGENT || user.role === UserRole.MANAGER
             ? await db.ticket.findFirst({
-                where: { AND: [{ id: ticketId }, this.operationalWhere(user)] },
+                where: { AND: [{ id: ticketId }, this.actWhere(user)] },
                 select: { id: true },
               })
             : null;
-        const requester = support
+        const requester = staff
           ? await db.user.findUnique({
               where: { id: ticket.requesterId },
               select: { status: true },
@@ -641,7 +709,7 @@ export class TicketVisibilityService {
             },
           },
         });
-        const priorityChanges = support
+        const priorityChanges = staff
           ? await db.ticketPriorityChange.findMany({
               where: { ticketId },
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -664,6 +732,8 @@ export class TicketVisibilityService {
             .slice(0, 20)
             .map(presentSubmission),
           ...(requester ? { requesterStatus: requester.status } : {}),
+          /** Staff only: working on it, or reading it. */
+          ...(staff ? { staffAccess: support ? 'WORKING' : 'VIEWING' } : {}),
           approvals: approvals.map(({ approvers, ...approval }) => ({
             ...approval,
             approvers: approvers.map(({ escalatedFrom, ...approver }) => ({
@@ -732,41 +802,30 @@ export class TicketVisibilityService {
           false,
         );
         const loadedCycles = cycles.slice(0, limit);
-        const subtasks =
-          user.role !== UserRole.AGENT && user.role !== UserRole.MANAGER
-            ? []
-            : await db.subtask.findMany({
-                where: {
-                  AND: [
-                    {
-                      ticketId,
-                      createdInCycleId: {
-                        in: loadedCycles.map((cycle) => cycle.id),
-                      },
-                    },
-                    this.buildSubtaskWhere(user),
-                  ],
+        // Staff read every subtask; employees see none.
+        const staff = isStaffRole(user.role);
+        const subtasks = !staff
+          ? []
+          : await db.subtask.findMany({
+              where: {
+                ticketId,
+                createdInCycleId: {
+                  in: loadedCycles.map((cycle) => cycle.id),
                 },
-                take: 26,
-                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-                include: {
-                  assignedAgent: {
-                    select: { id: true, displayName: true },
-                  },
-                  completedBy: {
-                    select: { id: true, displayName: true },
-                  },
+              },
+              take: 26,
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              include: {
+                assignedAgent: {
+                  select: { id: true, displayName: true },
                 },
-              });
+                completedBy: {
+                  select: { id: true, displayName: true },
+                },
+              },
+            });
         const tasksPage = listPage(subtasks, 25);
-        const access =
-          user.role !== UserRole.AGENT && user.role !== UserRole.MANAGER
-            ? 'NONE'
-            : user.role === UserRole.MANAGER
-              ? ticket.assignedManagerId === user.id
-                ? 'ALL'
-                : 'NONE'
-              : 'FILTERED';
+        const access = staff ? 'ALL' : 'NONE';
         return {
           ticketId,
           currentCycleId: latest?.id ?? null,
@@ -800,18 +859,18 @@ export class TicketVisibilityService {
     const { limit, position } = listWindow(query);
     return this.prisma.$transaction(
       async (db) => {
+        if (!isStaffRole(user.role))
+          throw new ForbiddenException(
+            'This role has no support-subtask access',
+          );
         const ticket = await db.ticket.findFirst({
-          where: { AND: [{ id: ticketId }, this.buildWhere(user)] },
+          where: { AND: [{ id: ticketId }, this.readWhere(user)] },
           select: { id: true },
         });
         if (!ticket) throw new NotFoundException('Ticket not found');
         const rows = await db.subtask.findMany({
           where: {
-            AND: [
-              { ticketId, createdInCycleId: cycleId },
-              this.buildSubtaskWhere(user),
-              after(position),
-            ],
+            AND: [{ ticketId, createdInCycleId: cycleId }, after(position)],
           },
           take: limit + 1,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -828,10 +887,6 @@ export class TicketVisibilityService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
-  }
-
-  countVisible(user: TicketVisibilityUser) {
-    return this.prisma.ticket.count({ where: this.buildWhere(user) });
   }
 
   buildSubtaskWhere(user: TicketVisibilityUser): Prisma.SubtaskWhereInput {

@@ -96,7 +96,9 @@ describe('Ticket watchers (PostgreSQL and HTTP)', () => {
     users = {};
     for (const [name, role] of Object.entries({
       employee: UserRole.EMPLOYEE,
-      boss: UserRole.MANAGER,
+      // An employee: staff roles read every ticket anyway, so only an
+      // employee shows what following alone grants.
+      boss: UserRole.EMPLOYEE,
       colleague: UserRole.EMPLOYEE,
       stranger: UserRole.EMPLOYEE,
       manager: UserRole.MANAGER,

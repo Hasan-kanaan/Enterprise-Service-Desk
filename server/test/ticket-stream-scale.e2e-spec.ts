@@ -298,11 +298,12 @@ describe('Ticket stream scale (isolated PostgreSQL)', () => {
       .send({ expectedCycleId: cycles[60].id })
       .expect(200);
   });
-  it('preserves employee, collaborator and operational exclusion boundaries on every page', async () => {
+  it('keeps other employees out of every page and lets staff read them all', async () => {
     await get(`/tickets/${ticketId}/messages`, 'other').expect(404);
     await get(`/tickets/${ticketId}/internal-notes`, 'employee').expect(403);
-    await get(`/tickets/${ticketId}/messages`, 'admin').expect(404);
-    await get(`/tickets/${ticketId}/internal-notes`, 'admin').expect(403);
+    // Admins read every page, notes included.
+    await get(`/tickets/${ticketId}/messages`, 'admin').expect(200);
+    await get(`/tickets/${ticketId}/internal-notes`, 'admin').expect(200);
     await get(`/tickets/${ticketId}/internal-notes`, 'collaborator').expect(
       200,
     );
@@ -310,14 +311,15 @@ describe('Ticket stream scale (isolated PostgreSQL)', () => {
       where: { ticketId, createdInCycleId: cycles[60].id },
       data: { assignedAgentId: null },
     });
-    await get(`/tickets/${ticketId}/history`, 'collaborator').expect(404);
+    // The former collaborator keeps reading, as any agent does.
+    await get(`/tickets/${ticketId}/history`, 'collaborator').expect(200);
     await get(`/tickets/${ticketId}/internal-notes`, 'collaborator').expect(
-      404,
+      200,
     );
     await get(
       `/tickets/${ticketId}/history/${cycles[0].id}/subtasks`,
       'collaborator',
-    ).expect(404);
+    ).expect(200);
   });
   it('bounds cycles and shared subtasks, retains original/reopen/auto-close history and independent continuation', async () => {
     let cursor: string | null = null;

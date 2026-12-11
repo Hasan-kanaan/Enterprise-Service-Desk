@@ -463,7 +463,8 @@ describe('Service desk configuration (focused PostgreSQL and HTTP)', () => {
         {},
       ).expect(409);
       await del(agentPath).expect(200);
-      await get(`/tickets/${owned.id}`, 'admin').expect(404);
+      // Admins read tickets; their own default list is still their requests.
+      await get(`/tickets/${owned.id}`, 'admin').expect(200);
       const ownRequests = await get('/tickets', 'superAdmin').expect(200);
       expect(ownRequests.body.items).toEqual([]);
     } finally {

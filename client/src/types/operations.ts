@@ -70,7 +70,7 @@ export type SupportHistory = {
   currentCycleId: number | null
   hasMore: boolean
   nextCursor: string | null
-  subtasksAccess: 'NONE' | 'FILTERED' | 'ALL'
+  subtasksAccess: 'NONE' | 'ALL'
   cycles: SupportCycle[]
 }
 export type BoardSpecialty = { name: string; matches: boolean }

@@ -15,7 +15,8 @@ export function communicationFixture() {
     fail(status) {
       failure = status
     },
-    respond(request, ticket, cycle, user, canRead, support) {
+    /** reader: staff who only read the ticket (notes yes, posting no). */
+    respond(request, ticket, cycle, user, canRead, support, reader = false) {
       const match = new URL(request.url).pathname.match(
         /^\/tickets\/(\d+)\/(messages|internal-notes)(?:\/(\d+))?(?:\/attachments\/(\d+))?$/,
       )
@@ -23,7 +24,7 @@ export function communicationFixture() {
       if (!canRead) return [404, { message: 'Not found' }]
       cycles.set(cycle.id, { ...cycle, ticketId: ticket.id })
       const kind = match[2]
-      if (kind === 'internal-notes' && !support)
+      if (kind === 'internal-notes' && !support && !reader)
         return [403, { message: 'Forbidden' }]
       const canPost =
         !['RESOLVED', 'CLOSED', 'CANCELLED'].includes(ticket.status) &&

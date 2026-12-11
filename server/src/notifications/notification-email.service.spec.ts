@@ -42,6 +42,7 @@ describe('NotificationEmailService', () => {
   const findPreference = jest.fn();
   const updateMany = jest.fn();
   const sendNotification = jest.fn();
+  const ticketCount = jest.fn();
   const prisma = {
     $transaction: (fn: (db: unknown) => unknown) =>
       fn({
@@ -50,6 +51,7 @@ describe('NotificationEmailService', () => {
       }),
     notificationEmail: { findUnique, updateMany },
     notificationPreference: { findUnique: findPreference },
+    ticket: { count: ticketCount },
   } as unknown as PrismaService;
   const service = new NotificationEmailService(prisma, {
     sendNotification,
@@ -61,6 +63,7 @@ describe('NotificationEmailService', () => {
     findUnique.mockResolvedValue(row());
     findPreference.mockResolvedValue(null);
     sendNotification.mockResolvedValue(undefined);
+    ticketCount.mockResolvedValue(1);
   });
 
   it('claims due rows with a lease before sending', async () => {
@@ -124,6 +127,16 @@ describe('NotificationEmailService', () => {
   ])('skips without sending when %s', async (_label, value, preference) => {
     findUnique.mockResolvedValue(value);
     findPreference.mockResolvedValue(preference);
+    expect((await service.runBatch(now)).skipped).toBe(1);
+    expect(sendNotification).not.toHaveBeenCalled();
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 7, status: 'PENDING' },
+      data: expect.objectContaining({ status: 'SKIPPED' }) as object,
+    });
+  });
+
+  it('skips a ticket email for someone who can no longer read the ticket', async () => {
+    ticketCount.mockResolvedValue(0);
     expect((await service.runBatch(now)).skipped).toBe(1);
     expect(sendNotification).not.toHaveBeenCalled();
     expect(updateMany).toHaveBeenCalledWith({

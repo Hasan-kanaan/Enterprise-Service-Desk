@@ -632,8 +632,10 @@ describe('Organization maintenance (focused PostgreSQL and HTTP)', () => {
       'admin',
       {},
     ).expect(409);
-    await get(`/tickets/${owned.id}`, 'admin').expect(404);
-    await get(`/tickets/${owned.id}`, 'lead').expect(404);
+    // Readable by every staff role, but leading the team again gives no work.
+    await get(`/tickets/${owned.id}`, 'admin').expect(200);
+    const lead = await get(`/tickets/${owned.id}`, 'lead').expect(200);
+    expect((lead.body as { staffAccess?: string }).staffAccess).toBe('VIEWING');
     await reactivate('teams', teamA.id).expect(201);
     expect(
       (await db.team.findUniqueOrThrow({ where: { id: teamA.id } })).teamLeadId,

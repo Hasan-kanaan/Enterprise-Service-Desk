@@ -93,7 +93,9 @@ let refreshCount = 0,
   loggedIn = true,
   conflict = false,
   failure = false,
-  forbidden = false
+  forbidden = false,
+  // Turned on for the all-tickets step: every staff role reads every ticket.
+  readAll = false
 const options = {
   categories: [{ id: 4, name: 'Network' }],
   regions: [{ id: 2, name: 'Beirut' }],
@@ -210,6 +212,8 @@ const subtasks = [
 const terminal = (t) => ['RESOLVED', 'CLOSED', 'CANCELLED'].includes(t.status)
 const leads = (team) => user.role === 'AGENT' && user.id === 32 && team === 8
 const owned = (t) => user.role === 'MANAGER' && t.assignedManagerId === user.id
+const staffRole = () => ['AGENT', 'MANAGER', 'ADMIN', 'SUPER_ADMIN'].includes(user.role)
+const readable = (t) => (readAll && staffRole()) || visible(t)
 const visible = (t) =>
   user.role === 'MANAGER'
     ? owned(t) || (t.status === 'NEW' && t.assignedManagerId === null)
@@ -311,6 +315,12 @@ function response(request) {
     return [200, { items: rows.slice((page - 1) * 25, page * 25), page, pageSize: 25, hasMore: rows.length > page * 25 }]
   }
   if (path === '/ticket-options') return [200, options]
+  if (path === '/ticket-options/teams') return [200, teams.map(({ id, name }) => ({ id, name }))]
+  if (path === '/ticket-options/people') {
+    const id = Number(url.searchParams.get('id'))
+    const search = (url.searchParams.get('search') ?? '').toLowerCase()
+    return [200, people.filter((p) => (id ? p.id === id : search.length >= 2 && p.displayName.toLowerCase().includes(search)))]
+  }
   if (path === '/ticket-workspace')
     return [
       200,
@@ -340,7 +350,7 @@ function response(request) {
     const incident = id === 142
     return [200, {
       links: incident ? [{ id: 1, kind: 'CAUSES', ticket: { id: 143, title: 'Affected printer', status: 'IN_PROGRESS' }, canRemove: true, createdAt: '2026-09-22T08:00:00.000Z' }] : [],
-      canLink: true,
+      canLink: !readAll || visible(tickets.find((t) => t.id === id)),
       incident: { affected: incident ? 1 : 0, resolvable: incident ? 1 : 0 },
     }]
   }
@@ -378,6 +388,10 @@ function response(request) {
   if (path === '/tickets' && request.method === 'GET') {
     lastTicketList = url.searchParams
     const queue = url.searchParams.get('queue')
+    if (queue === 'all') {
+      const filters = [['teamId', 'assignedTeamId'], ['assignedAgentId', 'assignedAgentId'], ['assignedManagerId', 'assignedManagerId'], ['requesterId', 'requesterId']]
+      return [200, pageFixture(tickets.filter((t) => filters.every(([param, field]) => !url.searchParams.has(param) || t[field] === Number(url.searchParams.get(param)))), url)]
+    }
     const rows = tickets.filter(visible).map(t => ({ ...t, stale: !terminal(t), isCurrentCollaborator: user.role === 'AGENT' && !terminal(t) && subtasks.some(s => s.ticketId === t.id && s.assignedAgentId === user.id && s.createdInCycleId === history[t.id][0].id) }))
     return [200, pageFixture(rows.filter(t => queue === 'intake' ? t.status === 'NEW' && t.assignedManagerId === null : queue === 'team' ? leads(t.assignedTeamId) : queue === 'primary' ? t.assignedAgentId === user.id : queue === 'collaboration' ? t.isCurrentCollaborator : user.role === 'MANAGER' ? owned(t) : t.assignedAgentId === user.id || t.isCurrentCollaborator), url)]
   }
@@ -461,14 +475,15 @@ function response(request) {
   if (cycleTasks) return [200, pageFixture(subtasks.filter(s => s.ticketId === Number(cycleTasks[1]) && s.createdInCycleId === Number(cycleTasks[2]) && taskVisible(s)).map(taskView), url)]
   const communicationTicket = tickets.find(t => t.id === Number(path.split('/')[2]))
   if (communicationTicket && /\/(messages|internal-notes)/.test(path))
-    return communication.respond(request, communicationTicket, history[communicationTicket.id][0], user, visible(communicationTicket), user.role === 'AGENT' || owned(communicationTicket))
+    return communication.respond(request, communicationTicket, history[communicationTicket.id][0], user, readable(communicationTicket), visible(communicationTicket) && (user.role === 'AGENT' || owned(communicationTicket)), readAll && staffRole())
   const match = path.match(
     /^\/(?:ticket-workspace\/)?tickets\/(\d+)(?:\/(history|manager|assignment|status|reopen|subtasks))?$/,
   )
   if (match) {
     const t = tickets.find((t) => t.id === Number(match[1]))
-    if (!t || !visible(t)) return [404, { message: 'Ticket not found' }]
-    const p = permissions(t)
+    if (!t || !readable(t)) return [404, { message: 'Ticket not found' }]
+    const viewing = !visible(t)
+    const p = viewing ? { edit: false, take: false, transfer: false, assignTeam: false, assignAgent: false, createSubtask: false, reopen: false, setPriority: false, decline: false, statuses: [] } : permissions(t)
     if (path.startsWith('/ticket-workspace/'))
       return [
         200,
@@ -488,12 +503,12 @@ function response(request) {
       const page = historyFixture(history[t.id], url)
       const cycleIds = page.cycles.map(c => c.id)
       const taskPage = pageFixture(subtasks.filter(s => s.ticketId === t.id && cycleIds.includes(s.createdInCycleId) && taskVisible(s)), new URL('http://fixture/'))
-      return [200, { ticketId: t.id, currentCycleId: history[t.id][0].id, subtasksAccess: owned(t) ? 'ALL' : user.role === 'MANAGER' ? 'NONE' : 'FILTERED', ...page, cycles: page.cycles.map(c => ({ ...c, ownership: c.isEnded ? c.ownership : { ...owners(t), basis: 'CURRENT', capturedAt: null }, subtasks: taskPage.items.filter(s => s.createdInCycleId === c.id).map(taskView), subtasksHasMore: taskPage.hasMore, subtasksNextCursor: taskPage.nextCursor })) }]
+      return [200, { ticketId: t.id, currentCycleId: history[t.id][0].id, subtasksAccess: 'ALL', ...page, cycles: page.cycles.map(c => ({ ...c, ownership: c.isEnded ? c.ownership : { ...owners(t), basis: 'CURRENT', capturedAt: null }, subtasks: taskPage.items.filter(s => s.createdInCycleId === c.id).map(taskView), subtasksHasMore: taskPage.hasMore, subtasksNextCursor: taskPage.nextCursor })) }]
     }
     if (request.method === 'GET')
       return [
         200,
-        { ...t, ownership: owners(t), currentCycle: history[t.id][0] },
+        { ...t, ownership: owners(t), currentCycle: history[t.id][0], staffAccess: viewing ? 'VIEWING' : 'WORKING' },
       ]
     mutations.push({ path, body })
     if (conflict) {
@@ -1338,6 +1353,31 @@ try {
   loggedIn = false
   await revalidatePage(evaluate)
   await waitText('Welcome back')
+  // All tickets: an agent reads a ticket they don't work, read-only.
+  readAll = true
+  user = { ...user, id: 31, displayName: 'Ali', role: 'AGENT' }
+  loggedIn = true
+  await navigate('/work/all')
+  await waitText('Private infrastructure issue')
+  await waitText('Owned network issue')
+  await evaluate(`(() => { const s = document.querySelector('select[aria-label="Filter by team"]'); s.value = '9'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
+  await until(() => Promise.resolve(lastTicketList?.get('teamId') === '9'), 'team filter sent')
+  const unworked = tickets.find((t) => !visible(t))
+  assert.ok(unworked, 'a ticket Ali does not work')
+  await navigate(`/work/tickets/${unworked.id}`)
+  await waitText('You can view this ticket. Only the people working on it can change it.')
+  await waitText('Previous tickets of this requester')
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Change status')"), false)
+  // Admins: the same list and ticket, read-only, under /admin.
+  user = { ...user, id: 1, displayName: 'Admin', role: 'ADMIN' }
+  await navigate('/admin/tickets')
+  await waitText('Every ticket in the service desk, read-only.')
+  await waitText('Private infrastructure issue')
+  await navigate(`/admin/tickets/${unworked.id}`)
+  await waitText('Administrators can read tickets but not change them.')
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Change status')"), false)
+  console.log('PASS: all-tickets list with filters; agent and admin read-only ticket pages')
+  readAll = false
   user = { ...user, role: 'ADMIN' }
   loggedIn = true
   const before = requests.length

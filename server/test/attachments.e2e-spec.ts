@@ -284,9 +284,10 @@ describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
     });
     expect(file).not.toHaveProperty('storageKey');
     expect((await download(file.id).expect(200)).text).toBe('original');
-    for (const who of ['outsider', 'agent', 'admin', 'superAdmin'])
-      await download(file.id, who).expect(404);
-    await download(file.id, 'manager').expect(200); // Existing shared NEW intake visibility.
+    await download(file.id, 'outsider').expect(404);
+    // Every staff role reads ticket files.
+    for (const who of ['agent', 'admin', 'superAdmin', 'manager'])
+      await download(file.id, who).expect(200);
     for (const method of ['delete', 'patch', 'post'] as const)
       await request(app.getHttpServer())
         [method](`/tickets/${created.body.id}/attachments/${file.id}`)
@@ -331,15 +332,20 @@ describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
     });
   });
 
-  it('enforces current message attachment visibility including collaborator completion and access loss', async () => {
+  it('lets every staff role read message files and keeps them from other employees', async () => {
     const message = (await upload().expect(201)).body;
     const file = message.attachments[0];
     for (const who of ['employee', 'manager', 'agent', 'lead', 'collaborator'])
       await download(file.id, who).expect(200);
-    for (const who of ['second', 'historical', 'outsider', 'nextManager'])
-      await download(file.id, who).expect(404);
-    for (const who of ['admin', 'superAdmin'])
-      await download(file.id, who).expect(404);
+    await download(file.id, 'outsider').expect(404);
+    for (const who of [
+      'second',
+      'historical',
+      'nextManager',
+      'admin',
+      'superAdmin',
+    ])
+      await download(file.id, who).expect(200);
     await db.subtask.update({
       where: { id: subtaskId },
       data: { status: 'COMPLETED' },
@@ -349,10 +355,11 @@ describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
       where: { id: subtaskId },
       data: { assignedAgentId: users.second.id },
     });
-    await download(file.id, 'collaborator').expect(404);
+    // Losing the work keeps read access, as for any agent.
+    await download(file.id, 'collaborator').expect(200);
     await download(file.id, 'second').expect(200);
     await assign(null).expect(200);
-    await download(file.id, 'agent').expect(404);
+    await download(file.id, 'agent').expect(200);
     const support = (await upload('manager').expect(201)).body;
     await download(support.attachments[0].id, 'employee').expect(200);
   });
@@ -366,9 +373,7 @@ describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
       for (const who of ['manager', 'lead', 'collaborator'])
         await remove(record.id, who, kind, file.id).expect(403);
       for (const who of ['admin', 'superAdmin'])
-        await remove(record.id, who, kind, file.id).expect(
-          kind === 'messages' ? 404 : 403,
-        );
+        await remove(record.id, who, kind, file.id).expect(403);
       if (kind === 'internal-notes') {
         await download(file.id, 'employee').expect(404);
         await remove(record.id, 'employee', kind, file.id).expect(403);
@@ -413,11 +418,7 @@ describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
         'admin',
         'superAdmin',
       ])
-        await remove(record.id, who, kind).expect(
-          kind === 'messages' && ['admin', 'superAdmin'].includes(who)
-            ? 404
-            : 403,
-        );
+        await remove(record.id, who, kind).expect(403);
       const first = await remove(record.id, 'agent', kind).expect(200);
       expect(first.body.content).toBeNull();
       expect(first.body.author.id).toBe(users.agent.id);
@@ -578,7 +579,8 @@ describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
           expectedCycleId: cycleId,
         }).expect(409);
       }
-      await download(record.attachments[0].id, 'collaborator').expect(404);
+      // The finished collaborator still reads it, like any agent.
+      await download(record.attachments[0].id, 'collaborator').expect(200);
       if (terminal !== 'CANCELLED') {
         await reopen('employee').expect(201);
         cycleId = (
@@ -606,20 +608,21 @@ describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
     },
   );
 
-  it('rejects deletion after current author access disappears', async () => {
+  it('refuses deletion after current author access disappears', async () => {
     const record = (await upload('collaborator').expect(201)).body;
     await db.subtask.update({
       where: { id: subtaskId },
       data: { assignedAgentId: null },
     });
-    await remove(record.id, 'collaborator').expect(404);
+    // Readable but no longer theirs: refused, not hidden.
+    await remove(record.id, 'collaborator').expect(403);
     await remove(
       record.id,
       'collaborator',
       'messages',
       record.attachments[0].id,
-    ).expect(404);
-    await download(record.attachments[0].id, 'collaborator').expect(404);
+    ).expect(403);
+    await download(record.attachments[0].id, 'collaborator').expect(200);
   });
 
   it('accepts private MP4/WebM evidence and retains download authorization and headers', async () => {
@@ -649,11 +652,12 @@ describe('Attachments and author soft deletion (PostgreSQL and HTTP)', () => {
       expect(response.headers['x-content-type-options']).toBe('nosniff');
       expect(response.headers['content-disposition']).toContain('attachment;');
       expect(response.headers['content-security-policy']).toContain('sandbox');
-      for (const who of ['outsider', 'admin', 'superAdmin', 'historical'])
-        await download(id, who).expect(404);
+      await download(id, 'outsider').expect(404);
+      for (const who of ['admin', 'superAdmin', 'historical'])
+        await download(id, who).expect(200);
       await download(id, 'agent').expect(200);
       await assign(null).expect(200);
-      await download(id, 'agent').expect(404);
+      await download(id, 'agent').expect(200);
       await assign('agent').expect(200);
     }
   });

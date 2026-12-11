@@ -242,7 +242,8 @@ describe('Universal requester and identity lifecycle (PostgreSQL/HTTP)', () => {
       }
       if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
         await get('/tickets?queue=intake', role).expect(403);
-        await get(`/tickets/${id}/internal-notes`, role).expect(403);
+        // Admins read internal notes (every staff role does), never write.
+        await get(`/tickets/${id}/internal-notes`, role).expect(200);
         await get(`/tickets/${id}/subtasks`, role).expect(403);
         await patch(`/tickets/${id}/manager`, role, {
           assignedManagerId: people.MANAGER.id,
@@ -300,13 +301,22 @@ describe('Universal requester and identity lifecycle (PostgreSQL/HTTP)', () => {
     },
   );
 
-  it('administrators cannot read other requests; requester-only Agents cannot read internal notes or support context', async () => {
+  it('administrators read other requests without acting; a requesting Agent reads its notes but gets no support actions', async () => {
     const id = (await create('EMPLOYEE').expect(201)).body.id;
-    for (const role of ['ADMIN', 'SUPER_ADMIN'])
-      await get(`/tickets/${id}`, role).expect(404);
+    for (const role of ['ADMIN', 'SUPER_ADMIN']) {
+      await get(`/tickets/${id}`, role).expect(200);
+      await post(`/tickets/${id}/cancel`, role).expect(403);
+    }
     const own = (await create('AGENT').expect(201)).body.id;
-    await get(`/tickets/${own}/internal-notes`, 'AGENT').expect(404);
-    await get(`/ticket-workspace/tickets/${own}`, 'AGENT').expect(404);
+    // Internal notes are for every staff role, on their own requests too.
+    await get(`/tickets/${own}/internal-notes`, 'AGENT').expect(200);
+    const workspace = await get(
+      `/ticket-workspace/tickets/${own}`,
+      'AGENT',
+    ).expect(200);
+    expect(
+      (workspace.body as { permissions: Record<string, unknown> }).permissions,
+    ).toMatchObject({ take: false, statuses: [] }); // edit stays: requesters edit their own new tickets
   });
 
   it('inactive requester is a support warning only', async () => {

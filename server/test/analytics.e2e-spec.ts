@@ -516,13 +516,15 @@ describe('Manager operational analytics (PostgreSQL / HTTP)', () => {
       .set('Authorization', 'Bearer invalid-token')
       .expect(401);
   });
-  it('retains existing backend detail/list authority even for managed Team tickets', async () => {
+  it('lets a manager read managed Team tickets without putting them in their work list', async () => {
     await get(`/tickets/${ids[0]}`).expect(200); // shared intake
-    await get(`/tickets/${ids[2]}`).expect(404); // managed Team grants no visibility
+    // Every manager reads every ticket; managing the Team adds no work.
+    const read = await get(`/tickets/${ids[2]}`).expect(200);
+    expect((read.body as { staffAccess?: string }).staffAccess).toBe('VIEWING');
     await get(`/tickets/${ids[2]}`, 'other').expect(200);
     const result = await get(`/tickets?search=${prefix}`).expect(200);
     expect(JSON.stringify(result.body)).not.toContain(`${prefix}-PRIVATE-2`);
-    await get(`/tickets/${ids[2]}/history`).expect(404);
+    await get(`/tickets/${ids[2]}/history`).expect(200);
   });
   it('counts exact statuses and creation range boundaries [from,to)', () => {
     expect(data.current.open - baseline.current.open).toBe(5);

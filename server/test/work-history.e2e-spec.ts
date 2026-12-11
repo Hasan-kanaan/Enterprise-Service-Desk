@@ -194,7 +194,7 @@ describe('My Work History (PostgreSQL and HTTP)', () => {
     });
     await get(`/tickets/${ticketId}`).expect(200);
   });
-  it('retains completed collaborator work without restoring parent, communication or attachment access', async () => {
+  it('retains completed collaborator work; the parent stays readable like every ticket, never writable', async () => {
     const before = await db.notification.count();
     const { body } = await history('collaborator').expect(200);
     expect(body.items).toHaveLength(1);
@@ -204,7 +204,7 @@ describe('My Work History (PostgreSQL and HTTP)', () => {
       subtaskTitle: 'Completed VPN check',
       subtaskStatus: 'COMPLETED',
       contributions: ['COMPLETED_SUBTASK'],
-      canOpenTicket: false,
+      canOpenTicket: true,
     });
     expect(Object.keys(body.items[0]).sort()).toEqual(
       [
@@ -232,7 +232,9 @@ describe('My Work History (PostgreSQL and HTTP)', () => {
       '/attachments',
       '/history',
     ])
-      await get(`/tickets/${ticketId}${suffix}`, 'collaborator').expect(404);
+      await get(`/tickets/${ticketId}${suffix}`, 'collaborator').expect(200);
+    const detail = await get(`/tickets/${ticketId}`, 'collaborator');
+    expect(detail.body.staffAccess).toBe('VIEWING');
     expect(await db.notification.count()).toBe(before);
   });
   it.each(['member', 'lead', 'reassigned', 'otherManager'])(
@@ -307,7 +309,7 @@ describe('My Work History (PostgreSQL and HTTP)', () => {
     });
     expect(
       (await history('collaborator').expect(200)).body.items[0],
-    ).toMatchObject({ id: taskId, outcome: null, canOpenTicket: false });
+    ).toMatchObject({ id: taskId, outcome: null, canOpenTicket: true });
     expect((await history().expect(200)).body.items).toEqual([]);
     await db.subtask.update({
       where: { id: taskId },
@@ -394,16 +396,17 @@ describe('My Work History (PostgreSQL and HTTP)', () => {
       (await history('manager').expect(200)).body.items[0].contributions,
     ).toEqual(['RESPONSIBLE_MANAGER', 'CLOSED_WORK']);
   });
-  it('loss of current responsibility keeps personal history without detail access', async () => {
+  it('loss of current responsibility keeps personal history and read-only detail access', async () => {
     await db.ticket.update({
       where: { id: ticketId },
       data: { assignedAgentId: null, assignedManagerId: users.otherManager.id },
     });
     for (const who of ['agent', 'manager']) {
       expect((await history(who).expect(200)).body.items[0].canOpenTicket).toBe(
-        false,
+        true,
       );
-      await get(`/tickets/${ticketId}`, who).expect(404);
+      const detail = await get(`/tickets/${ticketId}`, who).expect(200);
+      expect(detail.body.staffAccess).toBe('VIEWING');
     }
   });
   it.each(['agent', 'manager', 'collaborator'])(
@@ -440,9 +443,8 @@ describe('My Work History (PostgreSQL and HTTP)', () => {
           return row;
         }),
       ).toEqual(before);
-      expect(
-        after.every((row) => row.canOpenTicket === (who === 'manager')),
-      ).toBe(true);
+      // Every staff role reads the ticket, responsible or not.
+      expect(after.every((row) => row.canOpenTicket)).toBe(true);
       const ticket = await db.ticket.findUniqueOrThrow({
         where: { id: ticketId },
       });

@@ -238,30 +238,35 @@ describe('Ticket links, duplicates and major incidents (PostgreSQL and HTTP)', (
     ).toBe('CLOSED');
   });
 
-  it('lets only people working a ticket link it, to tickets they can see', async () => {
+  it('lets only people working a ticket link it, to any ticket they can read', async () => {
     const mine = await ticket();
     const theirs = await ticket({ agent: 'agent2' });
-    // agent2 is on the team but not on this ticket: it is not theirs to see.
-    await link('agent2', mine, 'RELATED', theirs).expect(404);
-    // agent cannot see agent2's ticket.
-    const hidden = await link('agent', mine, 'RELATED', theirs).expect(404);
+    // agent2 reads this ticket (every agent does) but doesn't work it.
+    await link('agent2', mine, 'RELATED', theirs).expect(403);
+    // A ticket nobody can read (here: none at all) is not found.
+    const hidden = await link('agent', mine, 'RELATED', 2147483647).expect(404);
     expect((hidden.body as unknown as { message: string }).message).toContain(
-      `#${theirs}`,
+      '#2147483647',
     );
     // They can see their own requests, but do not work them.
     await link('employee', mine, 'RELATED', theirs).expect(403);
     await link('employee', mine, 'RELATED', mine).expect(400);
-    // The team lead sees both and may link them; either side's worker may unlink.
-    await link('lead', mine, 'RELATED', theirs).expect(201);
+    // The other ticket only has to be readable: agent links to agent2's.
+    await link('agent', mine, 'RELATED', theirs).expect(201);
     const view = await links('agent', mine);
     expect(view.links).toEqual([
       expect.objectContaining({
         kind: 'RELATED',
-        ticket: { id: theirs },
+        ticket: expect.objectContaining({ id: theirs }) as unknown,
         canRemove: true,
       }),
     ]);
     expect(view.canLink).toBe(true);
+    // Other employees still can't read either ticket's links.
+    await http()
+      .get(`/tickets/${theirs}/links`)
+      .set('Authorization', bearer('employee2'))
+      .expect(404);
     await http()
       .delete(`/tickets/${mine}/links/${view.links[0].id}`)
       .set('Authorization', bearer('agent'))
@@ -280,8 +285,8 @@ describe('Ticket links, duplicates and major incidents (PostgreSQL and HTTP)', (
     // From the incident's side, and from an affected ticket's side.
     await link('manager', incident, 'CAUSES', working).expect(201);
     await link('manager', incident, 'CAUSES', fresh).expect(201);
-    await link('agent2', waiting, 'CAUSED_BY', incident).expect(404); // agent2 cannot see the incident
-    await link('lead', waiting, 'CAUSED_BY', incident).expect(201);
+    // agent2 works the affected ticket and can read the incident.
+    await link('agent2', waiting, 'CAUSED_BY', incident).expect(201);
     // One incident per ticket, and no incident inside an incident.
     await link('manager', unrelated, 'CAUSED_BY', working).expect(409);
     await link('manager', working, 'CAUSED_BY', unrelated).expect(409);

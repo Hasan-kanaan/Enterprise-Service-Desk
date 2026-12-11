@@ -26,6 +26,7 @@ import {
   type SocketIdentity,
 } from '../../security/socket-identity';
 import { TicketVisibilityService } from '../ticket-visibility.service';
+import { isStaffRole } from '../ticket-access';
 import {
   TICKET_PRESENCE_CHANNEL,
   encodePresence,
@@ -46,10 +47,18 @@ const TICK_MS = 1000;
 const HEARTBEAT_MS = 15_000;
 const MIN_TYPING_INTERVAL_MS = 500;
 
-type Access = 'none' | 'viewer' | 'staff';
+/** viewer: an employee reading it; reading/working: staff. */
+type Access = 'none' | 'viewer' | 'reading' | 'working';
+const isStaffAccess = (access: Access) =>
+  access === 'reading' || access === 'working';
 export type TicketPresencePayload = {
   ticketId: number;
-  viewers: { id: number; displayName: string; typing: boolean }[];
+  viewers: {
+    id: number;
+    displayName: string;
+    typing: boolean;
+    working: boolean;
+  }[];
 };
 
 type SocketData = { identity?: SocketIdentity; lastTypingAt?: number };
@@ -79,8 +88,9 @@ function ticketIdFrom(body: unknown) {
  * Live ticket pages. A page joins its ticket's room after the server checks it
  * can read the ticket; every committed change then sends a content-free
  * "ticket:changed" so the page refetches through the normal REST checks.
- * Agents and managers working the ticket also see each other's presence and
- * typing. Employees and read-only watchers get updates but never presence.
+ * Staff (agents, managers, administrators) see who else on the staff side
+ * has it open, as working or viewing; only working staff can show typing.
+ * Employees and watchers get updates but never presence.
  */
 @WebSocketGateway({
   namespace: TICKETS_NAMESPACE,
@@ -155,11 +165,12 @@ export class TicketLiveGateway
       socket.id,
       ticketId,
       identity.userId,
-      access === 'staff',
+      isStaffAccess(access),
+      access === 'working',
     );
     this.sent.delete(ticketId);
     await this.refreshPresence(ticketId);
-    return { ok: true, presence: access === 'staff' };
+    return { ok: true, presence: isStaffAccess(access) };
   }
 
   @SubscribeMessage('ticket:leave')
@@ -180,7 +191,7 @@ export class TicketLiveGateway
     @MessageBody() body: unknown,
   ) {
     const ticketId = ticketIdFrom(body);
-    if (!ticketId || !this.presence.isStaff(socket.id, ticketId)) return;
+    if (!ticketId || !this.presence.isWorking(socket.id, ticketId)) return;
     const typing = (body as { typing?: unknown }).typing === true;
     const now = Date.now();
     if (
@@ -260,7 +271,13 @@ export class TicketLiveGateway
       if (access === 'none') {
         await socket.leave(room(ticketId));
         this.presence.leave(socket.id, ticketId);
-      } else this.presence.setStaff(socket.id, ticketId, access === 'staff');
+      } else
+        this.presence.setStaff(
+          socket.id,
+          ticketId,
+          isStaffAccess(access),
+          access === 'working',
+        );
     }
     await this.refreshPresence(ticketId);
   }
@@ -277,15 +294,17 @@ export class TicketLiveGateway
         select: { id: true },
       });
       if (!readable) return 'none';
+      if (!isStaffRole(user.role)) return 'viewer';
+      // Administrators only ever read.
       if (user.role !== UserRole.AGENT && user.role !== UserRole.MANAGER)
-        return 'viewer';
+        return 'reading';
       const working = await this.prisma.ticket.findFirst({
         where: {
-          AND: [{ id: ticketId }, this.visibility.operationalWhere(user)],
+          AND: [{ id: ticketId }, this.visibility.actWhere(user)],
         },
         select: { id: true },
       });
-      return working ? 'staff' : 'viewer';
+      return working ? 'working' : 'reading';
     } catch (error) {
       if (error instanceof ForbiddenException) return 'none';
       throw error;
@@ -340,9 +359,16 @@ export class TicketLiveGateway
       const names = new Map(users.map((user) => [user.id, user.displayName]));
       const payload: TicketPresencePayload = {
         ticketId,
-        viewers: viewers.flatMap(({ userId, typing }) =>
+        viewers: viewers.flatMap(({ userId, typing, working }) =>
           names.has(userId)
-            ? [{ id: userId, displayName: names.get(userId)!, typing }]
+            ? [
+                {
+                  id: userId,
+                  displayName: names.get(userId)!,
+                  typing,
+                  working,
+                },
+              ]
             : [],
         ),
       };

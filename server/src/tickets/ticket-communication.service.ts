@@ -22,6 +22,11 @@ import {
   operationalStatuses,
 } from '../prisma/transactions';
 import { TicketVisibilityService } from './ticket-visibility.service';
+import {
+  ADMIN_READ_ONLY_MESSAGE,
+  isAdminRole,
+  isStaffRole,
+} from './ticket-access';
 import { TicketAuthorizationUser } from './ticket-authorization.types';
 import {
   notify,
@@ -87,9 +92,10 @@ export class TicketCommunicationService {
     user: TicketAuthorizationUser,
     kind: CommunicationKind,
   ) {
+    // Reading: every staff role reads notes; posting needs support work.
     const where =
       kind === 'internal-notes'
-        ? this.visibility.supportWhere(user)
+        ? this.visibility.notesReadWhere(user)
         : this.visibility.readWhere(user);
     const ticket = await db.ticket.findFirst({
       where: { AND: [{ id: ticketId }, where] },
@@ -106,15 +112,17 @@ export class TicketCommunicationService {
             select: { id: true },
           }))
         : false;
+    const participant =
+      support || (kind === 'messages' && ticket.requesterId === user.id);
     const canPost =
       !!cycle &&
       cycle.outcome === null &&
       operationalStatuses.includes(
         ticket.status as (typeof operationalStatuses)[number],
       ) &&
-      (support || (kind === 'messages' && ticket.requesterId === user.id));
-    const canReadNotes = support;
-    return { ticket, cycle, canPost, canReadNotes };
+      participant;
+    const canReadNotes = isStaffRole(user.role);
+    return { ticket, cycle, canPost, canReadNotes, participant };
   }
 
   read(
@@ -208,6 +216,20 @@ export class TicketCommunicationService {
         await db.$queryRaw`SELECT id FROM "Team" WHERE id = (SELECT "assignedTeamId" FROM "Ticket" WHERE id = ${ticketId}) FOR UPDATE`;
       }
       const context = await this.context(db, ticketId, user, kind);
+      if (!context.participant) {
+        if (isAdminRole(user.role))
+          throw new ForbiddenException(ADMIN_READ_ONLY_MESSAGE);
+        if (
+          user.role === UserRole.MANAGER &&
+          context.ticket.assignedManagerId === null
+        )
+          throw new ForbiddenException(
+            'Claim responsibility before participating',
+          );
+        throw new ForbiddenException(
+          'Only the people working on this ticket can write here.',
+        );
+      }
       if (
         user.role === UserRole.MANAGER &&
         context.ticket.assignedManagerId !== user.id &&

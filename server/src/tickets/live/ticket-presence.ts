@@ -3,18 +3,33 @@ export const TYPING_WINDOW_MS = 5000;
 /** Another instance's snapshot is dropped if not repeated within this time. */
 export const REMOTE_PRESENCE_TTL_MS = 40_000;
 
-export type PresenceViewer = { userId: number; typing: boolean };
+/** working: they act on the ticket; otherwise they are only viewing it. */
+export type PresenceViewer = {
+  userId: number;
+  typing: boolean;
+  working: boolean;
+};
 
-type LocalEntry = { userId: number; staff: boolean; typingUntil: number };
+type LocalEntry = {
+  userId: number;
+  staff: boolean;
+  working: boolean;
+  typingUntil: number;
+};
 type RemoteSnapshot = { viewers: PresenceViewer[]; expiresAt: number };
 
 function merge(lists: PresenceViewer[][]): PresenceViewer[] {
-  const byUser = new Map<number, boolean>();
+  const byUser = new Map<number, { typing: boolean; working: boolean }>();
   for (const list of lists)
-    for (const { userId, typing } of list)
-      byUser.set(userId, (byUser.get(userId) ?? false) || typing);
+    for (const { userId, typing, working } of list) {
+      const seen = byUser.get(userId);
+      byUser.set(userId, {
+        typing: (seen?.typing ?? false) || typing,
+        working: (seen?.working ?? false) || working,
+      });
+    }
   return [...byUser]
-    .map(([userId, typing]) => ({ userId, typing }))
+    .map(([userId, flags]) => ({ userId, ...flags }))
     .sort((a, b) => a.userId - b.userId);
 }
 
@@ -23,7 +38,9 @@ export function samePresence(a: PresenceViewer[], b: PresenceViewer[]) {
     a.length === b.length &&
     a.every(
       (viewer, i) =>
-        viewer.userId === b[i].userId && viewer.typing === b[i].typing,
+        viewer.userId === b[i].userId &&
+        viewer.typing === b[i].typing &&
+        viewer.working === b[i].working,
     )
   );
 }
@@ -32,19 +49,27 @@ export function samePresence(a: PresenceViewer[], b: PresenceViewer[]) {
  * Who on the support side is viewing or typing on each ticket. Sockets on this
  * instance are tracked directly; other instances report their own viewers as
  * snapshots that expire unless repeated, so a crashed instance's viewers fade.
- * Only staff entries count: employees and read-only watchers are never shown.
+ * Only staff entries count: employees and watchers are never shown. Staff
+ * who only read the ticket show as viewing; only working staff can type.
  */
 export class TicketPresence {
   private readonly local = new Map<string, Map<number, LocalEntry>>();
   private readonly remote = new Map<number, Map<string, RemoteSnapshot>>();
 
-  join(socketId: string, ticketId: number, userId: number, staff: boolean) {
+  join(
+    socketId: string,
+    ticketId: number,
+    userId: number,
+    staff: boolean,
+    working = staff,
+  ) {
     const tickets = this.local.get(socketId) ?? new Map<number, LocalEntry>();
     const existing = tickets.get(ticketId);
     tickets.set(ticketId, {
       userId,
       staff,
-      typingUntil: existing?.typingUntil ?? 0,
+      working: staff && working,
+      typingUntil: working ? (existing?.typingUntil ?? 0) : 0,
     });
     this.local.set(socketId, tickets);
   }
@@ -57,20 +82,30 @@ export class TicketPresence {
     return !!this.local.get(socketId)?.has(ticketId);
   }
 
-  setStaff(socketId: string, ticketId: number, staff: boolean) {
+  setStaff(
+    socketId: string,
+    ticketId: number,
+    staff: boolean,
+    working = staff,
+  ) {
     const entry = this.local.get(socketId)?.get(ticketId);
     if (!entry) return;
     entry.staff = staff;
-    if (!staff) entry.typingUntil = 0;
+    entry.working = staff && working;
+    if (!entry.working) entry.typingUntil = 0;
   }
 
   isStaff(socketId: string, ticketId: number) {
     return !!this.local.get(socketId)?.get(ticketId)?.staff;
   }
 
+  isWorking(socketId: string, ticketId: number) {
+    return !!this.local.get(socketId)?.get(ticketId)?.working;
+  }
+
   setTyping(socketId: string, ticketId: number, typing: boolean, now: number) {
     const entry = this.local.get(socketId)?.get(ticketId);
-    if (!entry?.staff) return;
+    if (!entry?.working) return;
     entry.typingUntil = typing ? now + TYPING_WINDOW_MS : 0;
   }
 
@@ -93,7 +128,13 @@ export class TicketPresence {
     for (const tickets of this.local.values()) {
       const entry = tickets.get(ticketId);
       if (entry?.staff)
-        lists.push([{ userId: entry.userId, typing: entry.typingUntil > now }]);
+        lists.push([
+          {
+            userId: entry.userId,
+            typing: entry.typingUntil > now,
+            working: entry.working,
+          },
+        ]);
     }
     return merge(lists);
   }

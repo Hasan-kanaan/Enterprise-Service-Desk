@@ -41,6 +41,7 @@ import {
 import { ErrorState, LoadingState, StatusBadge } from '@/components/TicketUI'
 import { TicketPresenceBar } from '@/components/TicketPresenceBar'
 import { useTicketLive, useTypingSignal } from '@/hooks/useTicketLive'
+import { RequesterTickets } from '@/components/RequesterTickets'
 export function OperationalTicketPage() {
   const id = Number(useParams().ticketId)
   if (!Number.isSafeInteger(id) || id <= 0) return <p>Ticket not found.</p>
@@ -50,7 +51,9 @@ function OperationalTicket({ id }: { id: number }) {
   const user = useAppSelector((state) => state.auth.user)!
   const navigate = useNavigate()
   const location = useLocation()
-  const origin = workOrigin(location.state)
+  const admin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN'
+  // Admins arrive from their own all-tickets list; staff default to their work.
+  const origin = workOrigin(location.state) ?? (admin ? 'admin' : null)
   const live = useTicketLive(id)
   const signalTyping = useTypingSignal(id)
   const resource = useResource(
@@ -96,6 +99,7 @@ function OperationalTicket({ id }: { id: number }) {
     )
   const { ticket, operations, history, options } = resource.data
   const p = operations.permissions
+  const working = ticket.staffAccess !== 'VIEWING'
   const current = history.cycles.find((cycle) => cycle.isCurrent)
   const knowledgeAssignee =
     (user.role === 'AGENT' && ticket.assignedAgentId === user.id) ||
@@ -133,6 +137,13 @@ function OperationalTicket({ id }: { id: number }) {
         </div>
       </header>
       <TicketPresenceBar viewers={live.viewers} />
+      {!working && (
+        <p className="notice read-only-banner" role="note">
+          {admin
+            ? 'Administrators can read tickets but not change them.'
+            : 'You can view this ticket. Only the people working on it can change it.'}
+        </p>
+      )}
       {p.take && (
         <div className="notice warning responsibility-banner">
           <p>Shared intake. Take responsibility before editing, routing, or creating subtasks.</p>
@@ -254,12 +265,6 @@ function OperationalTicket({ id }: { id: number }) {
                 No authorized subtasks in this cycle.
               </p>
             )}
-            {history.subtasksAccess === 'FILTERED' && (
-              <p className="detail-body quiet-note">
-                Only subtasks assigned to you or your currently led team are
-                shown.
-              </p>
-            )}
           </section>
           {(ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') && (
             <TicketRatingPanel ticketId={id} refreshKey={resource.revision} liveKey={live.liveKey} />
@@ -283,7 +288,7 @@ function OperationalTicket({ id }: { id: number }) {
           <TicketCommunication
             refreshKey={resource.revision}
             liveKey={live.liveKey}
-            onTyping={signalTyping}
+            onTyping={working ? signalTyping : undefined}
             colleaguesTyping={live.viewers
               .filter((viewer) => viewer.typing)
               .map((viewer) => viewer.displayName)}
@@ -323,6 +328,13 @@ function OperationalTicket({ id }: { id: number }) {
             onChanged={reload}
           />
           <TicketLinksPanel ticketId={id} liveKey={live.liveKey} onChanged={reload} />
+          <RequesterTickets
+            ticketId={id}
+            requesterId={ticket.requesterId}
+            basePath={admin ? '/admin/tickets' : '/work/tickets'}
+            origin={admin ? 'admin' : 'all'}
+            allPath={admin ? '/admin/tickets' : '/work/all'}
+          />
           <section className="panel detail-body">
             <h2>Request information</h2>
             <dl className="metadata-grid">
@@ -364,7 +376,7 @@ function OperationalTicket({ id }: { id: number }) {
               </div>
             </dl>
           </section>
-          {user.role === 'MANAGER' && !isTerminal(ticket.status) && (
+          {user.role === 'MANAGER' && working && !isTerminal(ticket.status) && (
             <AiSuggestions
               key={ticket.updatedAt}
               ticket={ticket}

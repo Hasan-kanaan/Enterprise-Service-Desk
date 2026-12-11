@@ -1,3 +1,4 @@
+import { ticketReadWhere } from '../tickets/ticket-access';
 import { Injectable, Logger } from '@nestjs/common';
 import { MailProvider, mailConfig } from '../auth/mail.provider';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,6 +23,11 @@ type TicketState = {
   resolvedAt: Date | null;
   currentDueAt: Date | null;
 } | null;
+
+/** Notices for approvers (and to the approvers of a later decline). */
+function readsThroughApproval(type: NotificationType) {
+  return type.startsWith('APPROVAL_') || type === 'APPROVED_TICKET_DECLINED';
+}
 
 /** Time-sensitive emails are pointless once the ticket has moved on. */
 function stillRelevant(
@@ -176,7 +182,22 @@ export class NotificationEmailService {
       select: { email: true },
     });
     const always = ALWAYS_EMAILED_TYPES.includes(notification.type);
+    // Someone who can no longer read the ticket (an unfollowed watcher, a
+    // changed role) gets no email about it. Approvers read through the
+    // approval record instead, so approval notices skip this check.
+    const readable =
+      notification.ticketId === null ||
+      readsThroughApproval(notification.type) ||
+      (await this.prisma.ticket.count({
+        where: {
+          AND: [
+            { id: notification.ticketId },
+            ticketReadWhere({ id: recipient.id, role: recipient.role }),
+          ],
+        },
+      })) > 0;
     if (
+      !readable ||
       (!always && notification.readAt) ||
       stillRelevant(notification, now) === false ||
       recipient.status !== 'ACTIVE' ||

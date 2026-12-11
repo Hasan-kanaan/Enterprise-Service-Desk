@@ -40,7 +40,7 @@ describe('AI recommendations responsibility', () => {
   const service = () =>
     new AiRecommendationsService(
       { $transaction: transaction } as unknown as PrismaService,
-      { buildWhere: jest.fn(() => ({})) } as unknown as TicketVisibilityService,
+      { actWhere: jest.fn(() => ({})) } as unknown as TicketVisibilityService,
       {} as TicketAuthorizationService,
       { generate } as unknown as AiRecommendationProvider,
       { consume } as unknown as AiRateLimiter,

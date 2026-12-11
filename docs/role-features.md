@@ -60,17 +60,20 @@ Legend: ✅ built · 🟡 partly built · ⬜ not built yet (planned)
 | Answer an approver's question on a request waiting for approval | ✅ | Text only (10–2,000). The only thing you can write while it waits. Reminded if unanswered; "No answer needed anymore" once the request is decided or cancelled |
 | Rate a resolved or closed ticket (1–5 stars and a review), change it any time | ✅ | |
 | Add and remove watchers on own ticket | ✅ | Search by name and department, max 10 watchers |
-| "Add my line manager" quick pick on own ticket | ✅ | Primary first, additional ones offered too. Admin line managers shown greyed out (admins can't follow tickets). Line managers never see tickets unless added as watchers |
+| "Add my line manager" quick pick on own ticket | ✅ | Primary first, additional ones offered too. Admin line managers shown greyed out (admins can't follow tickets). Employee line managers never see tickets unless added as watchers (staff read every ticket through their role) |
 | Watch tickets someone else added them to (read-only) | ✅ | |
 
 ## AGENT
 
-An agent can act on a ticket when they are its **assigned agent**, the **team lead** of its team, or a **collaborator** with an open subtask on it.
+An agent **reads every ticket** (except requests still waiting for approval), internal notes included. They can act on a ticket when they are its **assigned agent**, the **team lead** of its team, or a **collaborator** with an open subtask on it; elsewhere the page is read-only ("You can view this ticket…") and changes get 403.
 
 ### Queues and lists
 | Feature | Status | Notes |
 | --- | --- | --- |
 | "My Work" list of assigned tickets | ✅ | `/work/tickets` |
+| All tickets list (`/work/all`): every approved ticket, read-only unless it's theirs | ✅ | Paginated; filters for team, primary agent, responsible manager, requester and created dates, plus the usual ones. No bulk actions or saved views here |
+| "Previous tickets of this requester" on the ticket page | ✅ | Last 5, links to the All tickets list filtered by requester |
+| Presence shows "working on it" vs "viewing" | ✅ | Viewing = staff who only read it; only people working it show as typing |
 | Filters: status, priority, category, rating, SLA (overdue / due soon / due today), no recent activity | ✅ | Due today = due before midnight in the business timezone, clock running (waiting is paused) |
 | Subtasks assigned to me | ✅ | `/work/subtasks`. Only open subtasks of open tickets; with "Show all", subtasks of ended tickets say "Ticket ended" |
 | Work history (finished work) | ✅ | `/work-history` |
@@ -129,7 +132,7 @@ Everything an agent can do, plus, for their own team's tickets:
 
 ## MANAGER
 
-A manager acts on tickets they are the **responsible manager** for, plus unclaimed NEW tickets in intake.
+A manager **reads every ticket** (except requests still waiting for approval), and acts on tickets they are the **responsible manager** for, plus unclaimed NEW tickets in intake. All tickets (`/work/all`) works as for agents.
 
 | Feature | Status | Notes |
 | --- | --- | --- |
@@ -156,10 +159,11 @@ A manager acts on tickets they are the **responsible manager** for, plus unclaim
 
 ## ADMIN
 
-Admins run the organization. **The role gives no access to other people's tickets.**
+Admins run the organization. **They read every ticket but change none**: every ticket action answers 403 "Administrators can read tickets but not change them." Requester actions on their own requests still work.
 
 | Feature | Status | Notes |
 | --- | --- | --- |
+| All tickets, read-only (`/admin/tickets`, `/admin/tickets/:id`) | ✅ | Same list and filters as staff; details, conversation, internal notes, files, history, links. No composer, no actions, no ratings. Requests waiting for approval stay out |
 | Accounts: create, edit, change role, deactivate/reactivate, resend activation, send password reset | ✅ | Only for MANAGER, AGENT and EMPLOYEE accounts |
 | Line managers: one primary and up to 5 additional per person, from the accounts page | ✅ | Not for ADMIN/SUPER_ADMIN accounts (read-only), but any active account can be picked as a line manager. No loops along primary links. Audited |
 | "Line manager inactive" flag and filter on the accounts page; deactivating someone lists who reported to them | ✅ | Never reassigned automatically |
@@ -235,5 +239,8 @@ Decided not to build: merging two tickets' conversations into one (linking cover
 | 5 | Admin home overview | ✅ Done |
 | 6 | Approver "request more information" ("Ask the requester") | ✅ Done |
 | 7 | Automated accessibility checks | ✅ Done (axe-core in the browser flows, every role and dialog, light and dark; serious/critical fail the run; see README "Accessibility checks") |
+
+| 8 | Access model (ServiceNow default): all staff read all tickets, admins read-only, notes for every staff role | ✅ Done |
+| 9 | Data protection (retention, erasure, exports, privacy page) | ⬜ Designed, 12 decisions pending |
 
 Not planned: translations.

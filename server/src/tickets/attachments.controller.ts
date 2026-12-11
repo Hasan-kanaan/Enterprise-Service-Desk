@@ -102,8 +102,9 @@ export class AttachmentsController {
           file.ticketId ??
           file.message?.ticketId ??
           file.internalNote?.ticketId;
+        // Note files go with the notes: every staff role reads them.
         const access = file.internalNoteId
-          ? this.visibility.supportWhere(actor)
+          ? this.visibility.notesReadWhere(actor)
           : this.visibility.readWhere(actor);
         const ticket = await db.ticket.findFirst({
           where: { AND: [{ id: ticketId }, access] },

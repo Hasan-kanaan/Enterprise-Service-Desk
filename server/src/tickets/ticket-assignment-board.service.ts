@@ -102,7 +102,7 @@ export class TicketAssignmentBoardService {
       async (db) => {
         const ticket = await db.ticket.findFirst({
           where: {
-            AND: [{ id: ticketId }, this.visibility.operationalWhere(user)],
+            AND: [{ id: ticketId }, this.visibility.actWhere(user)],
           },
           select: {
             id: true,

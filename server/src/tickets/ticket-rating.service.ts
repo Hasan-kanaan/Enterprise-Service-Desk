@@ -1,4 +1,9 @@
 import {
+  ADMIN_READ_ONLY_MESSAGE,
+  isAdminRole,
+  ticketReadWhere,
+} from './ticket-access';
+import {
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -111,9 +116,26 @@ export class TicketRatingService {
       where: { id: ticketId },
       select: ratingTicketSelect,
     });
-    if (!ticket || !canSeeRating(user, ticket))
-      throw new NotFoundException('Ticket rating not found');
-    return view(user, ticket);
+    if (!ticket) throw new NotFoundException('Ticket rating not found');
+    if (canSeeRating(user, ticket))
+      return { ...view(user, ticket), visible: true };
+    // Staff who only read the ticket: ratings stay with the requester and
+    // the people who own the work.
+    if (await this.readable(ticketId, user))
+      return { canRate: false, rating: null, visible: false };
+    throw new NotFoundException('Ticket rating not found');
+  }
+
+  private async readable(
+    ticketId: number,
+    user: Viewer,
+    db: Pick<PrismaService, 'ticket'> = this.prisma,
+  ) {
+    return (
+      (await db.ticket.count({
+        where: { AND: [{ id: ticketId }, ticketReadWhere(user)] },
+      })) > 0
+    );
   }
 
   rate(ticketId: number, user: TicketAuthorizationUser, dto: RateTicketDto) {
@@ -128,7 +150,12 @@ export class TicketRatingService {
         select: ratingTicketSelect,
       });
       if (ticket.requesterId !== user.id) {
-        if (canSeeRating(user, ticket))
+        if (isAdminRole(user.role))
+          throw new ForbiddenException(ADMIN_READ_ONLY_MESSAGE);
+        if (
+          canSeeRating(user, ticket) ||
+          (await this.readable(ticketId, user, db))
+        )
           throw new ForbiddenException('Only the requester can rate a ticket');
         throw new NotFoundException('Ticket not found');
       }
@@ -151,13 +178,16 @@ export class TicketRatingService {
           actorUserId: user.id,
           ticketId,
         });
-      return view(
-        user,
-        await db.ticket.findUniqueOrThrow({
-          where: { id: ticketId },
-          select: ratingTicketSelect,
-        }),
-      );
+      return {
+        ...view(
+          user,
+          await db.ticket.findUniqueOrThrow({
+            where: { id: ticketId },
+            select: ratingTicketSelect,
+          }),
+        ),
+        visible: true,
+      };
     });
   }
 }

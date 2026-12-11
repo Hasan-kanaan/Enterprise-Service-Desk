@@ -151,6 +151,8 @@ export type WorkCycle = {
 }
 export type TicketDetail = Omit<TicketSummary, 'sla'> & {
   requesterStatus?: 'ACTIVE' | 'INACTIVE'
+  /** Staff only: WORKING when they may act on it, VIEWING when they only read it. */
+  staffAccess?: 'WORKING' | 'VIEWING'
   category?: NamedOption
   tags?: NamedOption[]
   affectedRegions?: NamedOption[]
@@ -185,7 +187,7 @@ export type TicketHistory = {
   currentCycleId: number | null
   hasMore: boolean
   nextCursor: string | null
-  subtasksAccess: 'NONE' | 'FILTERED' | 'ALL'
+  subtasksAccess: 'NONE' | 'ALL'
   cycles: WorkCycle[]
 }
 export type TicketOptions = {

@@ -11,6 +11,7 @@ import { requireActiveActor } from '../prisma/transactions';
 import { notify } from '../notifications/notification-events';
 import { TicketAuthorizationUser } from './ticket-authorization.types';
 import { TicketVisibilityService } from './ticket-visibility.service';
+import { ADMIN_READ_ONLY_MESSAGE, isAdminRole } from './ticket-access';
 
 export const WATCHER_LIMIT = 10;
 const CANDIDATE_LIMIT = 5;
@@ -61,7 +62,9 @@ export class TicketWatchersService {
     return { ticket, canManage };
   }
 
-  private requireManage(canManage: boolean) {
+  private requireManage(canManage: boolean, actor: TicketAuthorizationUser) {
+    if (!canManage && isAdminRole(actor.role))
+      throw new ForbiddenException(ADMIN_READ_ONLY_MESSAGE);
     if (!canManage)
       throw new ForbiddenException(
         'Only the requester or the people handling this ticket can change who follows it.',
@@ -83,7 +86,7 @@ export class TicketWatchersService {
     if (text.length < 2) return [];
     return this.prisma.$transaction(async (db) => {
       const { ticket, canManage } = await this.load(db, ticketId, actor);
-      this.requireManage(canManage);
+      this.requireManage(canManage, actor);
       const people = await db.user.findMany({
         where: {
           status: 'ACTIVE',
@@ -116,7 +119,7 @@ export class TicketWatchersService {
     return this.prisma.$transaction(
       async (db) => {
         const { ticket, canManage } = await this.load(db, ticketId, actor);
-        this.requireManage(canManage);
+        this.requireManage(canManage, actor);
         if (FINISHED.includes(ticket.status))
           throw new ConflictException(
             'Closed, cancelled and declined tickets cannot get new watchers.',
@@ -173,7 +176,7 @@ export class TicketWatchersService {
   ) {
     return this.prisma.$transaction(async (db) => {
       const { canManage } = await this.load(db, ticketId, actor);
-      if (userId !== actor.id) this.requireManage(canManage);
+      if (userId !== actor.id) this.requireManage(canManage, actor);
       await db.ticketWatcher.deleteMany({ where: { ticketId, userId } });
       return { removed: true };
     });

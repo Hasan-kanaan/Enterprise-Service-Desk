@@ -146,7 +146,7 @@ export class TicketWorkspaceController {
     return this.prisma.$transaction(
       async (db) => {
         const ticket = await db.ticket.findFirst({
-          where: { AND: [{ id }, this.visibility.operationalWhere(user)] },
+          where: { AND: [{ id }, this.visibility.actWhere(user)] },
           select: subjectSelect,
         });
         if (!ticket) throw new NotFoundException('Ticket not found');
@@ -257,13 +257,18 @@ export class TicketWorkspaceController {
     });
   }
 
+  /**
+   * What the caller may do on a ticket. Every staff role may ask: someone who
+   * only reads it (administrators always) gets no permissions.
+   */
   @Get('tickets/:ticketId')
+  @Roles(Role.MANAGER, Role.AGENT, Role.ADMIN, Role.SUPER_ADMIN)
   ticket(@Param('ticketId', ParseIntPipe) id: number, @Req() request: Request) {
     const user = this.actor(request);
     return this.prisma.$transaction(
       async (db) => {
         const ticket = await db.ticket.findFirst({
-          where: { AND: [{ id }, this.visibility.operationalWhere(user)] },
+          where: { AND: [{ id }, this.visibility.readWhere(user)] },
           select: subjectSelect,
         });
         if (!ticket) throw new NotFoundException('Ticket not found');
@@ -332,8 +337,9 @@ export class TicketWorkspaceController {
     const user = this.actor(request);
     return this.prisma.$transaction(
       async (db) => {
+        // Readable with its ticket; changes still need the policy.
         const record = await db.subtask.findFirst({
-          where: { AND: [{ id }, this.visibility.buildSubtaskWhere(user)] },
+          where: { id, ticket: this.visibility.readWhere(user) },
           include: {
             ticket: { select: subjectSelect },
             assignedTeam: {
@@ -366,10 +372,7 @@ export class TicketWorkspaceController {
         void ticket; // The parent is used for authorization but excluded from this response.
         const parentVisible = !!(await db.ticket.findFirst({
           where: {
-            AND: [
-              { id: record.ticketId },
-              this.visibility.operationalWhere(user),
-            ],
+            AND: [{ id: record.ticketId }, this.visibility.readWhere(user)],
           },
           select: { id: true },
         }));

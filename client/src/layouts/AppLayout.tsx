@@ -34,6 +34,7 @@ const navigation = {
     { label: 'Accounts', to: '/admin/accounts', icon: Users },
     { label: 'Organization', to: '/admin/organization', icon: Settings2 },
     { label: 'Waiting approvals', to: '/admin/approvals', icon: Stamp },
+    { label: 'All tickets', to: '/admin/tickets', icon: Ticket },
     {
       label: 'Ticket configuration',
       to: '/admin/ticket-configuration',
@@ -57,6 +58,7 @@ const navigation = {
     { label: 'Accounts', to: '/admin/accounts', icon: Users },
     { label: 'Organization', to: '/admin/organization', icon: Settings2 },
     { label: 'Waiting approvals', to: '/admin/approvals', icon: Stamp },
+    { label: 'All tickets', to: '/admin/tickets', icon: Ticket },
     {
       label: 'Ticket configuration',
       to: '/admin/ticket-configuration',
@@ -80,12 +82,14 @@ const navigation = {
     { label: 'Intake', to: '/work/intake', icon: Ticket },
     { label: 'My Work', to: '/work/tickets', icon: Ticket },
     { label: 'Subtasks', to: '/work/subtasks', icon: Ticket },
+    { label: 'All tickets', to: '/work/all', icon: Ticket },
     { label: 'Work History', to: '/work-history', icon: Ticket },
     { label: 'Reply templates', to: '/work/templates', icon: MessageSquareText },
   ],
   AGENT: [
     { label: 'Work', to: '/work/tickets', icon: Ticket },
     { label: 'Subtasks', to: '/work/subtasks', icon: Ticket },
+    { label: 'All tickets', to: '/work/all', icon: Ticket },
     { label: 'Work History', to: '/work-history', icon: Ticket },
     { label: 'Reply templates', to: '/work/templates', icon: MessageSquareText },
   ],
@@ -169,14 +173,15 @@ export function AppLayout() {
         ? 'Administration'
         : 'Support workspace'
   const operationalTicketId =
-    /^\/work\/tickets\/(\d+)$/.exec(location.pathname)?.[1]
+    /^\/(?:work|admin)\/tickets\/(\d+)$/.exec(location.pathname)?.[1]
   const employeeTicketId = /^\/tickets\/(\d+)$/.exec(location.pathname)?.[1]
   const subtaskId = /^\/work\/subtasks\/(\d+)$/.exec(location.pathname)?.[1]
   const teamId =
     /^\/admin\/organization\/teams\/(\d+)$/.exec(location.pathname)?.[1]
   const ticketDetail = operationalTicketId !== undefined
   const origin = workOrigin(location.state)
-  const ticketOrigin = origin ?? 'mine'
+  const ticketOrigin =
+    origin ?? (userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' ? 'admin' : 'mine')
   const ticketOriginPath = workPaths[ticketOrigin]
   const pageLabel = ticketDetail ? workLabels[ticketOrigin] : location.pathname.startsWith('/profile') || location.pathname.startsWith('/settings')
     ? 'Account settings'

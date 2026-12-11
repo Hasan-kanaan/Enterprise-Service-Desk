@@ -34,13 +34,26 @@ import {
   TicketRows,
 } from '@/components/TicketUI'
 import { SubtaskRows } from '@/components/SubtaskUI'
+import { PersonFilter } from '@/components/PersonFilter'
+import api from '@/services/api'
+
+/** Filters only the all-tickets list has, with their URL params. */
+const PERSON_FILTERS = [
+  { param: 'agent', kind: 'agent', label: 'Agent', query: 'assignedAgentId' },
+  { param: 'manager', kind: 'manager', label: 'Manager', query: 'assignedManagerId' },
+  { param: 'requester', kind: 'requester', label: 'Requester', query: 'requesterId' },
+] as const
+const getTeams = async (signal: AbortSignal) =>
+  (await api.get<{ id: number; name: string }[]>('/ticket-options/teams', { signal })).data
 export function OperationalWorkspacePage({
   view = 'mine',
 }: {
-  view?: 'intake' | 'mine' | 'team' | 'subtasks'
+  view?: 'intake' | 'mine' | 'team' | 'subtasks' | 'all'
 }) {
   const user = useAppSelector((state) => state.auth.user)!
   const manager = user.role === 'MANAGER'
+  const admin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN'
+  const everything = view === 'all'
   const filters = useListFilters()
   const all = filters.get('all') === 'true'
   const query = filters.get('search')
@@ -76,7 +89,29 @@ export function OperationalWorkspacePage({
       stale: saved.stale ? 'true' : undefined,
       sort: saved.sort,
     })
-  const workspace = useResource(getWorkspace)
+  // Admins have no work queues, so no workspace summary to load.
+  const workspace = useResource(
+    useCallback(
+      (signal: AbortSignal) =>
+        admin ? Promise.resolve({ ledTeams: [] }) : getWorkspace(signal),
+      [admin],
+    ),
+  )
+  const teams = useResource(
+    useCallback(
+      (signal: AbortSignal) => (everything ? getTeams(signal) : Promise.resolve([])),
+      [everything],
+    ),
+  )
+  const team = everything ? Number(filters.get('team')) || undefined : undefined
+  const people = Object.fromEntries(
+    PERSON_FILTERS.map(({ param, query }) => [
+      query,
+      everything ? Number(filters.get(param)) || undefined : undefined,
+    ]),
+  )
+  const createdFrom = everything ? filters.get('from') : ''
+  const createdTo = everything ? filters.get('to') : ''
   const options = useResource(
     useCallback(
       (signal: AbortSignal) =>
@@ -92,7 +127,9 @@ export function OperationalWorkspacePage({
           ? 'intake'
           : view === 'team'
             ? 'team'
-            : filters.get('queue') || 'mine',
+            : everything
+              ? 'all'
+              : filters.get('queue') || 'mine',
       active: all || rating || statuses.length ? undefined : 'true',
       search: search || undefined,
       rating: rating || undefined,
@@ -102,6 +139,10 @@ export function OperationalWorkspacePage({
       stale: stale ? 'true' : undefined,
       statuses: statuses.length ? statuses.join(',') : undefined,
       categoryId: category,
+      teamId: team,
+      ...people,
+      createdFrom: createdFrom || undefined,
+      createdTo: createdTo || undefined,
     },
   )
   const tasks = usePagedList<Subtask>(
@@ -114,7 +155,7 @@ export function OperationalWorkspacePage({
   const led = workspace.data?.ledTeams ?? []
   const visible = tickets.items
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set())
-  const selectable = ticketsView && view !== 'intake'
+  const selectable = ticketsView && view !== 'intake' && !everything
   const selected = selectable ? visible.filter((ticket) => selectedIds.has(ticket.id)) : []
   const toggle = (id: number) =>
     setSelectedIds((current) => {
@@ -124,7 +165,9 @@ export function OperationalWorkspacePage({
       return next
     })
   const allSelected = visible.length > 0 && selected.length === visible.length
-  const title = view === 'intake'
+  const title = everything
+    ? 'All tickets'
+    : view === 'intake'
       ? 'New ticket intake'
       : view === 'team'
         ? 'Led-team tickets'
@@ -147,7 +190,11 @@ export function OperationalWorkspacePage({
         <div>
           <h1>{title}</h1>
           <p className="muted">
-            {view === 'intake'
+            {everything
+              ? admin
+                ? 'Every ticket in the service desk, read-only.'
+                : 'Every ticket in the service desk. Only the people working on a ticket can change it.'
+              : view === 'intake'
               ? 'Take responsibility before routing or working a request.'
               : view === 'subtasks'
                 ? 'Assigned and team work items.'
@@ -157,14 +204,15 @@ export function OperationalWorkspacePage({
           </p>
         </div>
       </header>
-      <nav className="queue-tabs" aria-label="Work queues">
+      {!admin && <nav className="queue-tabs" aria-label="Work queues">
         {manager && <NavLink to="/work/intake">New ticket intake</NavLink>}
         <NavLink to="/work/tickets">
           {manager ? 'My Work' : 'Assigned and collaborating tickets'}
         </NavLink>
         {led.length > 0 && <NavLink to="/work/team">Led-team tickets</NavLink>}
         <NavLink to="/work/subtasks">Subtasks</NavLink>
-      </nav>
+        <NavLink to="/work/all">All tickets</NavLink>
+      </nav>}
       <section className="panel">
         <div className="list-heading">
           <h2>{title}</h2>
@@ -183,7 +231,7 @@ export function OperationalWorkspacePage({
             </label>
           )}
         </div>
-        {ticketsView && (
+        {ticketsView && !everything && (
           <SavedViews
             page={view === 'intake' ? 'intake' : view === 'team' ? 'team' : 'mine'}
             current={currentView}
@@ -279,7 +327,7 @@ export function OperationalWorkspacePage({
                   ))}
               </select>
             )}
-            {view !== 'intake' && view !== 'subtasks' && (
+            {view !== 'intake' && view !== 'subtasks' && !admin && (
               <select
                 aria-label="Filter by rating"
                 value={rating}
@@ -294,6 +342,49 @@ export function OperationalWorkspacePage({
             )}
           </div>
         }
+        {everything && (
+          <div className="list-filters all-ticket-filters">
+            <select
+              aria-label="Filter by team"
+              value={team ?? ''}
+              onChange={(event) => filters.set('team', event.target.value)}
+            >
+              <option value="">All teams</option>
+              {(teams.data ?? []).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+            {PERSON_FILTERS.map(({ param, kind, label, query }) => (
+              <PersonFilter
+                key={param}
+                kind={kind}
+                label={label}
+                value={people[query]}
+                onChange={(id) => filters.set(param, id ? String(id) : '')}
+              />
+            ))}
+            <label className="date-filter">
+              Created from
+              <input
+                type="date"
+                value={createdFrom}
+                max={createdTo || undefined}
+                onChange={(event) => filters.set('from', event.target.value)}
+              />
+            </label>
+            <label className="date-filter">
+              to
+              <input
+                type="date"
+                value={createdTo}
+                min={createdFrom || undefined}
+                onChange={(event) => filters.set('to', event.target.value)}
+              />
+            </label>
+          </div>
+        )}
         {!manager && view === 'mine' && (
           <select
             aria-label="Ticket queue filter"
@@ -345,8 +436,8 @@ export function OperationalWorkspacePage({
             selection={selectable ? { selected: selectedIds, toggle } : undefined}
             tickets={visible}
             categories={options.data?.categories}
-            basePath="/work/tickets"
-            origin={view === 'intake' ? 'intake' : view === 'team' ? 'team' : view === 'mine' ? 'mine' : undefined}
+            basePath={admin ? '/admin/tickets' : '/work/tickets'}
+            origin={everything ? (admin ? 'admin' : 'all') : view === 'intake' ? 'intake' : view === 'team' ? 'team' : view === 'mine' ? 'mine' : undefined}
           />
           </>
         ) : (
@@ -362,8 +453,8 @@ export function OperationalWorkspacePage({
       </section>
       {led.length > 0 && (
         <p className="quiet-note">
-          Currently leading: {led.map((item) => item.name).join(', ')}. Team
-          membership alone does not grant ticket access.
+          Currently leading: {led.map((item) => item.name).join(', ')}. Leading a
+          team doesn't make its tickets yours to work.
         </p>
       )}
     </div></RefreshSurface>

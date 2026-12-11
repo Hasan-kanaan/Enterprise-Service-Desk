@@ -197,7 +197,7 @@ describe('TicketKnowledgeSuggestionsService', () => {
     );
     const service = new TicketKnowledgeSuggestionsService(
       prisma,
-      { buildWhere: () => ({}) } as unknown as TicketVisibilityService,
+      { actWhere: () => ({}) } as unknown as TicketVisibilityService,
       { search } as unknown as CompanyKnowledgeSearchService,
       limiter,
       { articlesForTicket } as unknown as HelpSearchService,

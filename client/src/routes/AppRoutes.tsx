@@ -103,6 +103,15 @@ export function AppRoutes() {
               />
               <Route path="/admin/audit-log" element={<AuditLogPage />} />
               <Route path="/admin/approvals" element={<AdminApprovalsPage />} />
+              {/* Read-only: admins read every ticket but change none. */}
+              <Route
+                path="/admin/tickets"
+                element={<OperationalWorkspacePage key="admin-all" view="all" />}
+              />
+              <Route
+                path="/admin/tickets/:ticketId"
+                element={<OperationalTicketPage />}
+              />
               <Route element={<ProtectedRoute roles={['SUPER_ADMIN']} />}>
                 <Route
                   path="/admin/company-knowledge/versions/:versionId/review"
@@ -142,6 +151,10 @@ export function AppRoutes() {
               <Route
                 path="/work/subtasks"
                 element={<OperationalWorkspacePage view="subtasks" />}
+              />
+              <Route
+                path="/work/all"
+                element={<OperationalWorkspacePage key="all" view="all" />}
               />
               <Route
                 path="/work/subtasks/:subtaskId"

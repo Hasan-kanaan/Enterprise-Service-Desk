@@ -461,7 +461,8 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     await post(`/tickets/${owned.id}/reopen`, 'otherAgent', {
       reason: 'No',
     }).expect(403);
-    await get(`/tickets/${owned.id}`, 'member').expect(404);
+    // Any agent reads it (team membership grants nothing extra).
+    await get(`/tickets/${owned.id}`, 'member').expect(200);
     expect(
       (await db.ticket.findUniqueOrThrow({ where: { id: owned.id } }))
         .assignedAgentId,
@@ -500,7 +501,9 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     await patch(`/tickets/subtasks/${extra.id}`, 'manager', {
       assignedAgentId: null,
     }).expect(200);
-    await get(`/tickets/${owned.id}`, 'otherAgent').expect(404);
+    // Still readable, as for every agent, but no longer their work.
+    const read = await get(`/tickets/${owned.id}`, 'otherAgent').expect(200);
+    expect(read.body.staffAccess).toBe('VIEWING');
     await patch(`/tickets/subtasks/${subtask.id}`, 'manager', {
       assignedAgentId: users.otherAgent.id,
     }).expect(200);
@@ -508,11 +511,15 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       status: 'RESOLVED',
       resolutionSummary: 'Issue addressed and verified',
     }).expect(200);
-    await get(`/tickets/${owned.id}`, 'otherAgent').expect(404);
+    const ended = await get(`/tickets/${owned.id}`, 'otherAgent').expect(200);
+    expect(ended.body.staffAccess).toBe('VIEWING');
     await post(`/tickets/${owned.id}/reopen`, 'employee', {
       reason: 'Again',
     }).expect(201);
-    await get(`/tickets/${owned.id}`, 'otherAgent').expect(404);
+    const reopened = await get(`/tickets/${owned.id}`, 'otherAgent').expect(
+      200,
+    );
+    expect(reopened.body.staffAccess).toBe('VIEWING');
     await get(`/tickets/subtasks/${subtask.id}`, 'otherAgent').expect(200);
   });
 
@@ -529,23 +536,35 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         await get(`/tickets/${owned.id}/internal-notes`, name).expect(200);
       }
     }
-    for (const name of [
-      'otherEmployee',
-      'member',
-      'otherLead',
-      'otherManager',
-    ]) {
-      await get(`/tickets/${owned.id}/messages`, name).expect(404);
-      await communicate(name).then((response) =>
-        expect(response.status).toBe(404),
-      );
+    // Other employees can't read it at all.
+    await get(`/tickets/${owned.id}/messages`, 'otherEmployee').expect(404);
+    await communicate('otherEmployee').then((response) =>
+      expect(response.status).toBe(404),
+    );
+    // Staff who don't work on it read messages and notes but can't write.
+    for (const name of ['member', 'otherLead', 'otherManager']) {
+      await get(`/tickets/${owned.id}/messages`, name).expect(200);
+      const notes = await get(
+        `/tickets/${owned.id}/internal-notes`,
+        name,
+      ).expect(200);
+      expect(JSON.stringify(notes.body)).toContain('Private support text');
+      expect(notes.body.canPost).toBe(false);
+      for (const kind of ['messages', 'internal-notes'] as const)
+        await communicate(name, kind).then((response) =>
+          expect(response.status).toBe(403),
+        );
     }
     for (const name of ['admin', 'superAdmin']) {
-      await get(`/tickets/${owned.id}/messages`, name).expect(404);
-      await get(`/tickets/${owned.id}/internal-notes`, name).expect(403);
-      await communicate(name).then((response) =>
-        expect(response.status).toBe(404),
-      );
+      await get(`/tickets/${owned.id}/messages`, name).expect(200);
+      await get(`/tickets/${owned.id}/internal-notes`, name).expect(200);
+      for (const kind of ['messages', 'internal-notes'] as const)
+        await communicate(name, kind).then((response) => {
+          expect(response.status).toBe(403);
+          expect((response.body as { message?: string }).message).toBe(
+            'Administrators can read tickets but not change them.',
+          );
+        });
     }
     await get(`/tickets/${owned.id}/internal-notes`, 'employee').expect(403);
     await communicate('employee', 'internal-notes').then((response) =>
@@ -563,7 +582,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     }
     await get(`/tickets/${intake.id}/messages`, 'otherManager').expect(200);
     await get(`/tickets/${intake.id}/internal-notes`, 'otherManager').expect(
-      404,
+      200,
     );
     await post(`/tickets/${intake.id}/messages`, 'otherManager', {
       content: 'No',
@@ -595,7 +614,8 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         status: 'RESOLVED',
         resolutionSummary: 'Issue addressed and verified',
       }).expect(200);
-      await patch(path, 'otherAgent', dto).expect(404);
+      // Readable, but the resolved cycle is no longer theirs to write in.
+      await patch(path, 'otherAgent', dto).expect(403);
       await post(`/tickets/${owned.id}/reopen`, 'employee', {
         reason: 'Again',
       }).expect(201);
@@ -759,7 +779,8 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     await patch(`/tickets/subtasks/${subtask.id}`, 'manager', {
       assignedAgentId: null,
     }).expect(200);
-    await post(`/tickets/${owned.id}/messages`, 'otherAgent', dto).expect(404);
+    // Still readable, so the refusal is 403, and the earlier key gives no way back in.
+    await post(`/tickets/${owned.id}/messages`, 'otherAgent', dto).expect(403);
   });
 
   it.each([
@@ -1015,14 +1036,33 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       teams: [],
       subtaskTeams: [],
     });
-    await get(`/ticket-workspace/tickets/${owned.id}`, 'otherManager').expect(
-      404,
-    );
+    // Staff who only read it get no permissions at all.
+    const none = {
+      permissions: {
+        setPriority: false,
+        edit: false,
+        take: false,
+        transfer: false,
+        assignTeam: false,
+        assignAgent: false,
+        createSubtask: false,
+        reopen: false,
+        decline: false,
+        statuses: [],
+      },
+      teams: [],
+      subtaskTeams: [],
+    };
+    for (const reader of ['otherManager', 'admin', 'superAdmin'])
+      expect(
+        (await get(`/ticket-workspace/tickets/${owned.id}`, reader).expect(200))
+          .body,
+      ).toEqual(none);
     await get(`/ticket-workspace/tickets/${owned.id}`, 'member').expect(401);
     await get(`/ticket-workspace/tickets/${owned.id}`, 'otherAgent').expect(
       200,
     );
-    await get(`/ticket-workspace/tickets/${owned.id}`, 'admin').expect(403);
+    await get(`/ticket-workspace/tickets/${owned.id}`, 'employee').expect(403);
   });
 
   it('restricts Team Lead choices to the led primary team without manager powers', async () => {
@@ -1055,8 +1095,17 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       decline: false,
     });
     expect(agent.teams).toEqual([]);
-    await get(`/ticket-workspace/tickets/${owned.id}`, 'member').expect(404);
-    await get(`/ticket-workspace/tickets/${owned.id}`, 'otherLead').expect(404);
+    for (const reader of ['member', 'otherLead']) {
+      const read = (
+        await get(`/ticket-workspace/tickets/${owned.id}`, reader).expect(200)
+      ).body;
+      expect(read.permissions).toMatchObject({
+        edit: false,
+        assignAgent: false,
+        createSubtask: false,
+        statuses: [],
+      });
+    }
   });
 
   it('keeps delegated subtask projections independent of parent-ticket visibility', async () => {
@@ -1101,12 +1150,20 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     expect(lead.teams.map((team: { id: number }) => team.id)).toEqual([
       teamB.id,
     ]);
-    await get(`/ticket-workspace/subtasks/${subtask.id}`, 'lead').expect(404);
-    await get(`/ticket-workspace/subtasks/${subtask.id}`, 'agent').expect(404);
-    await get(
-      `/ticket-workspace/subtasks/${subtask.id}`,
-      'otherManager',
-    ).expect(404);
+    // Other staff read the subtask with its ticket, without permissions.
+    for (const reader of ['lead', 'agent', 'otherManager']) {
+      const read = (
+        await get(`/ticket-workspace/subtasks/${subtask.id}`, reader).expect(
+          200,
+        )
+      ).body;
+      expect(read.permissions).toEqual({
+        edit: false,
+        assignTeam: false,
+        assignAgent: false,
+      });
+      expect(read.parentVisible).toBe(true);
+    }
     await get(`/ticket-workspace/subtasks/${subtask.id}`, 'employee').expect(
       403,
     );
@@ -1299,8 +1356,29 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         response.body.items.map((row: { id: number }) => row.id).sort(),
       ).toEqual(ids.sort());
     }
-    await get(`/tickets/${owned.id}`, 'otherManager').expect(404);
+    // Work queues stay scoped; every staff role reads all tickets.
+    await get(`/tickets/${owned.id}`, 'otherManager').expect(200);
     await get(`/tickets/${owned.id}`, 'otherAgent').expect(200);
+    for (const name of [
+      'manager',
+      'otherManager',
+      'agent',
+      'member',
+      'otherLead',
+      'admin',
+      'superAdmin',
+    ])
+      expect(
+        (
+          await get(`/tickets?queue=all&categoryId=${categoryId}`, name).expect(
+            200,
+          )
+        ).body.items
+          .map((row: { id: number }) => row.id)
+          .sort(),
+      ).toEqual([owned.id, intake.id].sort());
+    for (const name of ['employee', 'otherEmployee'])
+      await get('/tickets?queue=all', name).expect(403);
     await db.ticket.update({
       where: { id: intake.id },
       data: { status: TicketStatus.ASSIGNED },
@@ -1315,13 +1393,16 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
   });
 
   it.each(['admin', 'superAdmin'])(
-    'denies %s support and other-request access while preserving own requests and administration',
+    'gives %s read-only access to every ticket while preserving own requests and administration',
     async (name) => {
       expect(
         (await get('/tickets?queue=requests', name).expect(200)).body.items,
       ).toEqual([]);
       await get('/tickets?queue=intake', name).expect(403);
-      await get(`/tickets/${owned.id}`, name).expect(404);
+      const read = await get(`/tickets/${owned.id}`, name).expect(200);
+      expect(read.body.staffAccess).toBe('VIEWING');
+      await get(`/tickets/${owned.id}/history`, name).expect(200);
+      // The "assigned to me" subtask lists stay with support work.
       for (const path of [
         '/tickets/subtasks',
         `/tickets/subtasks/${subtask.id}`,
@@ -1401,7 +1482,8 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       assignedTeamId: null,
       assignedAgentId: null,
     });
-    await get(`/tickets/${intake.id}`, 'otherManager').expect(404);
+    // No longer in their intake, but still readable.
+    await get(`/tickets/${intake.id}`, 'otherManager').expect(200);
     await patch(`/tickets/${intake.id}/status`, 'manager', {
       status: 'ASSIGNED',
     }).expect(409);
@@ -1435,7 +1517,8 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       resolvedAt: null,
       closedAt: null,
     });
-    await get(`/tickets/${owned.id}`, 'manager').expect(404);
+    const after = await get(`/tickets/${owned.id}`, 'manager').expect(200);
+    expect(after.body.staffAccess).toBe('VIEWING');
     await patch(`/tickets/${owned.id}`, 'manager', {
       title: 'Stale authority',
     }).expect(403);
@@ -1982,7 +2065,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       },
     });
     expect(legacy.assignedManagerId).toBeNull();
-    await get(`/tickets/${legacy.id}`, 'otherManager').expect(404);
+    await get(`/tickets/${legacy.id}`, 'otherManager').expect(200);
     await patch(`/tickets/${legacy.id}/manager`, 'otherManager', {
       assignedManagerId: users.otherManager.id,
     }).expect(403);
@@ -2365,15 +2448,16 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     const agentHistory = (
       await get(`/tickets/${owned.id}/history`, 'member').expect(200)
     ).body;
-    expect(agentHistory.subtasksAccess).toBe('FILTERED');
-    expect(
-      agentHistory.cycles.every((cycle) => cycle.subtasks!.length === 0),
-    ).toBe(true);
-    await get(`/tickets/${owned.id}/history`, 'agent').expect(404);
-    await get(`/tickets/${owned.id}/history`, 'otherAgent').expect(404);
+    // Staff read every subtask in the history.
+    expect(agentHistory.subtasksAccess).toBe('ALL');
+    expect(JSON.stringify(agentHistory)).toContain('Private new work');
+    for (const name of ['agent', 'otherAgent', 'admin', 'superAdmin']) {
+      const history = (
+        await get(`/tickets/${owned.id}/history`, name).expect(200)
+      ).body;
+      expect(history.subtasksAccess).toBe('ALL');
+    }
     await get(`/tickets/subtasks/${subtask.id}`, 'otherAgent').expect(200);
-    await get(`/tickets/${owned.id}/history`, 'admin').expect(404);
-    await get(`/tickets/${owned.id}/history`, 'superAdmin').expect(404);
     expect(
       (await get('/tickets', 'agent')).body.items.some(
         (ticket: { id: number }) => ticket.id === owned.id,
@@ -2398,7 +2482,7 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     ).toBe(1);
   });
 
-  it('offboards a manager to empty intake without altering terminal history or granting admin visibility', async () => {
+  it('offboards a manager to empty intake without altering terminal history or giving admins any action', async () => {
     await db.ticket.update({
       where: { id: intake.id },
       data: { assignedManagerId: users.manager.id },
@@ -2447,7 +2531,11 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
       expect(
         await db.teamManager.count({ where: { managerId: users.manager.id } }),
       ).toBe(0);
-      await get(`/tickets/${owned.id}`, 'admin').expect(404);
+      // Admins read it, and still change nothing.
+      await get(`/tickets/${owned.id}`, 'admin').expect(200);
+      await post(`/tickets/${owned.id}/reopen`, 'admin', {
+        reason: 'Not mine',
+      }).expect(403);
       await post(`/tickets/${owned.id}/reopen`, 'employee', {
         reason: 'Manager departed',
       }).expect(201);
@@ -2459,12 +2547,16 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
         assignedTeamId: null,
         assignedAgentId: null,
       });
-      await get(`/tickets/${owned.id}`, 'otherManager').expect(200);
-      await get(`/tickets/${owned.id}`, 'agent').expect(404);
+      // Back in shared intake: other managers can take it; the former agent
+      // only reads it now.
+      const intakeView = await get(`/tickets/${owned.id}`, 'otherManager');
+      expect(intakeView.body.staffAccess).toBe('WORKING');
+      const agentView = await get(`/tickets/${owned.id}`, 'agent').expect(200);
+      expect(agentView.body.staffAccess).toBe('VIEWING');
       expect(
         (await get(`/tickets/${owned.id}/history`, 'otherManager')).body
           .subtasksAccess,
-      ).toBe('NONE');
+      ).toBe('ALL');
     } finally {
       await db.teamManager.deleteMany({ where: { teamId: managed.teamId } });
       await db.team.delete({ where: { id: managed.teamId } });
@@ -3073,19 +3165,21 @@ describe('Ticket security (real PostgreSQL and HTTP)', () => {
     await get('/tickets?status=REOPENED', 'employee').expect(400);
   });
 
-  it('does not grant history to a transferred manager and lets current led-team users read only their authorized subtasks', async () => {
+  it('keeps history readable for a transferred manager and shows staff every subtask', async () => {
     await resolveOwned();
     const lead = (await get(`/tickets/${owned.id}/history`, 'lead').expect(200))
       .body;
-    expect(lead.subtasksAccess).toBe('FILTERED');
-    expect(lead.cycles[0].subtasks).toEqual([]);
+    expect(lead.subtasksAccess).toBe('ALL');
+    expect(
+      lead.cycles[0].subtasks!.map((row: { id: number }) => row.id),
+    ).toContain(subtask.id);
     await post(`/tickets/${owned.id}/reopen`, 'manager', {
       reason: 'Again',
     }).expect(201);
     await patch(`/tickets/${owned.id}/manager`, 'manager', {
       assignedManagerId: users.thirdManager.id,
     }).expect(200);
-    await get(`/tickets/${owned.id}/history`, 'manager').expect(404);
+    await get(`/tickets/${owned.id}/history`, 'manager').expect(200);
     expect(
       (await get(`/tickets/${owned.id}/history`, 'thirdManager')).body.cycles[1]
         .ownership.manager!.id,

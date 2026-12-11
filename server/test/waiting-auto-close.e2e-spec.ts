@@ -228,6 +228,7 @@ describe('Closing tickets with no requester reply (PostgreSQL and HTTP)', () => 
     await get(`/tickets/${ticketId}/rating`, 'employee').expect(200, {
       canRate: false,
       rating: null,
+      visible: true,
     });
     await rate('employee', { score: 5 }).expect(409);
     const unrated = (

@@ -88,7 +88,7 @@ export class WorkHistoryService {
                   {
                     id: { in: [...new Set(items.map((row) => row.ticketId))] },
                   },
-                  this.visibility.buildWhere(user),
+                  this.visibility.readWhere(user),
                 ],
               },
               select: { id: true },

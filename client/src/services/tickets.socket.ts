@@ -4,7 +4,13 @@ import { refreshSession } from './api'
 const apiUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 const socketUrl = `${new URL(apiUrl, window.location.origin).origin}/tickets`
 
-export type TicketViewer = { id: number; displayName: string; typing: boolean }
+/** working: on the ticket and able to act; false for staff who only read it. */
+export type TicketViewer = {
+  id: number
+  displayName: string
+  typing: boolean
+  working: boolean
+}
 type Handlers = {
   onChange: () => void
   onPresence: (viewers: TicketViewer[]) => void
@@ -72,11 +78,14 @@ function open(token: string) {
     (payload: { ticketId?: unknown; viewers?: unknown }) => {
       const watch = watches.get(Number(payload?.ticketId))
       if (!watch || !Array.isArray(payload.viewers)) return
-      const viewers = (payload.viewers as TicketViewer[]).filter(
-        (viewer) =>
-          Number.isSafeInteger(viewer?.id) &&
-          typeof viewer.displayName === 'string',
-      )
+      const viewers = (payload.viewers as TicketViewer[])
+        .filter(
+          (viewer) =>
+            Number.isSafeInteger(viewer?.id) &&
+            typeof viewer.displayName === 'string',
+        )
+        // Older servers send no working flag: everyone they listed worked it.
+        .map((viewer) => ({ ...viewer, working: viewer.working !== false }))
       for (const handler of watch.handlers) handler.onPresence(viewers)
     },
   )

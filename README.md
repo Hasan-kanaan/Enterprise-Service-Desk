@@ -8,7 +8,7 @@ Enterprise Service Desk is a full-stack IT service management application for or
 - Route work through managers, teams, and agents, with optional rule-based automatic Manager assignment for new tickets, collaborative subtasks, and separate requester conversations and private internal notes.
 - Preserve ticket work cycles, resolution and closure facts, reopen reasons, and paginated communication and work history.
 - Manage identities, activation and recovery workflows, teams, coverage, specialties, and service catalogs.
-- Keep ticket pages live: changes appear without a refresh, and support staff see who else is viewing or typing a reply.
+- Keep ticket pages live: changes appear without a refresh, and support staff see who else is working on the ticket, viewing it or typing a reply.
 - Notify people in the app, live and with optional email, and provide manager-only operational analytics.
 - Offer optional AI drafting assistance to requesters and recommendation assistance to managers.
 
@@ -16,13 +16,23 @@ Enterprise Service Desk is a full-stack IT service management application for or
 
 Authorization is enforced by the backend against the current account, session, ticket visibility, and operational relationships.
 
+**Reading and acting on tickets.** Reading and changing are separate rules, both kept in one visibility service on the server.
+
+- **Employees** read their own requests and the tickets they follow, and nothing else.
+- **Every staff role** (`AGENT`, `MANAGER`, `ADMIN`, `SUPER_ADMIN`) reads every ticket: details, conversation, internal notes, attachments, history, subtasks and links. The exception is a request still waiting for line manager approval, which staff don't see until it is approved.
+- **Acting** stays with the people working the ticket: its responsible manager, primary team lead and agent, and collaborators on their subtasks. Anyone else reading it gets 403 on any change, sees "You can view this ticket. Only the people working on it can change it." and can't post messages or notes.
+- **Admins** are read-only on tickets. Every ticket change answers 403 "Administrators can read tickets but not change them.", except the requester actions on their own requests.
+- **Internal notes** are for every staff role, including a staff member's own requests, and never for employees.
+- **Ratings** stay with the requester and the ticket's owners (see Ticket ratings).
+- **Reads are not audited.**
+
 | Role | Responsibilities |
 | --- | --- |
 | `EMPLOYEE` | Create and follow own tickets, communicate with support, manage eligible request details, and perform permitted cancel, close, or reopen actions. |
-| `AGENT` | Work on tickets visible through assigned responsibilities and complete assigned collaborative tasks. |
-| `MANAGER` | Coordinate and assign support work, access manager operations and aggregate analytics, and make authorized lifecycle decisions. |
-| `ADMIN` | Run the organization day to day: identities, organization structure, teams, categories, routing rules and business settings (response targets, business hours, ticket timings); the role does not itself grant ticket-operation access. |
-| `SUPER_ADMIN` | Own the system: initial setup, admin accounts, technical settings that affect cost or security (AI switches and limits, search mode, email delay) and company knowledge; the role does not itself grant ticket-operation access. |
+| `AGENT` | Read every ticket; work the tickets assigned to them and complete assigned collaborative tasks. |
+| `MANAGER` | Read every ticket; coordinate and assign support work on the tickets they are responsible for or take from intake, access aggregate analytics, and make authorized lifecycle decisions. |
+| `ADMIN` | Run the organization day to day: identities, organization structure, teams, categories, routing rules and business settings (response targets, business hours, ticket timings). Reads every ticket (`/admin/tickets`) but changes none. |
+| `SUPER_ADMIN` | Own the system: initial setup, admin accounts, technical settings that affect cost or security (AI switches and limits, search mode, email delay) and company knowledge. Reads every ticket (`/admin/tickets`) but changes none. |
 
 Automatic ticket routing is configured by `ADMIN` and `SUPER_ADMIN`, alongside the categories, specialties and teams it depends on. It supports equal round-robin assignment or least-active-ticket assignment, using explicit category-to-specialty mappings and qualifying TeamManager/TeamSpecialty relationships. Routing assigns only the responsible Manager; it does not assign a Team or Agent or advance the ticket lifecycle.
 
@@ -38,7 +48,7 @@ A role says what someone can do in the app; a **line manager** says who they rep
 - **Deactivation.** Deactivating someone never reassigns the people who report to them. The deactivate result lists those people, and the accounts page flags and filters "Line manager inactive" until an administrator changes the link or reactivates the line manager.
 - **Nobody set.** The accounts page also filters "No line manager" (`GET /users?noLineManager=true`): active people with no primary or additional line manager, whose approval requests fall back to the department head or skip approval. Combine it with the role filter to leave admin accounts out.
 - **Who sees it.** Everyone sees their own line managers on their profile (`GET /users/profile/line-managers`), and nobody else's.
-- **No ticket access.** A line manager sees a ticket only when they are added as a watcher. On their own ticket the requester gets an "Add my line manager" quick pick (additional line managers are offered too). Admin accounts can't follow tickets, so an admin line manager is shown but can't be picked.
+- **No ticket access from the relationship.** An employee line manager sees a ticket only when they are added as a watcher (staff line managers read every ticket through their role anyway). On their own ticket the requester gets an "Add my line manager" quick pick (additional line managers are offered too). Admin accounts can't follow tickets, so an admin line manager is shown but can't be picked.
 - **History.** Users are never hard-deleted by the application. Reporting lines change over time, so approval decisions store their own record (who was asked, why, and what they decided) instead of reading these links.
 
 ## Line manager approval
@@ -48,7 +58,7 @@ Some requests (a purchase, access to a sensitive system) need the requester's li
 - **Rule per category.** On the ticket configuration page (`PUT /ticket-configuration/categories/:id/approval`, audited) a category needs no approval, or approval by the **primary line manager** (`PRIMARY`, the usual choice), **any one** line manager (`ANY`: the primary or any additional one) or **all** of them (`ALL`).
 - **Who is asked, fixed at submission.** Inactive or unverified accounts and the requester are left out. With nobody left, the requester's **department head** approves (optional, set per department on the organization page, `PUT /organization/departments/:id/head`, audited; any active account, admins included). With no head either, the request skips approval, goes straight to support, and its history records "no line manager or department head could approve". Later changes to reporting lines don't change who was asked.
 - **Waiting for approval.** The ticket is created as `PENDING_APPROVAL` with no responsible manager, no routing and no deadlines; support doesn't see it in any list or by id. The requester's page shows who it is waiting for. While it waits the request can't be edited and has no conversation; the requester can cancel it (approvers are told) and submit a new one.
-- **Approvers' access.** Being asked to approve gives access to that request only, through the approval record and never through a role, so admin accounts can approve too. The Approvals page (`/approvals`, in the navigation with a count for anyone ever asked) and `GET /approvals/:ticketId` show what was submitted: title, description, category and form answers, regions and departments, the requester's name, job title and department, the files attached before the decision, and the approvers with their decisions. Never the conversation, internal notes, assignment or ratings. Anyone else gets 404, and an approver still gets 404 from the ticket routes.
+- **Approvers' access.** Being asked to approve gives access to that request only, through the approval record and never through a role, so admin accounts can approve too. The Approvals page (`/approvals`, in the navigation with a count for anyone ever asked) and `GET /approvals/:ticketId` show what was submitted: title, description, category and form answers, regions and departments, the requester's name, job title and department, the files attached before the decision, and the approvers with their decisions. Never the conversation, internal notes, assignment or ratings. Anyone else gets 404. An employee approver still gets 404 from the ticket routes; staff approvers read the ticket through their role once it is approved.
 - **Deciding.** `POST /approvals/:ticketId/approve` (optional note for the other approvers) or `POST /approvals/:ticketId/decline` (a reason of 10 to 2,000 characters that the requester sees; no category). Decisions lock the ticket, so two approvers deciding at once are taken one at a time; a request already decided or withdrawn gets 409. Any decline ends the request. Under `PRIMARY` and `ANY` the first approval is enough; under `ALL` everyone asked must approve. The other approvers are told when someone else's decision settles it.
 - **Approved.** The ticket becomes `NEW`, is routed as usual, and the response clock starts at approval (first-response and resolution deadlines count from then; analytics measure resolution time from approval too). The requester is told.
 - **Declined at approval.** Final, like a support decline: the work cycle ends `DECLINED` with source `APPROVER` and the reason, the ticket can't be reopened, and the requester and watchers are always emailed. History shows "Declined at approval".
@@ -104,8 +114,8 @@ Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is 
 ## Live ticket pages
 
 - **Live updates:** an open ticket page (employee or support) picks up new messages, notes, status changes, reassignments, subtasks, attachments, watchers and ratings without a refresh. A database trigger (`TicketLiveSignal`) queues a Postgres `NOTIFY` with only the ticket id whenever any of those rows change, so it fires once per committed save, whatever code made the change, and never on rollback. Each API instance listens and signals the pages watching that ticket over the `/tickets` socket.io namespace. Pages refetch through the normal REST checks, quietly, without interrupting someone typing.
-- **Who may watch:** a page joins a ticket only after the server checks the person can read it. On every change the server rechecks; someone who lost access gets one last signal, their refetch is refused, and they stop receiving updates.
-- **Presence:** agents and managers working a ticket see "Sara is viewing" and "Sara is typing a reply", so two people don't answer the same employee at once. Employees and read-only watchers never see presence and never appear in it. Instances share presence over Postgres `NOTIFY` (refreshed every 15 seconds, dropped after 40 seconds of silence), so it works with several API instances.
+- **Who may watch:** a page joins a ticket only after the server checks the person can read it (any staff member, or an employee who requested or follows it). On every change the server rechecks; someone who lost access gets one last signal, their refetch is refused, and they stop receiving updates.
+- **Presence:** staff on a ticket see who else is there: "Sara is working on it" for people who may act on it, "Lina is viewing" for staff who only read it, and "Sara is typing a reply". Only people working the ticket can show as typing. This way two people don't answer the same employee at once. Employees never see presence and never appear in it. Instances share presence over Postgres `NOTIFY` (refreshed every 15 seconds, dropped after 40 seconds of silence), so it works with several API instances.
 - **Conflicts:** if a new message arrives while someone is writing a reply, the composer says so and they can read it first. Sending still works. Ticket edits, status changes and reassignment carry the version the person started from (`expectedUpdatedAt`), and the server refuses a stale save with 409 "This ticket changed while you were working on it. Reload it and try again."
 
 ## Work queues
@@ -113,6 +123,7 @@ Employees may cancel only eligible `NEW` or `ASSIGNED` tickets; cancellation is 
 - **Sorting:** support work lists (intake, my work, led-team tickets) open **most urgent first**: the deadline that matters now (first response until support replies, then resolution) earliest first, so overdue tickets lead, then due soon; same deadline, higher priority first. Tickets waiting on the requester, finished tickets and tickets without a target come last. The deadline is a PostgreSQL generated column (`currentDueAt`), so paging stays correct. Other sorts: newest, oldest, recently active, longest without activity, highest priority. The employee's own list stays newest first.
 - **Stale flag:** an active ticket waiting on support with no activity for a number of days (default 3, a system setting; 0 turns it off) shows "No activity in 3+ days", even if it is on time, and lists can filter to just those. Activity means a message, internal note, subtask change, or a change of status, priority, ownership or details; triggers keep `lastActivityAt` up to date, and scheduler bookkeeping doesn't count.
 - **More filters:** status and category, alongside priority, due time and rating.
+- **All tickets:** every staff role has an All tickets list (`/work/all` for agents and managers, `/admin/tickets` for admins; `GET /tickets?queue=all`). It is paginated like the other lists and adds filters for team, primary agent, responsible manager, requester and creation dates (`teamId`, `assignedAgentId`, `assignedManagerId`, `requesterId`, `createdFrom`/`createdTo` as business-time dates, end inclusive). The pickers use `GET /ticket-options/teams` and `GET /ticket-options/people` (names only, a two-letter search, at most 20). Each filter has a composite index with `createdAt, id`. Ticket pages show the requester's other tickets from the same list.
 - **Saved views:** agents and managers save the current filters and sort under a name per work page ("My urgent ones", "Network, overdue") and apply them in one click, or update a view with what's on screen. Views are private (up to 20 per page) and stored server-side (`/ticket-views`), so they follow the person between browsers.
 
 ## Linked tickets, duplicates and major incidents
@@ -142,7 +153,7 @@ Each ticket goes through the same checks, version check and notifications as the
 
 - **Who rates:** only the requester, once a ticket is resolved or closed. It's optional: 1–5 stars and an optional review (up to 2,000 characters). The requester can change it at any time with no deadline. The resolved notification and email ask them to rate.
 - **Reopening:** a reopen clears the current rating (kept in the database for history), and the next resolution asks again.
-- **Who sees it:** the requester, the ticket's primary Agent, the assigned team's lead, and the responsible Manager. Subtask collaborators and other roles don't.
+- **Who sees it:** the requester, the ticket's primary Agent, the assigned team's lead, and the responsible Manager. Subtask collaborators and other staff who only read the ticket don't: for them the rating panel is hidden (`visible: false`) and the rating filter ignores the ticket.
 - **Low ratings:** a rating of 1–2 stars notifies the responsible Manager (`LOW_RATING`, in-app and email) so they can follow up. It fires again only if the rating rises above 2 and drops back.
 - **Overdue escalation:** when a ticket misses its current response target, its team lead is notified (`SLA_BREACHED`); if it is still overdue after the configured delay (`/admin/settings`, default 4 hours, 0 = at once), its responsible manager is notified too (`SLA_ESCALATED`). Teams without a lead go straight to the manager. Each missed deadline escalates once; a new deadline (reopen, priority change) can escalate again.
 - **Lists and analytics:** support work lists show the stars and can filter by rating (low, okay, high, resolved but not rated). Analytics shows the rating count, average, distribution, and averages per Team, category and Agent, credited to the owners at resolution.
@@ -224,7 +235,7 @@ Both apps are checked with `pnpm audit` (run it inside `server/` and inside `cli
 - **Recent changes:** the last 5 audit entries the viewer may see (business history only for admins).
 - **System health** (super admin only): background workers that are failing, stuck or late, failed emails, a backup alert with the last good backup, and an unreachable mail server, from the same data as the System health page.
 
-No ticket counts: admin roles don't get ticket access. Approvals are the exception, and admins can already act on them.
+No ticket counts: admins read tickets (All tickets) but don't work them, so nothing here asks them to act on one. Approvals are the exception, and admins can act on them.
 
 ## Audit log, logs and monitoring
 

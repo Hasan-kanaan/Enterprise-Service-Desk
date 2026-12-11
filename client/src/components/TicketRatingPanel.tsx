@@ -35,7 +35,7 @@ export function TicketRatingPanel({ ticketId, refreshKey = 0, liveKey = 0 }: { t
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
   const data = resource.data
-  if (!data || (!data.canRate && !data.rating)) return null
+  if (!data || data.visible === false || (!data.canRate && !data.rating)) return null
   const { rating, canRate } = data
   const startEditing = () => {
     setScore(rating?.score ?? 0)

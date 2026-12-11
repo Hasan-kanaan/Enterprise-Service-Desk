@@ -75,6 +75,8 @@ export async function replyToReopen(id: number, content: string) {
 }
 export type TicketRating = {
   canRate: boolean
+  /** False for staff who only read the ticket: ratings are for its owners. */
+  visible?: boolean
   rating: {
     score: number
     comment: string | null

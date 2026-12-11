@@ -21,6 +21,11 @@ import {
 import { TicketAuthorizationService } from '../ticket-authorization.service';
 import type { TicketAuthorizationUser } from '../ticket-authorization.types';
 import { TicketVisibilityService } from '../ticket-visibility.service';
+import {
+  ADMIN_READ_ONLY_MESSAGE,
+  isAdminRole,
+  isStaffRole,
+} from '../ticket-access';
 import { WATCHER_LIMIT } from '../ticket-watchers.service';
 import { resumeAfterWaiting } from '../sla';
 import type { LinkKind } from './ticket-links.dto';
@@ -96,14 +101,9 @@ export class TicketLinksService {
       select: subject,
     });
     if (!ticket) throw new NotFoundException('Ticket not found');
-    const staff =
-      (user.role === UserRole.AGENT || user.role === UserRole.MANAGER) &&
-      !!(await this.prisma.ticket.findFirst({
-        where: {
-          AND: [{ id: ticketId }, this.visibility.operationalWhere(user)],
-        },
-        select: { id: true },
-      }));
+    // Every staff role sees all links; requesters and followers only learn
+    // where a duplicate went.
+    const staff = isStaffRole(user.role);
     const links = await this.prisma.ticketLink.findMany({
       where: { OR: [{ fromTicketId: ticketId }, { toTicketId: ticketId }] },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -131,12 +131,7 @@ export class TicketLinksService {
       (
         await this.prisma.ticket.findMany({
           where: {
-            AND: [
-              { id: { in: others } },
-              staff
-                ? this.visibility.operationalWhere(user)
-                : this.visibility.readWhere(user),
-            ],
+            AND: [{ id: { in: others } }, this.visibility.readWhere(user)],
           },
           select: { id: true },
         })
@@ -198,22 +193,26 @@ export class TicketLinksService {
       // Lock both in id order so concurrent links cannot deadlock.
       for (const id of [ticketId, otherTicketId].sort((a, b) => a - b))
         await db.$queryRaw`SELECT id FROM "Ticket" WHERE id = ${id} FOR UPDATE`;
+      // Linking changes this ticket, so it needs work access; the other
+      // ticket only has to be readable.
       const [ticket, other] = await Promise.all(
         [ticketId, otherTicketId].map((id) =>
           db.ticket.findFirst({
-            where: { AND: [{ id }, this.visibility.operationalWhere(user)] },
+            where: { AND: [{ id }, this.visibility.readWhere(user)] },
             select: subject,
           }),
         ),
       );
       if (!ticket) throw new NotFoundException('Ticket not found');
-      if (!other)
-        throw new NotFoundException(
-          `Ticket #${otherTicketId} doesn't exist or isn't in your support work.`,
-        );
+      if (isAdminRole(user.role))
+        throw new ForbiddenException(ADMIN_READ_ONLY_MESSAGE);
       if (!this.works(user, ticket))
         throw new ForbiddenException(
           "Only the ticket's assigned agent, team lead or responsible manager can link it.",
+        );
+      if (!other)
+        throw new NotFoundException(
+          `Ticket #${otherTicketId} doesn't exist or you can't see it.`,
         );
       const existing = await db.ticketLink.findFirst({
         where: {
@@ -269,11 +268,13 @@ export class TicketLinksService {
         link &&
         (await db.ticket.findFirst({
           where: {
-            AND: [{ id: ticketId }, this.visibility.operationalWhere(user)],
+            AND: [{ id: ticketId }, this.visibility.readWhere(user)],
           },
           select: { id: true },
         }));
       if (!link || !visible) throw new NotFoundException('Link not found');
+      if (isAdminRole(user.role))
+        throw new ForbiddenException(ADMIN_READ_ONLY_MESSAGE);
       if (
         !this.works(user, link.fromTicket) &&
         !this.works(user, link.toTicket)

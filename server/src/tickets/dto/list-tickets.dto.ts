@@ -1,4 +1,12 @@
-import { IsIn, ValidateIf, IsOptional, IsInt, Min } from 'class-validator';
+import {
+  IsIn,
+  ValidateIf,
+  IsOptional,
+  IsInt,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { ListQuery } from '../../common/list-query';
 import { ticketSorts, type TicketSort } from '../ticket-list-order';
@@ -13,8 +21,48 @@ export class ListTicketsDto extends ListQuery {
     'primary',
     'collaboration',
     'team',
+    'all',
   ])
   queue?: string;
+
+  /** Filters, mainly for the all-tickets list. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  teamId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  assignedAgentId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  assignedManagerId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  requesterId?: number;
+
+  /** Created on or after this day (YYYY-MM-DD, business time). */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  createdFrom?: string;
+
+  /** Created on or before this day (YYYY-MM-DD, business time). */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  createdTo?: string;
 
   @IsOptional()
   @Type(() => Number)

@@ -419,8 +419,9 @@ describe('Team coverage (focused PostgreSQL and HTTP)', () => {
           },
         });
       }
-      await get(`/tickets/${owned.id}`, 'admin').expect(404);
-      await get(`/tickets/${owned.id}`, 'superAdmin').expect(404);
+      // Readable by admins, who still can't act on it.
+      await get(`/tickets/${owned.id}`, 'admin').expect(200);
+      await get(`/tickets/${owned.id}`, 'superAdmin').expect(200);
     } finally {
       await db.team.update({
         where: { id: teamA.id },

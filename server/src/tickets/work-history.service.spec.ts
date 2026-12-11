@@ -21,7 +21,7 @@ describe('WorkHistoryService bounded projection', () => {
       $transaction: jest.fn((fn: (db: unknown) => unknown) => fn(db)),
     };
     const predicate = { assignedAgentId: 5 };
-    const visibility = { buildWhere: jest.fn().mockReturnValue(predicate) };
+    const visibility = { readWhere: jest.fn().mockReturnValue(predicate) };
     const service = new WorkHistoryService(
       prisma as unknown as PrismaService,
       visibility as unknown as TicketVisibilityService,

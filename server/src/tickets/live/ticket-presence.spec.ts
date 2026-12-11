@@ -16,7 +16,9 @@ describe('TicketPresence', () => {
     presence.join('b', 7, 1, true);
     presence.join('c', 7, 2, false);
     presence.setTyping('b', 7, true, 1000);
-    expect(presence.viewers(7, 1000)).toEqual([{ userId: 1, typing: true }]);
+    expect(presence.viewers(7, 1000)).toEqual([
+      { userId: 1, typing: true, working: true },
+    ]);
   });
 
   it('ignores typing from non-staff and stops typing after the window', () => {
@@ -26,10 +28,10 @@ describe('TicketPresence', () => {
     presence.setTyping('a', 7, true, 0);
     presence.setTyping('c', 7, true, 0);
     expect(presence.viewers(7, TYPING_WINDOW_MS - 1)).toEqual([
-      { userId: 1, typing: true },
+      { userId: 1, typing: true, working: true },
     ]);
     expect(presence.viewers(7, TYPING_WINDOW_MS)).toEqual([
-      { userId: 1, typing: false },
+      { userId: 1, typing: false, working: true },
     ]);
   });
 
@@ -53,22 +55,51 @@ describe('TicketPresence', () => {
   it('merges other instances and expires their snapshots', () => {
     const presence = new TicketPresence();
     presence.join('a', 7, 1, true);
-    presence.applyRemote('other', 7, [{ userId: 3, typing: true }], 0);
+    presence.applyRemote(
+      'other',
+      7,
+      [{ userId: 3, typing: true, working: true }],
+      0,
+    );
     expect(presence.viewers(7, 1)).toEqual([
-      { userId: 1, typing: false },
-      { userId: 3, typing: true },
+      { userId: 1, typing: false, working: true },
+      { userId: 3, typing: true, working: true },
     ]);
     expect(presence.viewers(7, REMOTE_PRESENCE_TTL_MS)).toEqual([
-      { userId: 1, typing: false },
+      { userId: 1, typing: false, working: true },
     ]);
     presence.expire(REMOTE_PRESENCE_TTL_MS);
     presence.leave('a', 7);
     expect(presence.tickets()).toEqual([]);
   });
 
+  it('shows reading staff as viewing and never lets them type', () => {
+    const presence = new TicketPresence();
+    presence.join('a', 7, 1, true, true);
+    presence.join('b', 7, 2, true, false);
+    presence.setTyping('b', 7, true, 0);
+    expect(presence.isWorking('b', 7)).toBe(false);
+    expect(presence.viewers(7, 1)).toEqual([
+      { userId: 1, typing: false, working: true },
+      { userId: 2, typing: false, working: false },
+    ]);
+    presence.setTyping('a', 7, true, 0);
+    presence.setStaff('a', 7, true, false);
+    expect(presence.viewers(7, 1)[0]).toEqual({
+      userId: 1,
+      typing: false,
+      working: false,
+    });
+  });
+
   it('an empty remote snapshot clears that instance at once', () => {
     const presence = new TicketPresence();
-    presence.applyRemote('other', 7, [{ userId: 3, typing: false }], 0);
+    presence.applyRemote(
+      'other',
+      7,
+      [{ userId: 3, typing: false, working: true }],
+      0,
+    );
     presence.applyRemote('other', 7, [], 1);
     expect(presence.viewers(7, 2)).toEqual([]);
   });
@@ -95,8 +126,8 @@ describe('ticket live signals', () => {
       instanceId: 'i-1',
       ticketId: 7,
       viewers: [
-        { userId: 1, typing: true },
-        { userId: 2, typing: false },
+        { userId: 1, typing: true, working: true },
+        { userId: 2, typing: false, working: false },
       ],
     };
     expect(parsePresence(encodePresence(announcement))).toEqual(announcement);
@@ -106,7 +137,17 @@ describe('ticket live signals', () => {
       '{"i":"x","t":0,"v":[]}',
       '{"i":"x","t":7,"v":[[1,2]]}',
       '{"i":"x","t":7,"v":[[0,1]]}',
+      '{"i":"x","t":7,"v":[[1,0,2]]}',
+      '{"i":"x","t":7,"v":[[1,0,1,1]]}',
     ])
       expect(parsePresence(bad)).toBeNull();
+  });
+
+  it('reads announcements from older instances as working viewers', () => {
+    expect(parsePresence('{"i":"x","t":7,"v":[[1,1]]}')).toEqual({
+      instanceId: 'x',
+      ticketId: 7,
+      viewers: [{ userId: 1, typing: true, working: true }],
+    });
   });
 });

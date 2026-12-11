@@ -70,9 +70,11 @@ describe('TicketsController', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('preserves ADMIN denial from the visibility policy', async () => {
+  it('passes a refused queue through from the visibility policy', async () => {
     listVisible.mockRejectedValue(
-      new ForbiddenException('ADMIN users do not have ticket visibility'),
+      new ForbiddenException(
+        'Administrators have the requests, watching and all-tickets lists',
+      ),
     );
 
     await expect(

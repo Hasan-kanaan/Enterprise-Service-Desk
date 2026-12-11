@@ -235,7 +235,7 @@ export class TicketKnowledgeSuggestionsService {
       throw new ForbiddenException();
     await requireActiveActor(db, actor);
     const ticket = await db.ticket.findFirst({
-      where: { AND: [{ id: ticketId }, this.visibility.buildWhere(actor)] },
+      where: { AND: [{ id: ticketId }, this.visibility.actWhere(actor)] },
       select: ticketSelect,
     });
     if (!ticket) throw new NotFoundException('Ticket not found');

@@ -1117,7 +1117,7 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     ).toMatchObject({ status: 'SENT', attempts: 2 });
   });
 
-  it('retains notification history without restoring lost collaborator or administrative ticket access', async () => {
+  it('retains notification history without restoring lost collaborator work or giving admins notifications', async () => {
     await message().expect(201);
     const sent = (await get('/notifications', 'collaborator').expect(200)).body
       .items;
@@ -1130,12 +1130,16 @@ describe('Persistent notifications (PostgreSQL and HTTP)', () => {
     await patch(`/notifications/${sent[0].id}/read`, 'collaborator').expect(
       200,
     );
-    await get(`/tickets/${ticketId}`, 'collaborator').expect(404);
+    // Still readable, as for any agent, but no longer theirs to work.
+    const after = await get(`/tickets/${ticketId}`, 'collaborator').expect(200);
+    expect((after.body as { staffAccess?: string }).staffAccess).toBe(
+      'VIEWING',
+    );
     for (const who of ['admin', 'superAdmin']) {
       expect((await get('/notifications', who).expect(200)).body.items).toEqual(
         [],
       );
-      await get(`/tickets/${ticketId}`, who).expect(404);
+      await get(`/tickets/${ticketId}`, who).expect(200);
     }
   });
 

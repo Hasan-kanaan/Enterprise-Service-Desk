@@ -17,7 +17,12 @@ import { User, UserRole } from '../generated/prisma/client';
 
 type Presence = {
   ticketId: number;
-  viewers: { id: number; displayName: string; typing: boolean }[];
+  viewers: {
+    id: number;
+    displayName: string;
+    typing: boolean;
+    working: boolean;
+  }[];
 };
 
 const waitFor = async (check: () => boolean | Promise<boolean>) => {
@@ -126,6 +131,8 @@ describe('Live ticket screens (sockets, PostgreSQL and HTTP)', () => {
       second: 'AGENT',
       outsider: 'AGENT',
       watcher: 'EMPLOYEE',
+      stranger: 'EMPLOYEE',
+      admin: 'ADMIN',
     })) {
       sessionIds[name] = randomUUID();
       users[name] = await db.user.create({
@@ -200,7 +207,16 @@ describe('Live ticket screens (sockets, PostgreSQL and HTTP)', () => {
       ok: true,
       presence: true,
     });
-    expect(await (await connect('outsider')).join()).toEqual({ ok: false });
+    // Staff who don't work it read it, so they join and appear as viewing.
+    expect(await (await connect('outsider')).join()).toEqual({
+      ok: true,
+      presence: true,
+    });
+    expect(await (await connect('admin')).join()).toEqual({
+      ok: true,
+      presence: true,
+    });
+    expect(await (await connect('stranger')).join()).toEqual({ ok: false });
     expect(await (await connect('agent')).join(ticketId + 100000)).toEqual({
       ok: false,
     });
@@ -277,32 +293,83 @@ describe('Live ticket screens (sockets, PostgreSQL and HTTP)', () => {
     ).not.toContain(users.employee.id);
   });
 
-  it('drops a viewer who loses access after one last signal', async () => {
+  it('shows staff who only read the ticket as viewing, and ignores their typing', async () => {
+    const reader = await connect('outsider');
+    const admin = await connect('admin');
+    const manager = await connect('manager');
+    await reader.join();
+    await admin.join();
+    await manager.join();
+    const viewer = (id: number) =>
+      lastPresence(manager.events).find((v) => v.id === id);
+    await waitFor(
+      () =>
+        viewer(users.outsider.id)?.working === false &&
+        viewer(users.admin.id)?.working === false &&
+        viewer(users.manager.id)?.working === true,
+    );
+    reader.socket.emit('ticket:typing', { ticketId, typing: true });
+    admin.socket.emit('ticket:typing', { ticketId, typing: true });
+    await settle();
+    expect(
+      manager.events.presence.some((p) =>
+        p.viewers.some(
+          (v) => [users.outsider.id, users.admin.id].includes(v.id) && v.typing,
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it('turns a reassigned agent into a viewer, still told about changes', async () => {
     const agent = await connect('agent');
     const manager = await connect('manager');
     await agent.join();
     await manager.join();
-    await waitFor(() =>
-      lastPresence(manager.events).some(
-        (viewer) => viewer.id === users.agent.id,
-      ),
+    await waitFor(
+      () =>
+        lastPresence(manager.events).find((v) => v.id === users.agent.id)
+          ?.working === true,
     );
     await patch(`/tickets/${ticketId}/assignment`, 'manager', {
       teamId,
       agentId: users.second.id,
     }).expect(200);
-    await waitFor(() => agent.events.changed.includes(ticketId));
     await waitFor(
-      () => !lastPresence(manager.events).some((v) => v.id === users.agent.id),
+      () =>
+        lastPresence(manager.events).find((v) => v.id === users.agent.id)
+          ?.working === false,
     );
     agent.events.changed.length = 0;
     await db.ticket.update({
       where: { id: ticketId },
       data: { title: 'Changed after reassignment' },
     });
-    await waitFor(() => manager.events.changed.length >= 2);
+    await waitFor(() => agent.events.changed.includes(ticketId));
+  });
+
+  it('drops a viewer who loses access after one last signal', async () => {
+    const watcher = await connect('watcher');
+    const manager = await connect('manager');
+    await watcher.join();
+    await manager.join();
+    await db.ticketWatcher.deleteMany({
+      where: { ticketId, userId: users.watcher.id },
+    });
+    await db.ticket.update({
+      where: { id: ticketId },
+      data: { title: 'Changed after unwatching' },
+    });
+    await waitFor(() => watcher.events.changed.includes(ticketId));
+    watcher.events.changed.length = 0;
+    const seen = manager.events.changed.length;
     await settle();
-    expect(agent.events.changed).toEqual([]);
+    await db.ticket.update({
+      where: { id: ticketId },
+      data: { title: 'Changed again' },
+    });
+    await waitFor(() => manager.events.changed.length > seen);
+    await settle();
+    expect(watcher.events.changed).toEqual([]);
   });
 
   it('refuses a status change made against an older version of the ticket', async () => {

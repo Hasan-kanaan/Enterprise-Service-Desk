@@ -1,4 +1,11 @@
-import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -74,5 +81,57 @@ export class TicketOptionsController {
       departments,
       requesterDefaults,
     };
+  }
+
+  /** Teams for the all-tickets filter, archived ones included (old tickets). */
+  @Get('teams')
+  @Roles(UserRole.AGENT, UserRole.MANAGER, UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  teams() {
+    return this.prisma.team.findMany({
+      select: { id: true, name: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      take: 500,
+    });
+  }
+
+  /**
+   * People for the all-tickets filters: agents, managers, or requesters
+   * (anyone). Name only, a search is required, and at most 20 come back.
+   * With id instead of a search: that one person, to label a chosen filter.
+   */
+  @Get('people')
+  @Roles(UserRole.AGENT, UserRole.MANAGER, UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  people(
+    @Query('kind') kind?: string,
+    @Query('search') search?: string,
+    @Query('id') id?: string,
+  ) {
+    const roles = { agent: ['AGENT'], manager: ['MANAGER'], requester: null }[
+      kind as 'agent' | 'manager' | 'requester'
+    ];
+    if (roles === undefined)
+      throw new BadRequestException('Choose agent, manager or requester');
+    const role = roles ? { role: { in: roles as UserRole[] } } : {};
+    if (id !== undefined) {
+      const userId = Number(id);
+      if (!Number.isInteger(userId) || userId < 1 || userId > 2147483647)
+        throw new BadRequestException('Choose a valid person');
+      return this.prisma.user.findMany({
+        where: { id: userId, ...role },
+        select: { id: true, displayName: true },
+      });
+    }
+    const text = typeof search === 'string' ? search.trim().slice(0, 120) : '';
+    if (text.length < 2) return [];
+    return this.prisma.user.findMany({
+      where: {
+        activatedAt: { not: null },
+        displayName: { contains: text, mode: 'insensitive' },
+        ...role,
+      },
+      select: { id: true, displayName: true },
+      orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
+      take: 20,
+    });
   }
 }

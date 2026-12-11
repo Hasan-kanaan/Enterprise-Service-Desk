@@ -358,7 +358,7 @@ describe('Bounded lists and scoped lookups (PostgreSQL)', () => {
   );
 
   it.each(['admin', 'superAdmin'])(
-    '%s directory is bounded and does not grant operational access',
+    '%s directory is bounded and grants read-only ticket access',
     async (who) => {
       const path = `/users?search=${prefix}&role=AGENT&status=ACTIVE&limit=19`;
       let result = await page(path, who);
@@ -399,7 +399,8 @@ describe('Bounded lists and scoped lookups (PostgreSQL)', () => {
       expect(
         (await page(`/tickets?search=${groups.primary[0]}`, who)).items,
       ).toEqual([]);
-      await get(`/tickets/${groups.primary[0]}`, who).expect(404);
+      // Their default list is their own requests; any ticket reads, read-only.
+      await get(`/tickets/${groups.primary[0]}`, who).expect(200);
       await request(app.getHttpServer())
         .patch(`/tickets/${groups.primary[0]}`)
         .set(
@@ -706,6 +707,12 @@ describe('Bounded lists and scoped lookups (PostgreSQL)', () => {
     await page('/tickets?queue=mine&limit=25', 'manager');
     await page('/users?role=AGENT&status=ACTIVE', 'admin');
     await page('/tickets?queue=collaboration&limit=25', 'collaborator');
+    // The all-tickets list: a team filter, and a requester plus date range.
+    await page(`/tickets?queue=all&teamId=${teamId}&limit=25`, 'agent');
+    await page(
+      `/tickets?queue=all&requesterId=${users.employee.id}&createdFrom=2026-01-01&createdTo=2026-12-31&limit=25`,
+      'manager',
+    );
     await page(`/users?role=AGENT&status=ACTIVE&search=${prefix}`, 'admin');
     const captured = queries.filter(
       (event) =>

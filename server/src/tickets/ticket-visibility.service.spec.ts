@@ -37,16 +37,29 @@ describe('TicketVisibilityService', () => {
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('filters employees to their own requested tickets', () => {
-    expect(service.buildWhere(employee(10))).toEqual({ requesterId: 10 });
+  it('lets employees read only their own requests and followed tickets', () => {
+    expect(service.readWhere(employee(10))).toEqual({
+      OR: [{ requesterId: 10 }, { watchers: { some: { userId: 10 } } }],
+    });
   });
 
-  it('does not include another employee requester', () => {
-    expect(service.buildWhere(employee(10))).not.toEqual({ requesterId: 11 });
+  it.each([
+    UserRole.AGENT,
+    UserRole.MANAGER,
+    UserRole.ADMIN,
+    UserRole.SUPER_ADMIN,
+  ])('lets %s read every ticket except others waiting for approval', (role) => {
+    expect(service.readWhere({ id: 5, role })).toEqual({
+      OR: [
+        { requesterId: 5 },
+        { watchers: { some: { userId: 5 } } },
+        { status: { not: 'PENDING_APPROVAL' } },
+      ],
+    });
   });
 
   it('filters agents to direct assignment or their current Team Lead team', () => {
-    expect(service.operationalWhere(agent(20))).toEqual({
+    expect(service.actWhere(agent(20))).toEqual({
       OR: [
         { assignedAgentId: 20 },
         { assignedTeam: { teamLeadId: 20 } },
@@ -56,19 +69,19 @@ describe('TicketVisibilityService', () => {
   });
 
   it('does not use team membership as agent visibility', () => {
-    const where = service.operationalWhere(agent(20));
+    const where = service.actWhere(agent(20));
     expect(where).not.toHaveProperty('assignedTeam.members');
   });
 
   it('does not use region, department, or specialty as agent visibility', () => {
-    const where = JSON.stringify(service.operationalWhere(agent(20)));
+    const where = JSON.stringify(service.actWhere(agent(20)));
     expect(where).not.toContain('regionId');
     expect(where).not.toContain('departmentId');
     expect(where).not.toContain('specialties');
   });
 
   it('filters managers to unowned NEW intake and explicitly owned tickets', () => {
-    expect(service.operationalWhere(manager(30))).toEqual({
+    expect(service.actWhere(manager(30))).toEqual({
       OR: [
         { status: 'NEW', assignedManagerId: null },
         { assignedManagerId: 30 },
@@ -77,13 +90,13 @@ describe('TicketVisibilityService', () => {
   });
 
   it('does not use manager home region or department', () => {
-    const where = JSON.stringify(service.operationalWhere(manager(30)));
+    const where = JSON.stringify(service.actWhere(manager(30)));
     expect(where).not.toContain('regionId');
     expect(where).not.toContain('departmentId');
   });
 
   it('does not derive manager visibility from TeamManager', () => {
-    expect(service.operationalWhere(manager(30))).toEqual({
+    expect(service.actWhere(manager(30))).toEqual({
       OR: [
         { status: 'NEW', assignedManagerId: null },
         { assignedManagerId: 30 },
@@ -92,7 +105,7 @@ describe('TicketVisibilityService', () => {
   });
 
   it('uses the same team-lead relationship for global team leads', () => {
-    expect(service.operationalWhere(agent(20))).toEqual({
+    expect(service.actWhere(agent(20))).toEqual({
       OR: [
         { assignedAgentId: 20 },
         { assignedTeam: { teamLeadId: 20 } },
@@ -102,20 +115,20 @@ describe('TicketVisibilityService', () => {
   });
 
   it('does not grant ordinary team members team visibility', () => {
-    expect(service.operationalWhere(agent(21))).not.toEqual({
+    expect(service.actWhere(agent(21))).not.toEqual({
       assignedTeam: { members: { some: { userId: 21 } } },
     });
   });
 
   it('uses responsible-manager ownership instead of affected-region relationships', () => {
-    const where = JSON.stringify(service.operationalWhere(manager(30)));
+    const where = JSON.stringify(service.actWhere(manager(30)));
     expect(where).toContain('assignedManagerId');
     expect(where).not.toContain('assignedTeam');
     expect(where).not.toContain('affectedRegions');
   });
 
   it('does not grant operational visibility to unassigned agents', () => {
-    expect(service.operationalWhere(agent(20))).toEqual({
+    expect(service.actWhere(agent(20))).toEqual({
       OR: [
         { assignedAgentId: 20 },
         { assignedTeam: { teamLeadId: 20 } },
@@ -125,23 +138,20 @@ describe('TicketVisibilityService', () => {
   });
 
   it('preserves NULL assignment semantics by using no fallback relation', () => {
-    const where = JSON.stringify(service.buildWhere(employee(10)));
+    const where = JSON.stringify(service.readWhere(employee(10)));
     expect(where).not.toContain('assignedTeamId');
     expect(where).not.toContain('assignedAgentId');
   });
 
   it.each(Object.values(UserRole))(
-    'gives %s own-request detail visibility',
+    'gives %s own-request read access and admins no work access',
     (role) => {
       const actor = { id: 1, role };
-      const where = service.buildWhere(actor);
-      expect(JSON.stringify(where)).toContain('requesterId');
-      if (role === UserRole.ADMIN || role === UserRole.SUPER_ADMIN) {
-        expect(where).toEqual({ requesterId: 1 });
-        expect(() => service.operationalWhere(actor)).toThrow(
-          ForbiddenException,
+      expect(JSON.stringify(service.readWhere(actor))).toContain('requesterId');
+      if (role === UserRole.ADMIN || role === UserRole.SUPER_ADMIN)
+        expect(() => service.actWhere(actor)).toThrow(
+          'Administrators can read tickets but not change them.',
         );
-      }
     },
   );
 
@@ -172,12 +182,27 @@ describe('TicketVisibilityService', () => {
     });
   });
 
-  it('restricts notes to current support relationships, never requester or administration', () => {
+  it('lets every staff role read notes and never employees', () => {
+    for (const role of [
+      UserRole.AGENT,
+      UserRole.MANAGER,
+      UserRole.ADMIN,
+      UserRole.SUPER_ADMIN,
+    ])
+      expect(service.notesReadWhere({ id: 1, role })).toEqual(
+        service.readWhere({ id: 1, role }),
+      );
+    expect(() => service.notesReadWhere(employee(1))).toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('limits writing notes to current support relationships, never requester or administration', () => {
     expect(service.supportWhere(manager(30))).toEqual({
       assignedManagerId: 30,
     });
     expect(service.supportWhere(agent(20))).toEqual(
-      service.operationalWhere(agent(20)),
+      service.actWhere(agent(20)),
     );
     for (const role of [
       UserRole.EMPLOYEE,
@@ -217,16 +242,8 @@ describe('TicketVisibilityService', () => {
           AND: [
             {
               AND: [
-                service.operationalWhere(manager(30)),
-                {},
-                {},
-                {},
-                {},
-                {},
-                {},
-                {},
-                {},
-                {},
+                service.actWhere(manager(30)),
+                ...(Array(14).fill({}) as object[]),
               ],
             },
             {},
@@ -340,13 +357,53 @@ describe('TicketVisibilityService', () => {
     );
   });
 
-  it('applies the same filter to visibility counts', async () => {
-    count.mockResolvedValue(2);
-
-    await expect(service.countVisible(manager(30))).resolves.toBe(2);
-    expect(count).toHaveBeenCalledWith({
-      where: service.buildWhere(manager(30)),
+  it('reads every staff ticket on the all-tickets list, with its filters', async () => {
+    findMany.mockResolvedValue([]);
+    await service.listVisible(agent(20), {
+      queue: 'all',
+      teamId: 3,
+      assignedAgentId: 4,
+      assignedManagerId: 5,
+      requesterId: 6,
     });
+    const where = JSON.stringify(
+      (findMany.mock.calls[0] as [{ where: unknown }])[0].where,
+    );
+    expect(where).toContain('PENDING_APPROVAL');
+    expect(where).toContain('"assignedTeamId":3');
+    expect(where).toContain('"assignedAgentId":4');
+    expect(where).toContain('"assignedManagerId":5');
+    expect(where).toContain('"requesterId":6');
+    expect(where).not.toContain('teamLeadId');
+  });
+
+  it('keeps the all-tickets list from employees', async () => {
+    await expect(
+      service.listVisible(employee(1), { queue: 'all' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it.each([UserRole.ADMIN, UserRole.SUPER_ADMIN])(
+    'gives %s the all-tickets list but no work queues',
+    async (role) => {
+      findMany.mockResolvedValue([]);
+      await expect(
+        service.listVisible({ id: 1, role }, { queue: 'all' }),
+      ).resolves.toBeDefined();
+      await expect(
+        service.listVisible({ id: 1, role }, { queue: 'mine' }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    },
+  );
+
+  it('rejects inverted or malformed date ranges', async () => {
+    await expect(
+      service.listVisible(agent(20), {
+        queue: 'all',
+        createdFrom: '2026-05-02',
+        createdTo: '2026-05-01',
+      }),
+    ).rejects.toThrow('The start date must be on or before the end date');
   });
 });
 

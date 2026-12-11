@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, TicketStatus, UserRole } from '../../generated/prisma/client';
 import { TicketAuthorizationUser } from './ticket-authorization.types';
+import { ADMIN_READ_ONLY_MESSAGE, isAdminRole } from './ticket-access';
 
 export type TicketAuthorizationSubject = {
   requesterId: number;
@@ -35,6 +36,19 @@ export class TicketAuthorizationService {
   assertServiceDeskUser(user: TicketAuthorizationUser) {
     if (!Object.values(UserRole).includes(user.role))
       throw new ForbiddenException('Unknown company role');
+  }
+
+  /**
+   * Administrators read every ticket but change only their own requests.
+   * Called first by every check on an existing ticket, so the refusal reads
+   * the same everywhere.
+   */
+  assertNotAdminReader(
+    user: TicketAuthorizationUser,
+    ticket: { requesterId: number },
+  ) {
+    if (isAdminRole(user.role) && ticket.requesterId !== user.id)
+      throw new ForbiddenException(ADMIN_READ_ONLY_MESSAGE);
   }
 
   assertCanCreateTicket(user: TicketAuthorizationUser) {
@@ -87,6 +101,7 @@ export class TicketAuthorizationService {
     ticket: TicketAuthorizationSubject,
   ) {
     this.assertServiceDeskUser(user);
+    this.assertNotAdminReader(user, ticket);
     this.assertActive(ticket);
     if (this.isSupportActor(user, ticket)) return;
     if (ticket.requesterId === user.id) {
@@ -113,6 +128,7 @@ export class TicketAuthorizationService {
     ticket: TicketAuthorizationSubject,
   ) {
     this.assertServiceDeskUser(user);
+    this.assertNotAdminReader(user, ticket);
     if (user.role !== UserRole.MANAGER)
       throw new ForbiddenException('Only managers may assign responsibility');
     this.assertActive(ticket);
@@ -133,6 +149,7 @@ export class TicketAuthorizationService {
     ticket: TicketAuthorizationSubject,
   ) {
     this.assertServiceDeskUser(user);
+    this.assertNotAdminReader(user, ticket);
     this.assertActive(ticket);
     if (
       this.isResponsibleManager(user, ticket) ||
@@ -150,6 +167,7 @@ export class TicketAuthorizationService {
     teamId: number,
   ) {
     this.assertServiceDeskUser(user);
+    this.assertNotAdminReader(user, ticket);
     this.assertActive(ticket);
     if (this.isResponsibleManager(user, ticket)) return;
     if (
@@ -168,6 +186,7 @@ export class TicketAuthorizationService {
     teamId: number | null,
   ) {
     this.assertServiceDeskUser(user);
+    this.assertNotAdminReader(user, ticket);
     this.assertActive(ticket);
     if (this.isResponsibleManager(user, ticket)) return;
     if (
@@ -186,6 +205,7 @@ export class TicketAuthorizationService {
     subtask: SubtaskAuthorizationSubject,
   ) {
     this.assertServiceDeskUser(user);
+    this.assertNotAdminReader(user, subtask.ticket);
     this.assertActive(subtask.ticket);
     if (this.isResponsibleManager(user, subtask.ticket)) return;
     if (this.isTeamLead(user, subtask.assignedTeam)) return;
@@ -219,6 +239,7 @@ export class TicketAuthorizationService {
     ticket: TicketAuthorizationSubject,
   ) {
     this.assertServiceDeskUser(user);
+    this.assertNotAdminReader(user, ticket);
     if (!(
       ticket.requesterId === user.id || this.isResponsibleManager(user, ticket)
     ))
@@ -245,6 +266,7 @@ export class TicketAuthorizationService {
     ticket: TicketAuthorizationSubject,
   ) {
     this.assertServiceDeskUser(user);
+    this.assertNotAdminReader(user, ticket);
     if (user.role !== UserRole.MANAGER)
       throw new ForbiddenException(
         'Only the responsible manager may decline a ticket',
@@ -267,6 +289,7 @@ export class TicketAuthorizationService {
     user: TicketAuthorizationUser,
     ticket: TicketAuthorizationSubject,
   ) {
+    this.assertNotAdminReader(user, ticket);
     if (ticket.requesterId !== user.id)
       throw new ForbiddenException('Only the requester may cancel');
     if (
@@ -285,6 +308,7 @@ export class TicketAuthorizationService {
     to: TicketStatus,
   ) {
     this.assertServiceDeskUser(user);
+    this.assertNotAdminReader(user, ticket);
     const transitions: Record<TicketStatus, TicketStatus[]> = {
       NEW: [],
       ASSIGNED: [TicketStatus.IN_PROGRESS],
