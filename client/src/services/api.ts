@@ -32,10 +32,12 @@ export function clearSession() {
 }
 export function getApiErrorMessage(error: unknown, fallback: string) {
   if (error instanceof AxiosError) {
-    if (error.response?.status === 429) return 'Too many requests. Please wait and try again.'
     const message = error.response?.data?.message
     if (Array.isArray(message)) return message.join(' ')
-    if (typeof message === 'string') return message
+    // A 429 shows the server's own reason ("once a day", "too many sign-in
+    // attempts"); the generic text is only for a 429 that gives none.
+    if (typeof message === 'string' && message.trim()) return message
+    if (error.response?.status === 429) return 'Too many requests. Please wait and try again.'
   }
   return fallback
 }

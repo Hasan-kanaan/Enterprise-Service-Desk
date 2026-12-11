@@ -3,6 +3,8 @@ import {
   ConflictException,
   ForbiddenException,
   GoneException,
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   NotFoundException,
@@ -191,9 +193,21 @@ export class DataExportService implements OnModuleInit, OnModuleDestroy {
             },
             select: { createdAt: true },
           });
+          // 429 like the other limits; retryAfter (seconds) says when it frees up.
           if (recent)
-            throw new ConflictException(
-              'You can download your data once a day. Try again tomorrow.',
+            throw new HttpException(
+              {
+                statusCode: HttpStatus.TOO_MANY_REQUESTS,
+                message:
+                  'You can download your data once a day. Try again tomorrow.',
+                retryAfter: Math.ceil(
+                  (recent.createdAt.getTime() +
+                    MY_DATA_INTERVAL_MS -
+                    now.getTime()) /
+                    1000,
+                ),
+              },
+              HttpStatus.TOO_MANY_REQUESTS,
             );
         }
         let subject: { id: number; displayName: string } | null = null;

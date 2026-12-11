@@ -344,7 +344,15 @@ describe('Data protection (PostgreSQL and HTTP)', () => {
     expect(requests).toContain('12 Example Street');
     // Employees never get internal notes, not even on their own requests.
     expect(requests).not.toContain('Called the requester at home');
-    await send('post', '/exports', 'employee', { kind: 'MY_DATA' }).expect(409);
+    const again = await send('post', '/exports', 'employee', {
+      kind: 'MY_DATA',
+    }).expect(429);
+    expect(again.body).toMatchObject({
+      message: 'You can download your data once a day. Try again tomorrow.',
+    });
+    expect((again.body as { retryAfter: number }).retryAfter).toBeGreaterThan(
+      86000,
+    );
   });
 
   it('anonymizes closed tickets after the retention period; Work History and analytics keep counting', async () => {

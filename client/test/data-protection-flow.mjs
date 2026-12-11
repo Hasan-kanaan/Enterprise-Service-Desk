@@ -79,6 +79,9 @@ function answer(method, path, body) {
   if (path === '/exports/all') return [200, exportsList]
   if (path === '/exports' && method === 'GET') return [200, exportsList]
   if (path === '/exports' && method === 'POST') {
+    // The server's daily limit: a 429 with its own reason, which the page must show.
+    if (body.kind === 'MY_DATA' && exportsList.some((item) => item.kind === 'MY_DATA'))
+      return [429, { statusCode: 429, message: 'You can download your data once a day. Try again tomorrow.', retryAfter: 86000 }]
     const item = { id: exportsList.length + 1, kind: body.kind, format: body.format ?? 'ZIP', filters: body.filters ?? {}, reason: body.reason ?? null, status: 'READY', ticketCount: 3, byteSize: 2048, error: null, createdAt: iso(now), finishedAt: iso(now), expiresAt: iso(now + 864e5), subject: null, requestedBy: { id: 1, displayName: 'Sam Super', role: 'SUPER_ADMIN' } }
     exportsList.unshift(item)
     return [201, item]
@@ -280,7 +283,10 @@ try {
   await until(() => click(page, 'Download my data'), 'download my data')
   await until(() => has(page, 'Ready to download'), 'export ready')
   assert(calls.includes('POST /exports'))
-  console.log('PASS: download my data starts an export and lists it when ready')
+  await until(() => click(page, 'Download my data'), 'download my data again')
+  await until(() => has(page, 'You can download your data once a day. Try again tomorrow.'), 'daily limit message')
+  assert(!(await has(page, 'Too many requests')), 'the 429 reason is shown, not the generic text')
+  console.log('PASS: download my data starts an export, lists it when ready, and a second try the same day shows the server\'s reason')
 
   // 7. All tickets export with a reason.
   await page.send('Page.navigate', { url: 'http://127.0.0.1:3005/admin/tickets' })
