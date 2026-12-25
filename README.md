@@ -1,4 +1,4 @@
-# Kino Service Desk
+# Enterprise Service Desk (Kino)
 
 A full-stack service desk for large companies. Employees report problems and ask for things, support teams work on them, and administrators run the organization and its settings. Categories and teams are up to the company, so it works for technology, facilities, payroll or anything else people need help with.
 
