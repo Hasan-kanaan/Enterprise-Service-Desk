@@ -1,0 +1,178 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.9.0
+      - id: install
+        run: pnpm install --frozen-lockfile
+        working-directory: client
+      - run: pnpm lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: client
+      - run: pnpm build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: client
+      - run: pnpm test:unit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: client
+  server:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-isolated-only
+          POSTGRES_DB: service_desk_ci_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci -d service_desk_ci_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      valkey:
+        image: valkey/valkey:8.1-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_VALKEY_URL: redis://localhost:6379
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ci:ci-isolated-only@localhost:5432/service_desk_ci_test
+      TEST_DATABASE_URL: postgresql://ci:ci-isolated-only@localhost:5432/service_desk_ci_test
+      STORAGE_PROVIDER: local
+      PG_BIN_DIR: /usr/lib/postgresql/17/bin
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.9.0
+      - id: install
+        run: pnpm install --frozen-lockfile
+      - id: pgclient
+        name: Install pg_dump 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          "$PG_BIN_DIR/pg_dump" --version
+          "$PG_BIN_DIR/pg_dump" --version | grep -E ' 17\.'
+      - run: pnpm exec prisma validate --config prisma7.config.ts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - id: generate
+        run: pnpm exec prisma generate --config prisma7.config.ts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: pnpm lint
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+      - run: pnpm typecheck
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+      - run: pnpm build
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+      - run: pnpm test --runInBand
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+      - run: pnpm test:dependencies
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - id: migrate
+        run: pnpm exec prisma migrate deploy --config prisma7.config.ts
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+      - run: pnpm exec prisma migrate status --config prisma7.config.ts
+        if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
+      - run: pnpm db:drift
+        if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
+  server-e2e:
+    name: server e2e (${{ matrix.shard }} of 4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-isolated-only
+          POSTGRES_DB: service_desk_ci_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci -d service_desk_ci_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      valkey:
+        image: valkey/valkey:8.1-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_VALKEY_URL: redis://localhost:6379
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ci:ci-isolated-only@localhost:5432/service_desk_ci_test
+      TEST_DATABASE_URL: postgresql://ci:ci-isolated-only@localhost:5432/service_desk_ci_test
+      VALKEY_SERVER_BIN: /usr/bin/redis-server
+      STORAGE_PROVIDER: local
+      PG_BIN_DIR: /usr/lib/postgresql/17/bin
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.9.0
+      - id: install
+        run: pnpm install --frozen-lockfile
+      - id: pgclient
+        name: Install pg_dump 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          "$PG_BIN_DIR/pg_dump" --version
+          "$PG_BIN_DIR/pg_dump" --version | grep -E ' 17\.'
+      - run: sudo apt-get install -y --no-install-recommends redis-server
+      - run: pnpm exec prisma generate --config prisma7.config.ts
+      - run: pnpm exec prisma migrate deploy --config prisma7.config.ts
+      - run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+  dependencies:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [client, server]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.9.0
+      - run: pnpm audit --prod --audit-level high
+        working-directory: ${{ matrix.app }}
+      - run: pnpm audit --audit-level low
+        if: always()
+        working-directory: ${{ matrix.app }}
+        continue-on-error: true

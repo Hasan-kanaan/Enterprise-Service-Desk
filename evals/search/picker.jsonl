@@ -1,0 +1,59 @@
+{"id": "PIC-01", "type": "words", "question": "vpn", "expected_docs": ["ART-005"]}
+{"id": "PIC-02", "type": "words", "question": "password", "expected_docs": ["ART-001", "ART-002"]}
+{"id": "PIC-03", "type": "words", "question": "password change", "expected_docs": ["ART-001"]}
+{"id": "PIC-04", "type": "words", "question": "reset password", "expected_docs": ["ART-001"]}
+{"id": "PIC-05", "type": "words", "question": "unlock account", "expected_docs": ["ART-002"]}
+{"id": "PIC-06", "type": "words", "question": "locked out", "expected_docs": ["ART-002"]}
+{"id": "PIC-07", "type": "words", "question": "phishing", "expected_docs": ["ART-007"]}
+{"id": "PIC-08", "type": "words", "question": "shared drive", "expected_docs": ["ART-004"]}
+{"id": "PIC-09", "type": "words", "question": "lost laptop", "expected_docs": ["ART-008"]}
+{"id": "PIC-10", "type": "words", "question": "stolen laptop", "expected_docs": ["ART-008"]}
+{"id": "PIC-11", "type": "words", "question": "lost phone", "expected_docs": ["ART-009"]}
+{"id": "PIC-12", "type": "words", "question": "own phone", "expected_docs": ["ART-010"]}
+{"id": "PIC-13", "type": "words", "question": "new software", "expected_docs": ["ART-012"]}
+{"id": "PIC-14", "type": "words", "question": "certificate", "expected_docs": ["ART-014"]}
+{"id": "PIC-15", "type": "words", "question": "slow laptop", "expected_docs": ["ART-015"]}
+{"id": "PIC-16", "type": "words", "question": "docking station", "expected_docs": ["ART-017"]}
+{"id": "PIC-17", "type": "words", "question": "headset", "expected_docs": ["ART-018"]}
+{"id": "PIC-18", "type": "words", "question": "webcam", "expected_docs": ["ART-018"]}
+{"id": "PIC-19", "type": "words", "question": "deleted file", "expected_docs": ["ART-019"]}
+{"id": "PIC-20", "type": "words", "question": "restore file", "expected_docs": ["ART-019"]}
+{"id": "PIC-21", "type": "words", "question": "paper jam", "expected_docs": ["ART-020"]}
+{"id": "PIC-22", "type": "words", "question": "printer offline", "expected_docs": ["ART-021"]}
+{"id": "PIC-23", "type": "words", "question": "scan", "expected_docs": ["ART-022"]}
+{"id": "PIC-24", "type": "words", "question": "dial tone", "expected_docs": ["ART-023"]}
+{"id": "PIC-25", "type": "words", "question": "share screen", "expected_docs": ["ART-024"]}
+{"id": "PIC-26", "type": "words", "question": "wifi", "expected_docs": ["ART-025"]}
+{"id": "PIC-27", "type": "words", "question": "wi-fi", "expected_docs": ["ART-025"]}
+{"id": "PIC-28", "type": "words", "question": "barcode", "expected_docs": ["ART-026"]}
+{"id": "PIC-29", "type": "words", "question": "label printer", "expected_docs": ["ART-028"]}
+{"id": "PIC-30", "type": "words", "question": "annual leave", "expected_docs": ["ART-029"]}
+{"id": "PIC-31", "type": "words", "question": "sick", "expected_docs": ["ART-030"]}
+{"id": "PIC-32", "type": "words", "question": "overtime", "expected_docs": ["ART-031"]}
+{"id": "PIC-33", "type": "words", "question": "expenses", "expected_docs": ["ART-032"]}
+{"id": "PIC-34", "type": "words", "question": "travel", "expected_docs": ["ART-033"]}
+{"id": "PIC-35", "type": "words", "question": "purchase", "expected_docs": ["ART-034"]}
+{"id": "PIC-36", "type": "words", "question": "gift", "expected_docs": ["ART-035"]}
+{"id": "PIC-37", "type": "words", "question": "visitor", "expected_docs": ["ART-038"]}
+{"id": "PIC-38", "type": "words", "question": "fire alarm", "expected_docs": ["ART-039"]}
+{"id": "PIC-39", "type": "words", "question": "forklift", "expected_docs": ["ART-041"]}
+{"id": "PIC-40", "type": "words", "question": "damaged shipment", "expected_docs": ["ART-043"]}
+{"id": "PIC-41", "type": "words", "question": "personal data", "expected_docs": ["ART-044"]}
+{"id": "PIC-42", "type": "words", "question": "social media", "expected_docs": ["ART-046"]}
+{"id": "PIC-43", "type": "typo", "question": "passwrd", "expected_docs": ["ART-001", "ART-002"]}
+{"id": "PIC-44", "type": "typo", "question": "phising", "expected_docs": ["ART-007"]}
+{"id": "PIC-45", "type": "typo", "question": "headst", "expected_docs": ["ART-018"]}
+{"id": "PIC-46", "type": "typo", "question": "forklft", "expected_docs": ["ART-041"]}
+{"id": "PIC-47", "type": "half-typed", "question": "pass", "expected_docs": ["ART-001", "ART-002"]}
+{"id": "PIC-48", "type": "half-typed", "question": "print", "expected_docs": ["ART-020", "ART-021", "ART-028"]}
+{"id": "PIC-49", "type": "half-typed", "question": "over", "expected_docs": ["ART-031"]}
+{"id": "PIN-01", "type": "nothing-to-find", "question": "pay", "expected_docs": []}
+{"id": "PIN-02", "type": "nothing-to-find", "question": "payslip", "expected_docs": []}
+{"id": "PIN-03", "type": "nothing-to-find", "question": "salary", "expected_docs": []}
+{"id": "PIN-04", "type": "nothing-to-find", "question": "pension", "expected_docs": []}
+{"id": "PIN-05", "type": "nothing-to-find", "question": "maternity", "expected_docs": []}
+{"id": "PIN-06", "type": "nothing-to-find", "question": "parking", "expected_docs": []}
+{"id": "PIN-07", "type": "nothing-to-find", "question": "canteen", "expected_docs": []}
+{"id": "PIN-08", "type": "nothing-to-find", "question": "holiday party", "expected_docs": []}
+{"id": "PIN-09", "type": "nothing-to-find", "question": "gym", "expected_docs": []}
+{"id": "PIN-10", "type": "nothing-to-find", "question": "bonus", "expected_docs": []}

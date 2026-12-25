@@ -1,0 +1,49 @@
+{
+  "batch_size": 2,
+  "scale": 2.0,
+  "picture_area_threshold": 0.05,
+  "classification_allow": null,
+  "classification_deny": null,
+  "classification_min_confidence": 0.0,
+  "engine_options": {
+    "engine_type": "transformers",
+    "prefer_vllm": false,
+    "trust_remote_code": false
+  },
+  "model_spec": {
+    "name": "Granite-Vision-3.3-2B",
+    "default_repo_id": "ibm-granite/granite-vision-3.3-2b",
+    "revision": "main",
+    "prompt": "What is shown in this image?",
+    "response_format": "plaintext",
+    "supported_engines": ["api_lmstudio", "api_ollama", "transformers", "vllm"],
+    "engine_overrides": {
+      "transformers": {
+        "repo_id": null,
+        "revision": null,
+        "torch_dtype": null,
+        "min_engine_version": null,
+        "extra_config": {
+          "transformers_model_type": "automodel-imagetexttotext"
+        }
+      }
+    },
+    "api_overrides": {
+      "api_ollama": {
+        "params": {
+          "model": "granite3.3-vision:2b"
+        }
+      }
+    },
+    "trust_remote_code": false,
+    "stop_strings": [],
+    "temperature": 0.0,
+    "max_new_tokens": 200,
+    "extra_generation_config": {}
+  },
+  "prompt": "Describe this image as a figure from an internal company document such as a policy, runbook, procedure or technical guide. Identify whether it is a chart, architecture or network diagram, workflow or process diagram, screenshot, table image, or photograph. Explain its purpose, visible components, labels, and relationships. For charts, describe axes, legends, plotted series, and visible trends. For diagrams, explain components, connections, arrows, and the sequence of steps. For screenshots, name the visible screen, fields, and buttons. Be specific and informative, using 3-6 sentences. Only describe information actually visible. Do not invent missing details.",
+  "generation_config": {
+    "max_new_tokens": 200,
+    "do_sample": false
+  }
+}

@@ -1,0 +1,21 @@
+{"id": "HCP-01", "type": "words", "question": "office printer offline", "expected_docs": ["ART-021"]}
+{"id": "HCP-02", "type": "words", "question": "laptop won't turn on", "expected_docs": ["ART-016"]}
+{"id": "HCP-03", "type": "words", "question": "no signal on second screen", "expected_docs": ["ART-017"]}
+{"id": "HCP-04", "type": "words", "question": "how do I book holiday or annual leave", "expected_docs": ["ART-029"]}
+{"id": "HCP-05", "type": "words", "question": "vpn from home", "expected_docs": ["ART-005"]}
+{"id": "HCP-06", "type": "words", "question": "account locked too many attempts", "expected_docs": ["ART-002"]}
+{"id": "HCP-07", "type": "words", "question": "suspicious email", "expected_docs": ["ART-007"]}
+{"id": "HCP-08", "type": "words", "question": "warehouse terminal sync", "expected_docs": ["ART-027"]}
+{"id": "HCP-09", "type": "words", "question": "return equipment when leaving", "expected_docs": ["ART-036"]}
+{"id": "HCP-10", "type": "words", "question": "blank labels", "expected_docs": ["ART-028"]}
+{"id": "HCP-11", "type": "half-typed", "question": "printer offl", "expected_docs": ["ART-021"]}
+{"id": "HCP-12", "type": "half-typed", "question": "shared dri", "expected_docs": ["ART-004"]}
+{"id": "HCP-13", "type": "half-typed", "question": "forkl", "expected_docs": ["ART-041"]}
+{"id": "HCP-14", "type": "half-typed", "question": "certif", "expected_docs": ["ART-014", "ART-041"]}
+{"id": "HCP-15", "type": "typo", "question": "anual leave", "expected_docs": ["ART-029"]}
+{"id": "HCP-16", "type": "typo", "question": "priner offline", "expected_docs": ["ART-021"]}
+{"id": "HCP-17", "type": "typo", "question": "barcode scaner", "expected_docs": ["ART-026"]}
+{"id": "HCN-01", "type": "nothing-to-find", "question": "bicycle", "expected_docs": []}
+{"id": "HCN-02", "type": "nothing-to-find", "question": "nursery", "expected_docs": []}
+{"id": "HCN-03", "type": "nothing-to-find", "question": "wedding", "expected_docs": []}
+{"id": "HCN-04", "type": "nothing-to-find", "question": "swimming pool", "expected_docs": []}

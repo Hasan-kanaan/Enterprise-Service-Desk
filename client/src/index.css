@@ -1,0 +1,333 @@
+/*
+ * Cascade order: the older stylesheets ("legacy", each wrapped in that layer)
+ * sit above Tailwind's base but below its components and utilities, so a
+ * shadcn/Tailwind class always wins over an old element rule like `select {}`.
+ */
+@layer theme, base, legacy, components, utilities;
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './tickets.css';
+@import './workspace.css';
+@import './dialogs.css';
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/*
+ * Design tokens, as shadcn theme variables.
+ * Light is derived from the dark palette,
+ * every text pair at 4.5:1 or more.
+ * The root font size stays 14px: the older stylesheets size in rem.
+ */
+:root {
+  --scrollbar-track: #f2f5f8;
+  --scrollbar-thumb: #c3cdd6;
+  --scrollbar-hover: #8e9ba7;
+  --background: #f5f7f9;
+  --foreground: #0e1620;
+  --card: #ffffff;
+  --card-foreground: #0e1620;
+  --popover: #ffffff;
+  --popover-foreground: #0e1620;
+  --primary: #0b7480;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f5f8;
+  --secondary-foreground: #0e1620;
+  --muted: #f2f5f8;
+  --muted-foreground: #4e5b69;
+  --accent: #e7ecf1;
+  --accent-foreground: #0e1620;
+  --border: #dde4ea;
+  --input: #c3cdd6;
+  --ring: #0b7480;
+  /* Each passes 4.5:1 as text on white and on its own soft background. */
+  --success: #17784a;
+  --warning: #8a5a06;
+  --danger: #b8303c;
+  --destructive: var(--danger);
+  --surface-2: #f2f5f8;
+  --surface-3: #e7ecf1;
+  --subtle-foreground: #62707c;
+  --placeholder: #8e9ba7;
+  --primary-soft: #e2f4f6;
+  --success-soft: #e6f5ec;
+  --warning-soft: #fcf1dc;
+  --danger-soft: #fdecee;
+  --info: var(--primary);
+  --info-soft: var(--primary-soft);
+  --switch-knob-on: #ffffff;
+  --radius: 8px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  color-scheme: light;
+  font-size: 14px;
+  font-family: 'Inter Variable', Inter, 'Segoe UI', sans-serif;
+  color: var(--foreground);
+  background: var(--background);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --scrollbar-track: #10171e;
+  --scrollbar-thumb: #2d3c4c;
+  --scrollbar-hover: #46596c;
+  --background: #0a0f14;
+  --foreground: #e7edf2;
+  --card: #10171e;
+  --card-foreground: #e7edf2;
+  --popover: #151e27;
+  --popover-foreground: #e7edf2;
+  --primary: #2fb4c1;
+  --primary-foreground: #03171b;
+  --secondary: #151e27;
+  --secondary-foreground: #e7edf2;
+  --muted: #151e27;
+  --muted-foreground: #8d9ba8;
+  --accent: #1c2733;
+  --accent-foreground: #e7edf2;
+  --border: #212e3b;
+  --input: #2d3c4c;
+  --ring: #2fb4c1;
+  --success: #3fb97f;
+  --warning: #e3a93b;
+  --danger: #ef6670;
+  --surface-2: #151e27;
+  --surface-3: #1c2733;
+  /* The spec's #5f6e7b is 3.2:1 on surface-2: kept for placeholders and icons,
+     lightened for text so captions and "—" pass 4.5:1 (not on surface-3). */
+  --subtle-foreground: #7b8a97;
+  --placeholder: #5f6e7b;
+  --primary-soft: #0e2c32;
+  --success-soft: #0f281e;
+  --warning-soft: #2c2312;
+  --danger-soft: #31171b;
+  --switch-knob-on: #03171b;
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', Inter, 'Segoe UI', sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-surface: var(--card);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-placeholder: var(--placeholder);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-switch-knob-on: var(--switch-knob-on);
+}
+
+/* Tailwind's scale in px, so the 14px root doesn't shrink it (spec: 4px grid). */
+@theme {
+  --spacing: 4px;
+
+  --radius-xs: 2px;
+  --radius-sm: 6px;
+  --radius-md: 8px; /* controls */
+  --radius-lg: 10px; /* radio cards, user card, question cards */
+  --radius-xl: 12px; /* cards */
+  --radius-2xl: 16px; /* sign-in card */
+
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+
+  --container-3xs: 256px;
+  --container-2xs: 288px;
+  --container-xs: 320px;
+  --container-sm: 384px;
+  --container-md: 448px;
+  --container-lg: 512px;
+  --container-xl: 576px;
+  --container-2xl: 672px;
+  --container-3xl: 768px;
+  --container-4xl: 896px;
+  --container-5xl: 1024px;
+  --container-6xl: 1152px;
+  --container-7xl: 1280px;
+
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+
+  /* Spec §2 type scale. */
+  --text-display: 44px;
+  --text-display--line-height: 50px;
+  --text-display--letter-spacing: -0.025em;
+  --text-display--font-weight: 600;
+  --text-h1: 24px;
+  --text-h1--line-height: 32px;
+  --text-h1--letter-spacing: -0.01em;
+  --text-h1--font-weight: 600;
+  --text-h2: 15px;
+  --text-h2--line-height: 22px;
+  --text-h2--font-weight: 600;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
+  --text-label: 13px;
+  --text-label--line-height: 18px;
+  --text-label--font-weight: 500;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-overline: 11px;
+  --text-overline--line-height: 16px;
+  --text-overline--letter-spacing: 0.08em;
+  --text-overline--font-weight: 600;
+}
+
+@layer base {
+  html {
+    scroll-padding-block: 88px 24px;
+  }
+  @media (max-width: 639px) {
+    html:has(.action-menu:popover-open) {
+      overflow: hidden;
+    }
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+}
+
+#root {
+  min-height: 100svh;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100svh;
+}
+
+* { scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); scrollbar-width: auto; }
+@supports selector(::-webkit-scrollbar) {
+  * { scrollbar-color: auto; }
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--scrollbar-track); }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border: 3px solid var(--scrollbar-track); border-radius: 8px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
+}
+@media (forced-colors: active) {
+  * { scrollbar-color: auto; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: Canvas; }
+  ::-webkit-scrollbar-thumb { background: ButtonText; border-color: Canvas; }
+}
+
+@media (max-width: 639px) {
+  .phone-rows,
+  .phone-rows > tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .phone-rows > colgroup {
+    display: none;
+  }
+  .phone-rows > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .phone-rows > tbody > tr {
+    position: relative;
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px 6px;
+    padding: 12px var(--phone-row-end, 16px) 12px var(--phone-row-start, 16px);
+  }
+  .phone-rows > tbody > tr > :is(th, td) {
+    display: block;
+    padding: 0;
+    text-align: left;
+  }
+  .phone-rows > tbody > tr > th {
+    width: calc(100% + var(--phone-row-lead, 0px));
+    margin-left: calc(-1 * var(--phone-row-lead, 0px));
+  }
+  .phone-rows > tbody > tr > td {
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .phone-rows > tbody > tr > td[data-cell='line'] {
+    width: 100%;
+  }
+  .phone-rows > tbody > tr > td[data-cell='menu'] {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 1;
+  }
+  .phone-rows > tbody > tr > td:has(.empty-cell) {
+    display: none;
+  }
+  .phone-rows > tbody > tr > td[data-label]::before {
+    content: attr(data-label) ': ';
+  }
+  .phone-rows > tbody > tr > td[data-cell='dot']::after {
+    content: ' ·';
+  }
+}
+
+/* Toasts: the library's light colours fall just short of 4.5:1 text contrast.
+   The extra "html" outranks its own rules, which load after this file. */
+html [data-sonner-toaster][data-sonner-theme='light'] {
+  --success-text: #166534;
+  --info-text: #1e40af;
+  --warning-text: #92400e;
+  --error-text: #991b1b;
+}

@@ -1,0 +1,79 @@
+@layer legacy {
+html:has(dialog[open]) { overflow: hidden; }
+.modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(var(--modal-width), calc(100vw - 32px));
+  max-width: none;
+  height: fit-content;
+  max-height: min(var(--modal-height), calc(100svh - 48px));
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 30%);
+}
+.modal[open] { display: flex; flex-direction: column; }
+.modal::backdrop { background: color-mix(in srgb, var(--background) 70%, transparent); }
+.modal-header { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 24px 0; }
+.modal-content { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 16px; }
+.modal-header.is-question + .modal-content { padding-top: 8px; }
+.modal-content > :not(form, .form-footer) { flex: none; margin-inline: 24px; }
+.modal-content > :not(form, .form-footer) + :not(form, .form-footer) { margin-top: 16px; }
+.modal-content > :last-child:not(form, .form-footer) { margin-bottom: 24px; }
+.modal-content > form { display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; padding-inline: 24px; }
+.modal-content > form > :not(.form-footer) { flex: none; }
+.modal fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.modal-content > form > fieldset { display: flex; flex-direction: column; gap: 20px; }
+.modal-content > form > fieldset > * { margin-block: 0; }
+.modal-content > form > :not(fieldset, .form-footer):not(:first-child) { margin-top: 20px; }
+.modal .field { margin-top: 0; }
+.modal .notice { display: flex; margin: 0; padding: 10px 12px; border-radius: var(--radius-md); font-size: 13px; line-height: 18px; }
+.modal .error-state { padding: 10px 12px; border-radius: var(--radius-md); background: var(--danger-soft); color: var(--danger); font-size: 13px; line-height: 18px; text-align: left; justify-content: flex-start; }
+.modal .form-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.modal-content > form > .form-footer { margin-inline: -24px; }
+.modal-content > :has(+ .form-footer) { margin-bottom: 24px; }
+.modal-content > form > :has(+ .form-footer):not(:has(> .people-picker)) { margin-bottom: 24px; }
+.modal .form-footer [data-slot='button'] { height: auto !important; min-height: 36px; max-width: 100%; padding-block: 7px; white-space: normal !important; overflow-wrap: anywhere; }
+.modal .form-reason { flex: 1 1 0; min-width: 140px; margin: 0 auto 0 0; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.modal.form-drawer {
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(var(--modal-width), 100%);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+.form-drawer > .modal-header { padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+.form-drawer > .modal-content { padding-top: 24px; }
+@media (max-width: 639px) {
+  .modal:not(.form-drawer) { inset: auto 0 0; margin: 0; width: 100%; max-height: calc(100svh - 48px); border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
+  .modal.form-drawer { border-left: 0; }
+  .modal-header { padding-inline: 20px; }
+  .modal-content > :not(form, .form-footer) { margin-inline: 20px; }
+  .modal-content > form { padding-inline: 20px; }
+  .modal-content > form > .form-footer { margin-inline: -20px; }
+  .modal .form-footer { padding: 16px 20px; }
+  .modal .form-footer [data-slot='button'] { flex: 1 1 0; align-self: stretch; min-width: 0; min-height: 44px; }
+  .modal .form-reason { flex-basis: 100%; }
+  .modal .field :is(input, select, textarea):not([type='checkbox'], [type='radio']) { min-height: 44px; font-size: 16px; }
+}
+}

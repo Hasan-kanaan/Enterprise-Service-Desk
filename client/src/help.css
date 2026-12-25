@@ -1,0 +1,7 @@
+@layer theme, base, legacy, components, utilities;
+@layer legacy {
+.admin-disabled {
+  display: inline-block;
+  cursor: not-allowed;
+}
+}

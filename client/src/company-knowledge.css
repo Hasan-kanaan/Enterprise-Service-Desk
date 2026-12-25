@@ -1,0 +1,68 @@
+/* Older stylesheet, below Tailwind utilities (see index.css). Removed page by page in the redesign. */
+@layer theme, base, legacy, components, utilities;
+@layer legacy {
+
+@keyframes company-knowledge-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ck-pdf-page {
+  width: 100%;
+}
+
+.ck-pdf-canvas-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #fff;
+}
+
+.ck-pdf-canvas-wrap canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.ck-pdf-highlight {
+  position: absolute;
+  border: 3px solid var(--primary);
+  border-radius: 4px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 28%);
+  pointer-events: none;
+}
+
+.ck-pdf-loading {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+}
+
+.ck-toast-link {
+  all: unset;
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  cursor: pointer;
+}
+
+.ck-toast-link span {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.ck-toast-link:hover strong {
+  text-decoration: underline;
+}
+
+.ck-toast-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+}

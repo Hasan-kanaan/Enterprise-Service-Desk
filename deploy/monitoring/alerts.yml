@@ -1,0 +1,23 @@
+groups:
+  - name: copies
+    rules:
+      - alert: CopyDown
+        expr: up{job="copies"} == 0
+        for: 30s
+        annotations:
+          summary: "{{ $labels.copy }} does not answer"
+      - alert: AllCopiesDown
+        expr: sum(up{job="copies"}) == 0
+        for: 10s
+        annotations:
+          summary: No copy answers, nobody can use the service desk
+      - alert: ManyErrors
+        expr: sum(rate(http_request_duration_seconds_count{status=~"5.."}[5m])) / sum(rate(http_request_duration_seconds_count[5m])) > 0.02
+        for: 2m
+        annotations:
+          summary: More than 2% of the requests fail
+      - alert: SlowAnswers
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 5m
+        annotations:
+          summary: 5% of the requests take longer than a second

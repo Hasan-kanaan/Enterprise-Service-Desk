@@ -1,0 +1,258 @@
+name: kino-desk
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+x-locked-down: &locked-down
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+
+x-copy-networks: &copy-networks
+  data:
+  mail:
+  monitoring:
+  outside:
+
+x-api: &api
+  <<: *locked-down
+  image: kino-desk/server
+  build:
+    context: ..
+    dockerfile: deploy/server.Dockerfile
+    target: server
+  init: true
+  stop_grace_period: 30s
+  cpus: ${COPY_CPUS:-0}
+  cpu_shares: ${COPY_WEIGHT:-1024}
+  mem_limit: ${COPY_MEMORY:-768m}
+  memswap_limit: ${COPY_MEMORY:-768m}
+  tmpfs: [/tmp]
+  environment:
+    NODE_ENV: production
+    PORT: "8000"
+    METRICS_PORT: "9464"
+    TZ: UTC
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    TRUST_PROXY: "1"
+    DATABASE_URL: postgresql://service_desk:${POSTGRES_PASSWORD:?}@postgres:5432/service_desk
+    DATABASE_POOL_SIZE: "20"
+    VALKEY_URL: redis://:${VALKEY_PASSWORD:?}@valkey:6379
+    JWT_SECRET: ${JWT_SECRET:?}
+    INITIAL_SETUP_SECRET: ${INITIAL_SETUP_SECRET:?}
+    MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?}
+    MFA_ENCRYPTION_KEY_ID: mfa-1
+    BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:?}
+    BACKUP_ENCRYPTION_KEY_ID: backup-1
+    BACKUP_LOCAL_DIR: /data/backups
+    STORAGE_PROVIDER: local
+    ATTACHMENT_STORAGE_DIR: /data/attachments
+    ALLOWED_ORIGINS: https://desk.localhost:${DESK_PORT:-8443}
+    APP_PUBLIC_URL: https://desk.localhost:${DESK_PORT:-8443}
+    API_PUBLIC_URL: https://api.desk.localhost:${DESK_PORT:-8443}
+    REFRESH_COOKIE_SAME_SITE: lax
+    MAIL_PROVIDER: smtp
+    MAIL_FROM: Kino Service Desk <accounts@desk.localhost>
+    SMTP_HOST: mailpit
+    SMTP_PORT: "1025"
+    SMTP_SECURE: "false"
+    NODE_EXTRA_CA_CERTS: /trust/ca.crt
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    AI_MODEL: ${AI_MODEL:-gemini-3.5-flash-lite}
+    AI_FALLBACK_MODEL: ${AI_FALLBACK_MODEL:-gemini-3.1-flash-lite}
+    AI_EASY_MODEL: ${AI_EASY_MODEL:-off}
+  volumes:
+    - attachments:/data/attachments
+    - backups:/data/backups
+    - trust:/trust:ro
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    valkey:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+    interval: 5s
+    timeout: 5s
+    retries: 6
+    start_period: 60s
+    start_interval: 1s
+
+services:
+  gateway:
+    <<: *locked-down
+    image: kino-desk/gateway:${DESK_PORT:-8443}
+    build:
+      context: ..
+      dockerfile: deploy/gateway.Dockerfile
+      args:
+        VITE_API_URL: https://api.desk.localhost:${DESK_PORT:-8443}
+    environment:
+      COPIES: api-1=${REQUESTS_NETWORK:-172.30.77}.11 api-2=${REQUESTS_NETWORK:-172.30.77}.12
+    ports: ["127.0.0.1:${DESK_PORT:-8443}:8443"]
+    tmpfs: ["/tmp:uid=101,gid=101", "/run/gateway:uid=101,gid=101"]
+    volumes: ["certificates:/certificates:ro", "gateway:/var/lib/gateway"]
+    networks: [front, requests]
+    depends_on:
+      certificates:
+        condition: service_completed_successfully
+      api-1:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthy"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api-1:
+    <<: *api
+    networks:
+      <<: *copy-networks
+      requests:
+        ipv4_address: ${REQUESTS_NETWORK:-172.30.77}.11
+  api-2:
+    <<: *api
+    networks:
+      <<: *copy-networks
+      requests:
+        ipv4_address: ${REQUESTS_NETWORK:-172.30.77}.12
+
+  migrate:
+    image: kino-desk/migrate
+    build:
+      context: ..
+      dockerfile: deploy/server.Dockerfile
+      target: migrate
+    environment:
+      DATABASE_URL: postgresql://service_desk:${POSTGRES_PASSWORD:?}@postgres:5432/service_desk
+    networks: [data]
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+    restart: unless-stopped
+    command: ["postgres", "-c", "max_connections=150"]
+    environment:
+      POSTGRES_USER: service_desk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: service_desk
+    shm_size: 256m
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    networks: [data]
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "service_desk", "-d", "service_desk"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--requirepass", "${VALKEY_PASSWORD:?}", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    environment:
+      REDISCLI_AUTH: ${VALKEY_PASSWORD:?}
+    volumes: ["valkey:/data"]
+    networks: [data]
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  certificates:
+    image: kino-desk/certificates
+    build:
+      context: ..
+      dockerfile: deploy/certificates.Dockerfile
+    network_mode: none
+    volumes: ["certificates:/certificates", "trust:/trust"]
+    logging: *logging
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    environment:
+      MP_SMTP_TLS_CERT: /certificates/server.crt
+      MP_SMTP_TLS_KEY: /certificates/server.key
+    ports: ["127.0.0.1:${MAIL_PORT:-8026}:8025"]
+    volumes: ["certificates:/certificates:ro"]
+    networks: [mail, tools]
+    logging: *logging
+    depends_on:
+      certificates:
+        condition: service_completed_successfully
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus:/prometheus
+    networks: [monitoring, tools]
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/copies.json
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3001}:3000"]
+    volumes:
+      - ./monitoring/grafana/datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./monitoring/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/copies.yml:ro
+      - ./monitoring/grafana/copies.json:/dashboards/copies.json:ro
+      - grafana:/var/lib/grafana
+    networks: [monitoring, tools]
+    logging: *logging
+    depends_on: [prometheus]
+
+networks:
+  front:
+  requests:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${REQUESTS_NETWORK:-172.30.77}.0/24
+          ip_range: ${REQUESTS_NETWORK:-172.30.77}.128/25
+  data:
+    internal: true
+  mail:
+    internal: true
+  monitoring:
+    internal: true
+  outside:
+  tools:
+
+volumes:
+  postgres:
+  valkey:
+  attachments:
+  backups:
+  certificates:
+  gateway:
+  trust:
+  prometheus:
+  grafana:

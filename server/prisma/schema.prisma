@@ -1,0 +1,2271 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  AGENT
+  EMPLOYEE
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SystemAccount {
+  FORMER_USER
+}
+
+enum TicketWorkCycleType {
+  ORIGINAL
+  REOPENED
+}
+
+enum TicketWorkCycleOutcome {
+  RESOLVED
+  CLOSED
+  CANCELLED
+  DECLINED
+}
+
+/// Who declined a ticket.
+enum DeclineSource {
+  SUPPORT
+  APPROVER
+}
+
+/// Who must approve a ticket in a category before support sees it.
+enum ApprovalRule {
+  /// The requester's primary line manager.
+  PRIMARY
+  /// Primary and additional line managers; the first decision wins.
+  ANY
+  /// Primary and additional line managers; everyone must approve.
+  ALL
+}
+
+enum TicketApprovalState {
+  PENDING
+  APPROVED
+  DECLINED
+  WITHDRAWN
+  SKIPPED
+}
+
+enum ApprovalSkipReason {
+  /// No eligible line manager and no department head.
+  NO_APPROVER
+  /// Support moved the ticket into an approval category: approval not requested.
+  MOVED_BY_SUPPORT
+  /// An administrator skipped a pending approval (skipNote says why).
+  ADMIN_SKIPPED
+}
+
+enum ApproverSource {
+  LINE_MANAGERS
+  DEPARTMENT_HEAD
+}
+
+enum ApproverSlot {
+  PRIMARY
+  ADDITIONAL
+  DEPARTMENT_HEAD
+  ESCALATION
+}
+
+enum ApproverDecision {
+  APPROVED
+  DECLINED
+}
+
+/// Why a ticket was declined: a fixed list, so analytics can group declines.
+enum DeclineCategory {
+  OUT_OF_SCOPE
+  NOT_SUPPORTED
+  AGAINST_POLICY
+  OTHER
+}
+
+enum TicketCloseSource {
+  MANUAL
+  AUTO_TIMEOUT
+  NO_RESPONSE
+  DUPLICATE
+}
+
+enum CycleStartDisposition {
+  CONTINUE
+  RETURN_TO_INTAKE
+}
+
+enum OwnershipSnapshotBasis {
+  END_OF_WORK
+  RECORDED_AT_MIGRATION
+}
+
+enum TeamScope {
+  REGION
+  GLOBAL
+}
+
+enum TicketStatus {
+  NEW
+  ASSIGNED
+  IN_PROGRESS
+  WAITING_FOR_EMPLOYEE
+  BLOCKED
+  RESOLVED
+  CLOSED
+  CANCELLED
+  DECLINED
+  /// Waiting for line manager approval: no routing, no clock, not open work.
+  PENDING_APPROVAL
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TicketRoutingStrategy {
+  EQUAL_ROUND_ROBIN
+  LEAST_ACTIVE_TICKETS
+}
+
+enum SubtaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum NotificationType {
+  PRIMARY_AGENT_ASSIGNED
+  SUBTASK_ASSIGNED
+  REQUESTER_MESSAGE
+  SUPPORT_MESSAGE
+  WAITING_FOR_EMPLOYEE
+  RESOLVED
+  REOPENED
+  AUTO_CLOSE_WARNING
+  WAITING_REMINDER
+  LOW_RATING
+  CLOSED_NO_RESPONSE
+  WAITING_CLOSE_WARNING
+  CLOSED_AUTOMATICALLY
+  WATCHER_ADDED
+  TICKET_MERGED
+  /// To the managers of a ticket's teams: it missed its response target.
+  SLA_BREACHED
+  /// The recipient's line managers were changed by an administrator.
+  /// In-app only; carries no ticket.
+  LINE_MANAGERS_CHANGED
+  /// Support declined the ticket. Always emailed, whatever the preference.
+  TICKET_DECLINED
+  /// To an approver: a request needs their decision.
+  APPROVAL_REQUESTED
+  APPROVAL_REMINDER
+  /// To the next line manager up: an approver has not decided in time.
+  APPROVAL_ESCALATED
+  /// To the requester: approved and passed to support.
+  APPROVAL_GRANTED
+  /// To the requester: still waiting and nobody is left to escalate to.
+  APPROVAL_STILL_WAITING
+  /// To pending approvers: the requester cancelled the request.
+  APPROVAL_WITHDRAWN
+  /// To pending approvers: another approver decided it.
+  APPROVAL_DECIDED
+  /// To approvers who approved: support later declined the ticket.
+  APPROVED_TICKET_DECLINED
+  /// To the super admin: a database backup failed. Always emailed, no ticket.
+  BACKUP_FAILED
+  /// To the requester: an administrator approved on behalf of an approver,
+  /// and the request is now with support.
+  APPROVAL_ADMIN_APPROVED
+  /// To the requester: an administrator skipped approval.
+  APPROVAL_ADMIN_SKIPPED
+  /// To approvers: an administrator approved on someone's behalf or skipped.
+  APPROVAL_ADMIN_ACTED
+  /// To the requester: an approver asked a question before deciding.
+  APPROVAL_QUESTION
+  /// To the requester: a question is still waiting for their answer.
+  APPROVAL_QUESTION_REMINDER
+  /// To approvers who haven't decided: the requester answered a question.
+  APPROVAL_ANSWERED
+  /// To every super admin: someone exported all tickets (who, when, filters,
+  /// count, format and reason come from the linked DataExport).
+  DATA_EXPORT_REQUESTED
+  TICKET_UNMERGED
+  REQUEST_WATCHER_ADDED
+  TICKET_REACHED_TEAM
+  SUBTASK_REACHED_TEAM
+  PRIMARY_AGENT_UNASSIGNED
+  SUBTASK_UNASSIGNED
+  REQUESTER_CANCELLED
+  REQUESTER_CLOSED
+  ARTICLE_REQUESTED
+  ARTICLE_NOT_USEFUL
+  ARTICLE_NEEDS_PERSON
+  ARTICLE_READY
+  ARTICLE_SENT_BACK
+  ARTICLE_REJECTED
+}
+
+enum NotificationEmailStatus {
+  PENDING
+  SENT
+  SKIPPED
+  FAILED
+}
+
+enum CompanyKnowledgeAudience {
+  EVERYONE
+  SUPPORT
+  ADMINS
+}
+
+enum CompanyKnowledgeVersionStatus {
+  UPLOADED
+  PROCESSING
+  READY_FOR_REVIEW
+  PUBLISHED
+  DEACTIVATED
+  FAILED
+  REJECTED
+}
+
+enum CompanyKnowledgeSearchIndexStatus {
+  PENDING
+  READY
+  FAILED
+}
+
+enum CompanyKnowledgeDoclingAttemptState {
+  SUBMITTING
+  SUBMISSION_UNKNOWN
+  SUBMITTED
+  COMPLETED
+  FAILED
+  ABANDONED
+}
+
+enum CompanyKnowledgeRevisionProvenanceStatus {
+  VERIFIED
+  PARTIAL
+  UNAVAILABLE
+}
+
+enum CompanyKnowledgeSourceKind {
+  DOCLING_ITEM
+  TEXT_FILE
+}
+
+enum CompanyKnowledgeSourceCoordinateSystem {
+  DOCLING_ITEM_CODEPOINT
+  REVISION_UTF16
+}
+
+enum CompanyKnowledgeSourceMappingStatus {
+  VERIFIED
+  UNVERIFIED
+}
+
+enum CompanyKnowledgeChunkMappingStatus {
+  MAPPED
+  UNMAPPED
+  UNVERIFIED
+}
+
+enum CompanyKnowledgePublicationAction {
+  PUBLISH
+  REJECT
+  DEACTIVATE
+  REACTIVATE
+  REPROCESS
+}
+
+enum CompanyKnowledgeReprocessPhase {
+  STARTED
+  SUCCEEDED
+  FAILED
+}
+
+model Notification {
+  id              Int                @id @default(autoincrement())
+  recipientUserId Int
+  type            NotificationType
+  actorUserId     Int?
+  ticketId        Int?
+  subtaskId       Int?
+  createdAt       DateTime           @default(now())
+  readAt          DateTime?
+  /// Sent because the recipient follows the ticket, not as its requester.
+  watching        Boolean            @default(false)
+  recipient       User               @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
+  actor           User?              @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  ticket          Ticket?            @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  subtask         Subtask?           @relation(fields: [subtaskId], references: [id], onDelete: Restrict)
+  /// The export a DATA_EXPORT_REQUESTED notice is about.
+  dataExportId    Int?
+  dataExport      DataExport?        @relation(fields: [dataExportId], references: [id], onDelete: Cascade)
+  subjectUserId   Int?
+  subject         User?              @relation("NotificationSubject", fields: [subjectUserId], references: [id], onDelete: SetNull)
+  email           NotificationEmail?
+
+  @@index([recipientUserId, createdAt, id])
+  @@index([recipientUserId, readAt])
+  @@index([actorUserId])
+  @@index([subjectUserId])
+  @@index([ticketId])
+  @@index([subtaskId])
+}
+
+model NotificationPreference {
+  userId    Int
+  type      NotificationType
+  email     Boolean
+  updatedAt DateTime         @updatedAt
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, type])
+}
+
+/// Activation emails for imported accounts, queued in the import transaction
+/// (so they exist only once it commits) and sent by the notification-email
+/// worker. Holds no token: the worker issues one at send time.
+model AccountInvitationEmail {
+  id            Int                     @id @default(autoincrement())
+  userId        Int
+  status        NotificationEmailStatus @default(PENDING)
+  attempts      Int                     @default(0)
+  nextAttemptAt DateTime
+  sentAt        DateTime?
+  lastError     String?                 @db.VarChar(200)
+  createdAt     DateTime                @default(now())
+  createdById   Int?
+  user          User                    @relation("InvitationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy     User?                   @relation("InvitationQueuer", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+  @@index([userId])
+}
+
+model NotificationEmail {
+  id             Int                     @id @default(autoincrement())
+  notificationId Int                     @unique
+  status         NotificationEmailStatus @default(PENDING)
+  attempts       Int                     @default(0)
+  nextAttemptAt  DateTime
+  sentAt         DateTime?
+  lastError      String?                 @db.VarChar(200)
+  createdAt      DateTime                @default(now())
+  notification   Notification            @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+}
+
+model User {
+  ticketsMerged                     Ticket[]                             @relation("TicketMergedBy")
+  ticketEventsChangedBy             TicketEvent[]                        @relation("TicketEventChangedBy")
+  ticketEventsFromAgent             TicketEvent[]                        @relation("TicketEventFromAgent")
+  ticketEventsToAgent               TicketEvent[]                        @relation("TicketEventToAgent")
+  uploadedAttachments               Attachment[]
+  companyKnowledgeUploads           CompanyKnowledgeDocumentVersion[]
+  companyKnowledgeApprovals         CompanyKnowledgeDocumentVersion[]    @relation("CompanyKnowledgeVersionApprover")
+  companyKnowledgeActiveReprocesses CompanyKnowledgeDocumentVersion[]    @relation("CompanyKnowledgeActiveReprocessActor")
+  companyKnowledgePublicationEvents CompanyKnowledgePublicationEvent[]   @relation("CompanyKnowledgePublicationActor")
+  notifications                     Notification[]                       @relation("NotificationRecipient")
+  causedNotifications               Notification[]                       @relation("NotificationActor")
+  subjectNotifications              Notification[]                       @relation("NotificationSubject")
+  notificationPreferences           NotificationPreference[]
+  id                                Int                                  @id @default(autoincrement())
+  displayName                       String                               @db.VarChar(100)
+  jobTitle                          String?                              @db.VarChar(100)
+  email                             String                               @unique @db.VarChar(255)
+  password                          String?                              @db.VarChar(255)
+  activatedAt                       DateTime?
+  emailVerifiedAt                   DateTime?
+  phoneNumber                       String?                              @db.VarChar(16)
+  phoneVerifiedAt                   DateTime?
+  accountActionTokens               AccountActionToken[]
+  role                              UserRole                             @default(EMPLOYEE)
+  status                            UserStatus                           @default(ACTIVE)
+  sessionVersion                    Int                                  @default(0)
+  passwordChangeRequired            Boolean                              @default(false)
+  regionId                          Int?
+  departmentId                      Int?
+  createdAt                         DateTime                             @default(now())
+  updatedAt                         DateTime                             @updatedAt
+  sessions                          UserSession[]
+  refreshTokens                     RefreshToken[]
+  mfa                               UserMfa?
+  /// Two-step sign-in required for this person (managers, agents and
+  /// employees; admins always need it).
+  mfaRequired                       Boolean                              @default(false)
+  /// Erased on request (or automatically): the row stays, scrubbed, so the
+  /// records that point at it keep working; shown as "Former user #id".
+  erasedAt                          DateTime?
+  systemAccount                     SystemAccount?                       @unique
+  /// When the account was last deactivated; automatic erasure counts from here.
+  deactivatedAt                     DateTime?
+  lockedAt                          DateTime?
+  mfaRecoveryCodes                  MfaRecoveryCode[]
+  mfaLoginChallenges                MfaLoginChallenge[]
+  mfaSetupCodes                     MfaSetupCode[]
+  region                            Region?                              @relation("UserHomeRegion", fields: [regionId], references: [id], onDelete: SetNull)
+  department                        Department?                          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  teamMemberships                   TeamMember[]
+  managedTeams                      TeamManager[]
+  legalHolds                        LegalHold[]                          @relation("LegalHoldSubject")
+  legalHoldsPlaced                  LegalHold[]                          @relation("LegalHoldPlacedBy")
+  legalHoldsReleased                LegalHold[]                          @relation("LegalHoldReleasedBy")
+  dataExports                       DataExport[]                         @relation("DataExportRequester")
+  dataExportsAbout                  DataExport[]                         @relation("DataExportSubject")
+  specialties                       UserSpecialty[]
+  requestedTickets                  Ticket[]                             @relation("TicketRequester")
+  assignedTickets                   Ticket[]                             @relation("TicketAssignedAgent")
+  assignedSubtasks                  Subtask[]                            @relation("SubtaskAssignedAgent")
+  knowledgeSuggestions              TicketKnowledgeSuggestion[]          @relation("TicketKnowledgeSuggestionRequester")
+  startedCycles                     TicketWorkCycle[]                    @relation("CycleStarter")
+  ticketMessages                    TicketMessage[]
+  ticketInternalNotes               TicketInternalNote[]
+  endedCycles                       TicketWorkCycle[]                    @relation("CycleEnder")
+  closedCycles                      TicketWorkCycle[]                    @relation("CycleCloser")
+  assignedCycles                    TicketWorkCycle[]                    @relation("CycleAgent")
+  completedSubtasks                 Subtask[]                            @relation("SubtaskCompleter")
+  reopenedSubtasks                  SubtaskReopening[]                   @relation("SubtaskReopener")
+  earlierSubtaskCompletions         SubtaskReopening[]                   @relation("SubtaskReopeningCompleter")
+  resolvedDoclingAttempts           CompanyKnowledgeDoclingAttempt[]     @relation("CompanyKnowledgeDoclingAttemptResolver")
+  companyKnowledgeRevisionsCreated  CompanyKnowledgeExtractionRevision[] @relation("CompanyKnowledgeRevisionCreator")
+  companyKnowledgeFiguresReviewed   CompanyKnowledgeFigure[]             @relation("CompanyKnowledgeFigureReviewer")
+  helpArticlesAuthored              HelpArticle[]                        @relation("HelpArticleAuthor")
+  helpArticlesPublished             HelpArticle[]                        @relation("HelpArticlePublisher")
+  helpArticlesSubmitted             HelpArticle[]                        @relation("HelpArticleSubmitter")
+  helpArticleVersions               HelpArticleVersion[]
+  articlesAskedFor                  TicketArticleRequest[]               @relation("TicketArticleRequester")
+  articlesToWrite                   TicketArticleRequest[]               @relation("TicketArticleWriter")
+  articleRequestsDecided            TicketArticleRequest[]               @relation("TicketArticleDecider")
+  helpArticleFeedback               HelpArticleFeedback[]
+  helpSolvedClicks                  HelpSolvedClick[]
+  categoryFormVersions              CategoryFormVersion[]                @relation("CategoryFormVersionCreator")
+  ticketFormSubmissions             TicketFormSubmission[]               @relation("TicketFormSubmissionCreator")
+  ticketPriorityChanges             TicketPriorityChange[]               @relation("TicketPriorityChanger")
+  ticketChanges                     TicketChange[]                       @relation("TicketChanger")
+  announcementsCreated              Announcement[]                       @relation("AnnouncementCreator")
+  watchedTickets                    TicketWatcher[]                      @relation("TicketWatcherUser")
+  headOfDepartments                 Department[]                         @relation("DepartmentHead")
+  approverRows                      TicketApprover[]                     @relation("TicketApproverUser")
+  recordedApprovals                 TicketApproval[]                     @relation("TicketApprovalRecorder")
+  approvalsActedOn                  TicketApprover[]                     @relation("TicketApproverActedBy")
+  approvalQuestionsAsked            TicketApprovalQuestion[]             @relation("ApprovalQuestionAskedBy")
+  approvalQuestionsAnswered         TicketApprovalQuestion[]             @relation("ApprovalQuestionAnsweredBy")
+  savedTicketViews                  SavedTicketView[]
+  replyTemplates                    ReplyTemplate[]                      @relation("ReplyTemplateOwner")
+  replyTemplatesEdited              ReplyTemplate[]                      @relation("ReplyTemplateEditor")
+  ticketLinksCreated                TicketLink[]
+  watchersAdded                     TicketWatcher[]                      @relation("TicketWatcherAdder")
+  announcementsUpdated              Announcement[]                       @relation("AnnouncementUpdater")
+  lineManagers                      UserLineManager[]                    @relation("LineManagerOf")
+  lineReports                       UserLineManager[]                    @relation("LineManagerFor")
+  lineManagerLinksCreated           UserLineManager[]                    @relation("LineManagerCreator")
+  invitationEmails                  AccountInvitationEmail[]             @relation("InvitationRecipient")
+  invitationEmailsQueued            AccountInvitationEmail[]             @relation("InvitationQueuer")
+  assistantConversations            AssistantConversation[]
+  knowledgeSuggestionFeedback       TicketKnowledgeSuggestionFeedback[]
+  assistantTicketDrafts             AssistantTicketDraft[]
+
+  @@index([role, status, id])
+}
+
+enum LineManagerType {
+  PRIMARY
+  SECONDARY
+}
+
+/// Who a person reports to in the company. Separate from the support
+/// structure (TeamManager) and grants no ticket access.
+/// At most one PRIMARY per person (partial unique index), no self-links
+/// (check constraint) and no loops along PRIMARY links (checked on write).
+/// Users are never hard-deleted by the application; the cascades only
+/// matter for test fixture cleanup. Approval history must not be derived
+/// from these rows, which change over time.
+model UserLineManager {
+  id          Int             @id @default(autoincrement())
+  userId      Int
+  managerId   Int
+  type        LineManagerType
+  createdAt   DateTime        @default(now())
+  createdById Int?
+  user        User            @relation("LineManagerOf", fields: [userId], references: [id], onDelete: Cascade)
+  manager     User            @relation("LineManagerFor", fields: [managerId], references: [id], onDelete: Cascade)
+  createdBy   User?           @relation("LineManagerCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, managerId])
+  @@index([managerId])
+}
+
+model UserSession {
+  id               String         @id @default(uuid()) @db.Uuid
+  userId           Int
+  createdAt        DateTime       @default(now())
+  lastUsedAt       DateTime       @default(now())
+  revokedAt        DateTime?
+  deviceLabel      String?        @db.VarChar(100)
+  /// Set at sign-in for an admin without an authenticator: the session may
+  /// only set one up. Cleared when setup is confirmed in this session.
+  mfaSetupRequired Boolean        @default(false)
+  /// When this session passed the two-step check (null: not asked for one).
+  mfaVerifiedAt    DateTime?
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens    RefreshToken[]
+
+  @@index([userId, revokedAt, createdAt])
+}
+
+/// Two-step sign-in (TOTP). Secrets are AES-256-GCM encrypted with
+/// MFA_ENCRYPTION_KEY; the key ID says which key.
+model UserMfa {
+  userId           Int       @id
+  /// The authenticator in use: null until the first one is confirmed.
+  secret           Bytes?
+  confirmedAt      DateTime?
+  /// A new authenticator being set up; the current one stays in use until
+  /// this one is confirmed with a valid code.
+  pendingSecret    Bytes?
+  pendingExpiresAt DateTime?
+  keyId            String    @db.VarChar(32)
+  /// The 30-second time step of the last accepted code: no code is used twice.
+  lastCounter      BigInt?
+  failedCount      Int       @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model MfaRecoveryCode {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  /// HMAC-SHA256 of the normalised code, keyed from MFA_ENCRYPTION_KEY.
+  codeHash  String    @unique @db.Char(64)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
+}
+
+/// The step between a correct password and a correct code. Stored hashed.
+model MfaLoginChallenge {
+  id             Int       @id @default(autoincrement())
+  tokenHash      String    @unique @db.Char(64)
+  userId         Int
+  sessionVersion Int
+  attempts       Int       @default(0)
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+enum MfaSetupCodeKind {
+  EMAIL
+  RECOVERY
+}
+
+model MfaSetupCode {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  kind      MfaSetupCodeKind
+  codeHash  String           @db.Char(64)
+  attempts  Int              @default(0)
+  expiresAt DateTime
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind])
+}
+
+model RefreshToken {
+  sessionId  String?      @db.Uuid
+  session    UserSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  id         Int          @id @default(autoincrement())
+  tokenHash  String       @unique @db.VarChar(64)
+  userId     Int
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedAt DateTime?
+  createdAt  DateTime     @default(now())
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, revokedAt, expiresAt])
+  @@index([userId])
+}
+
+model Region {
+  archivedAt    DateTime?
+  id            Int            @id @default(autoincrement())
+  name          String         @unique @db.VarChar(100)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  users         User[]         @relation("UserHomeRegion")
+  teams         Team[]
+  ticketRegions TicketRegion[]
+
+  @@index([name])
+}
+
+model Department {
+  archivedAt        DateTime?
+  id                Int                @id @default(autoincrement())
+  name              String             @unique @db.VarChar(100)
+  /// Approves when a requester has no eligible line manager. Optional.
+  headUserId        Int?
+  head              User?              @relation("DepartmentHead", fields: [headUserId], references: [id], onDelete: SetNull)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  users             User[]
+  ticketDepartments TicketDepartment[]
+
+  @@index([name])
+}
+
+model Specialty {
+  archivedAt DateTime?
+  id         Int                       @id @default(autoincrement())
+  name       String                    @unique @db.VarChar(100)
+  createdAt  DateTime                  @default(now())
+  updatedAt  DateTime                  @updatedAt
+  users      UserSpecialty[]
+  teams      TeamSpecialty[]
+  categories TicketCategorySpecialty[]
+}
+
+model Team {
+  ticketEventsFrom TicketEvent[]      @relation("TicketEventFromTeam")
+  ticketEventsTo   TicketEvent[]      @relation("TicketEventToTeam")
+  archivedAt       DateTime?
+  id               Int                @id @default(autoincrement())
+  name             String             @db.VarChar(150)
+  scope            TeamScope
+  regionId         Int?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  region           Region?            @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  members          TeamMember[]
+  managers         TeamManager[]
+  specialties      TeamSpecialty[]
+  assignedTickets  Ticket[]           @relation("TicketAssignedTeam")
+  assignedSubtasks Subtask[]          @relation("SubtaskAssignedTeam")
+  replyTemplates   ReplyTemplate[]
+  routingTurn      TicketRoutingTurn?
+  endingCycles     TicketWorkCycle[]
+
+  @@unique([name, regionId])
+  @@index([regionId])
+  @@index([scope])
+}
+
+model TeamMember {
+  teamId   Int
+  userId   Int
+  joinedAt DateTime @default(now())
+  team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([userId])
+}
+
+model TeamManager {
+  teamId     Int
+  managerId  Int
+  assignedAt DateTime @default(now())
+  team       Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  manager    User     @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, managerId])
+  @@index([managerId])
+}
+
+model UserSpecialty {
+  userId      Int
+  specialtyId Int
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialty   Specialty @relation(fields: [specialtyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, specialtyId])
+  @@index([specialtyId])
+}
+
+model TeamSpecialty {
+  teamId      Int
+  specialtyId Int
+  createdAt   DateTime  @default(now())
+  team        Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  specialty   Specialty @relation(fields: [specialtyId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, specialtyId])
+  @@index([specialtyId])
+}
+
+model TicketCategory {
+  archivedAt   DateTime?
+  id           Int                       @id @default(autoincrement())
+  name         String                    @unique @db.VarChar(100)
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+  tickets      Ticket[]                  @relation("TicketCategory")
+  specialties  TicketCategorySpecialty[]
+  helpArticles HelpArticle[]
+  /// Guidance shown to requesters under the category picker.
+  hint         String?                   @db.VarChar(500)
+  /// Null: no approval. Applies to tickets submitted after a change.
+  approvalRule ApprovalRule?
+  formVersions CategoryFormVersion[]
+}
+
+/// One immutable snapshot of a category's request form. Editing the form adds
+/// a version, so older tickets keep the questions they were actually asked.
+/// The highest version is the current form; an empty field list means none.
+model CategoryFormVersion {
+  id          Int                    @id @default(autoincrement())
+  categoryId  Int
+  version     Int
+  /// [{ key, label, type, required, helpText?, options? }]
+  fields      Json
+  createdAt   DateTime               @default(now())
+  createdById Int?
+  category    TicketCategory         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  createdBy   User?                  @relation("CategoryFormVersionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  submissions TicketFormSubmission[]
+
+  @@unique([categoryId, version])
+}
+
+/// A ticket's answers to one form version. Changing the answers or the
+/// category supersedes the row instead of rewriting it.
+model TicketFormSubmission {
+  id            Int                 @id @default(autoincrement())
+  ticketId      Int
+  formVersionId Int
+  /// { fieldKey: value }, validated against the form version's fields.
+  answers       Json
+  createdAt     DateTime            @default(now())
+  createdById   Int?
+  supersededAt  DateTime?
+  ticket        Ticket              @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  formVersion   CategoryFormVersion @relation(fields: [formVersionId], references: [id], onDelete: Restrict)
+  createdBy     User?               @relation("TicketFormSubmissionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+  @@index([formVersionId])
+}
+
+model TicketCategorySpecialty {
+  categoryId  Int
+  specialtyId Int
+  category    TicketCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  specialty   Specialty      @relation(fields: [specialtyId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, specialtyId])
+  @@index([specialtyId])
+}
+
+model TicketRoutingConfiguration {
+  id                 Int                   @id @default(1)
+  enabled            Boolean               @default(false)
+  strategy           TicketRoutingStrategy @default(EQUAL_ROUND_ROBIN)
+  lastAssignedTeamId Int?
+  updatedAt          DateTime              @default(now()) @updatedAt
+}
+
+model TicketRoutingTurn {
+  teamId Int    @id
+  turn   BigInt
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+}
+
+model TicketTag {
+  archivedAt DateTime?
+  id         Int                 @id @default(autoincrement())
+  name       String              @unique @db.VarChar(100)
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+  tickets    TicketTagOnTicket[]
+}
+
+model Ticket {
+  mergedIntoId             Int?
+  mergedAt                 DateTime?
+  mergedById               Int?
+  mergedInto               Ticket?                     @relation("TicketMergedInto", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedTickets            Ticket[]                    @relation("TicketMergedInto")
+  mergedBy                 User?                       @relation("TicketMergedBy", fields: [mergedById], references: [id], onDelete: SetNull)
+  mergeEventsFrom          TicketEvent[]               @relation("TicketEventFromMergedInto")
+  mergeEventsTo            TicketEvent[]               @relation("TicketEventToMergedInto")
+  events                   TicketEvent[]               @relation("TicketEventTicket")
+  clientRequestId          String?                     @db.VarChar(128)
+  creationHash             String?                     @db.VarChar(64)
+  attachments              Attachment[]
+  notifications            Notification[]
+  id                       Int                         @id @default(autoincrement())
+  title                    String                      @db.VarChar(200)
+  description              String                      @db.Text
+  requesterId              Int
+  categoryId               Int
+  priority                 TicketPriority              @default(MEDIUM)
+  status                   TicketStatus                @default(NEW)
+  allRegions               Boolean                     @default(false)
+  allDepartments           Boolean                     @default(false)
+  assignedTeamId           Int?
+  assignedAgentId          Int?
+  resolvedAt               DateTime?
+  waitingSince             DateTime?
+  closedAt                 DateTime?
+  closingWarnedAt          DateTime?
+  closingNotBefore         DateTime?
+  /// Response targets (SLA), computed from the priority and business hours.
+  firstResponseDueAt       DateTime?
+  /// "Due soon" starts here: the last quarter of the first-response window.
+  firstResponseWarnAt      DateTime?
+  /// First public reply from support (or resolution, if that came first).
+  firstRespondedAt         DateTime?
+  resolutionDueAt          DateTime?
+  resolutionWarnAt         DateTime?
+  /// Resolution is measured from creation, or from the latest reopen.
+  resolutionClockStartedAt DateTime?
+  /// Time spent waiting on the requester in this cycle; it extends resolution.
+  slaPausedMinutes         Int                         @default(0)
+  /// The deadline that matters now: first response until support replies,
+  /// then resolution; empty while waiting on the requester or when finished.
+  /// Generated by PostgreSQL (see migration queue_sorting); never write it.
+  currentDueAt             DateTime?
+  /// Last real work on the ticket: a message, note, subtask, status, priority,
+  /// assignment or detail change. Kept by triggers; drives the stale flag.
+  lastActivityAt           DateTime                    @default(now())
+  requesterActivityAt      DateTime                    @default(now())
+  /// Personal content removed under the retention policy (stage 1). The
+  /// requester is the "Former user" placeholder from then on.
+  anonymizedAt             DateTime?
+  legalHolds               LegalHold[]
+  priorityChanges          TicketPriorityChange[]
+  changes                  TicketChange[]
+  assistantDrafts          AssistantTicketDraft[]
+  watchers                 TicketWatcher[]
+  approvals                TicketApproval[]
+  /// When approval completed; routing and the response clock start here.
+  approvedAt               DateTime?
+  createdAt                DateTime                    @default(now())
+  updatedAt                DateTime                    @updatedAt
+  requester                User                        @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  category                 TicketCategory              @relation("TicketCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  affectedRegions          TicketRegion[]
+  affectedDepartments      TicketDepartment[]
+  assignedTeam             Team?                       @relation("TicketAssignedTeam", fields: [assignedTeamId], references: [id], onDelete: SetNull)
+  assignedAgent            User?                       @relation("TicketAssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  tags                     TicketTagOnTicket[]
+  subtasks                 Subtask[]
+  workCycles               TicketWorkCycle[]
+  ratings                  TicketRating[]
+  knowledgeSuggestions     TicketKnowledgeSuggestion[]
+  helpArticles             HelpArticle[]
+  articleRequests          TicketArticleRequest[]
+  formSubmissions          TicketFormSubmission[]
+  linksFrom                TicketLink[]                @relation("TicketLinkFrom")
+  linksTo                  TicketLink[]                @relation("TicketLinkTo")
+  slaEscalations           TicketSlaEscalation[]
+
+  @@unique([requesterId, clientRequestId])
+  @@index([currentDueAt, id])
+  @@index([lastActivityAt, id])
+  @@index([requesterId, createdAt, id])
+  @@index([status, assignedTeamId, createdAt, id])
+  @@index([status, resolvedAt])
+  @@index([createdAt, id])
+  @@index([categoryId])
+  @@index([status])
+  @@index([assignedTeamId, createdAt, id])
+  @@index([assignedAgentId, createdAt, id])
+  @@index([status, firstResponseDueAt])
+  @@index([status, resolutionDueAt])
+  @@index([anonymizedAt, closedAt])
+  @@index([mergedIntoId])
+}
+
+/// Who changed a ticket's priority, and from what. Append-only.
+/// A missed response target the managers were told about. It counts for the
+/// current deadline when it was taken at or after that deadline, so a new
+/// deadline (reopen, priority change, first reply) can be escalated again.
+model TicketSlaEscalation {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int
+  /// The deadline that was missed.
+  dueAt     DateTime
+  createdAt DateTime @default(now())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+}
+
+enum TicketField {
+  TITLE
+  DESCRIPTION
+  CATEGORY
+  REGIONS
+  DEPARTMENTS
+  TAGS
+  ANSWER
+}
+
+model TicketChange {
+  id          Int         @id @default(autoincrement())
+  ticketId    Int
+  field       TicketField
+  question    String?     @db.VarChar(120)
+  before      String?     @db.Text
+  after       String?     @db.Text
+  changedById Int?
+  createdAt   DateTime    @default(now())
+  ticket      Ticket      @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  changedBy   User?       @relation("TicketChanger", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt, id])
+  @@index([changedById])
+}
+
+model TicketEvent {
+  id                Int              @id @default(autoincrement())
+  ticketId          Int
+  cycleId           Int?
+  subtaskId         Int?
+  messageId         Int?
+  fromStatus        TicketStatus?
+  toStatus          TicketStatus?
+  fromSubtaskStatus SubtaskStatus?
+  toSubtaskStatus   SubtaskStatus?
+  fromPriority      TicketPriority?
+  toPriority        TicketPriority?
+  fromTeamId        Int?
+  toTeamId          Int?
+  fromAgentId       Int?
+  toAgentId         Int?
+  reason            String?          @db.Text
+  changedById       Int?
+  createdAt         DateTime         @default(now())
+  fromMergedIntoId  Int?
+  toMergedIntoId    Int?
+  ticket            Ticket           @relation("TicketEventTicket", fields: [ticketId], references: [id], onDelete: Cascade)
+  fromMergedInto    Ticket?          @relation("TicketEventFromMergedInto", fields: [fromMergedIntoId], references: [id], onDelete: SetNull)
+  toMergedInto      Ticket?          @relation("TicketEventToMergedInto", fields: [toMergedIntoId], references: [id], onDelete: SetNull)
+  cycle             TicketWorkCycle? @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  subtask           Subtask?         @relation(fields: [subtaskId], references: [id], onDelete: Cascade)
+  message           TicketMessage?   @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  changedBy         User?            @relation("TicketEventChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  fromTeam          Team?            @relation("TicketEventFromTeam", fields: [fromTeamId], references: [id], onDelete: SetNull)
+  toTeam            Team?            @relation("TicketEventToTeam", fields: [toTeamId], references: [id], onDelete: SetNull)
+  fromAgent         User?            @relation("TicketEventFromAgent", fields: [fromAgentId], references: [id], onDelete: SetNull)
+  toAgent           User?            @relation("TicketEventToAgent", fields: [toAgentId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt, id])
+  @@index([cycleId, changedById])
+  @@index([fromMergedIntoId])
+  @@index([toMergedIntoId])
+  @@index([subtaskId])
+  @@index([messageId])
+  @@index([changedById])
+  @@index([fromAgentId])
+}
+
+model TicketPriorityChange {
+  id           Int            @id @default(autoincrement())
+  ticketId     Int
+  fromPriority TicketPriority
+  toPriority   TicketPriority
+  changedById  Int?
+  createdAt    DateTime       @default(now())
+  ticket       Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  changedBy    User?          @relation("TicketPriorityChanger", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+}
+
+enum TicketKnowledgeSuggestionBasis {
+  KNOWLEDGE
+  MIXED
+  GENERAL
+}
+
+model TicketKnowledgeSuggestion {
+  id            Int                                 @id @default(autoincrement())
+  ticketId      Int
+  requestedById Int?
+  basis         TicketKnowledgeSuggestionBasis
+  summary       String                              @db.Text
+  points        Json
+  citations     Json
+  model         String                              @db.VarChar(100)
+  promptVersion String                              @db.VarChar(50)
+  createdAt     DateTime                            @default(now())
+  dismissedAt   DateTime?
+  ticket        Ticket                              @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  requestedBy   User?                               @relation("TicketKnowledgeSuggestionRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  feedback      TicketKnowledgeSuggestionFeedback[]
+
+  @@index([ticketId, createdAt])
+  @@index([requestedById])
+}
+
+model TicketKnowledgeSuggestionFeedback {
+  suggestionId Int
+  userId       Int
+  helpful      Boolean
+  reason       AiFeedbackReason?
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+  suggestion   TicketKnowledgeSuggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  user         User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([suggestionId, userId])
+  @@index([userId])
+  @@index([updatedAt])
+}
+
+enum AiFeedbackReason {
+  WRONG
+  NOT_ANSWERED
+  OUT_OF_DATE
+  OTHER
+}
+
+model TicketTagOnTicket {
+  ticketId  Int
+  tagId     Int
+  createdAt DateTime  @default(now())
+  ticket    Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  tag       TicketTag @relation(fields: [tagId], references: [id], onDelete: Restrict)
+
+  @@id([ticketId, tagId])
+  @@index([tagId])
+}
+
+model TicketRegion {
+  ticketId Int
+  regionId Int
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  region   Region @relation(fields: [regionId], references: [id], onDelete: Restrict)
+
+  @@id([ticketId, regionId])
+  @@index([regionId])
+}
+
+model TicketDepartment {
+  ticketId     Int
+  departmentId Int
+  ticket       Ticket     @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@id([ticketId, departmentId])
+  @@index([departmentId])
+}
+
+model SubtaskReopening {
+  id             Int           @id @default(autoincrement())
+  subtaskId      Int
+  reason         String?       @db.VarChar(500)
+  previousStatus SubtaskStatus
+  completedAt    DateTime?
+  completedById  Int?
+  reopenedById   Int?
+  createdAt      DateTime      @default(now())
+  subtask        Subtask       @relation(fields: [subtaskId], references: [id], onDelete: Cascade)
+  completedBy    User?         @relation("SubtaskReopeningCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  reopenedBy     User?         @relation("SubtaskReopener", fields: [reopenedById], references: [id], onDelete: SetNull)
+
+  @@index([subtaskId, id])
+  @@index([completedById])
+  @@index([reopenedById])
+}
+
+model Subtask {
+  events           TicketEvent[]
+  reopenings       SubtaskReopening[]
+  notifications    Notification[]
+  id               Int                @id @default(autoincrement())
+  ticketId         Int
+  createdInCycleId Int
+  title            String             @db.VarChar(200)
+  description      String             @db.Text
+  status           SubtaskStatus      @default(TODO)
+  assignedTeamId   Int?
+  assignedAgentId  Int?
+  completedAt      DateTime?
+  completedById    Int?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  ticket           Ticket             @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  assignedTeam     Team?              @relation("SubtaskAssignedTeam", fields: [assignedTeamId], references: [id], onDelete: SetNull)
+  assignedAgent    User?              @relation("SubtaskAssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  createdInCycle   TicketWorkCycle    @relation(fields: [createdInCycleId, ticketId], references: [id, ticketId], onDelete: Restrict)
+  completedBy      User?              @relation("SubtaskCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+
+  @@index([completedById, completedAt, id])
+  @@index([ticketId])
+  @@index([assignedTeamId])
+  @@index([assignedAgentId])
+  @@index([createdInCycleId, ticketId])
+}
+
+/// The requester's rating of one resolved work cycle. Reopening clears it
+/// (clearedAt) so the next resolution can be rated afresh; cleared rows stay
+/// for history. Team and agent come from the cycle's ending ownership.
+model TicketRating {
+  id        Int             @id @default(autoincrement())
+  ticketId  Int
+  cycleId   Int             @unique
+  score     Int
+  comment   String?         @db.VarChar(2000)
+  clearedAt DateTime?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  ticket    Ticket          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  cycle     TicketWorkCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, clearedAt])
+  @@index([createdAt])
+}
+
+model TicketWorkCycle {
+  events                 TicketEvent[]
+  id                     Int                     @id @default(autoincrement())
+  ticketId               Int
+  sequenceNumber         Int
+  type                   TicketWorkCycleType
+  startedAt              DateTime
+  startedById            Int?
+  startReason            String?                 @db.VarChar(2000)
+  startDisposition       CycleStartDisposition?
+  outcome                TicketWorkCycleOutcome?
+  endedAt                DateTime?
+  endedById              Int?
+  closedAt               DateTime?
+  closedById             Int?
+  closeSource            TicketCloseSource?
+  resolvedWithCycleId    Int?
+  resolvedWith           TicketWorkCycle?        @relation("CycleResolvedWith", fields: [resolvedWithCycleId], references: [id], onDelete: SetNull)
+  resolvedTogether       TicketWorkCycle[]       @relation("CycleResolvedWith")
+  resolutionSummary      String?                 @db.VarChar(4000)
+  /// Set exactly when outcome is DECLINED (database CHECK).
+  declineSource          DeclineSource?
+  declineCategory        DeclineCategory?
+  declineReason          String?                 @db.VarChar(2000)
+  endingTeamId           Int?
+  endingAgentId          Int?
+  ownershipSnapshotBasis OwnershipSnapshotBasis?
+  ownershipCapturedAt    DateTime?
+  ticket                 Ticket                  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  startedBy              User?                   @relation("CycleStarter", fields: [startedById], references: [id], onDelete: Restrict)
+  endedBy                User?                   @relation("CycleEnder", fields: [endedById], references: [id], onDelete: Restrict)
+  closedBy               User?                   @relation("CycleCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  endingAgent            User?                   @relation("CycleAgent", fields: [endingAgentId], references: [id], onDelete: Restrict)
+  endingTeam             Team?                   @relation(fields: [endingTeamId], references: [id], onDelete: Restrict)
+  subtasks               Subtask[]
+  messages               TicketMessage[]
+  internalNotes          TicketInternalNote[]
+  rating                 TicketRating?
+
+  @@unique([ticketId, sequenceNumber])
+  @@unique([id, ticketId])
+  @@index([endingAgentId, endedAt, id])
+  @@index([endedById, endedAt, id])
+  @@index([closedById, closedAt, id])
+  @@index([startedById, endedAt, id])
+  @@index([resolvedWithCycleId])
+}
+
+model TicketMessage {
+  copyOfId         Int?
+  copyOf           TicketMessage?  @relation("TicketMessageCopies", fields: [copyOfId], references: [id], onDelete: SetNull)
+  copies           TicketMessage[] @relation("TicketMessageCopies")
+  events           TicketEvent[]
+  deletedAt        DateTime?
+  attachments      Attachment[]
+  id               Int             @id @default(autoincrement())
+  ticketId         Int
+  createdInCycleId Int
+  authorId         Int
+  content          String          @db.VarChar(4000)
+  createdAt        DateTime        @default(now())
+  editedAt         DateTime?
+  clientRequestId  String          @db.Uuid
+  creationHash     String          @db.Char(64)
+  createdInCycle   TicketWorkCycle @relation(fields: [createdInCycleId, ticketId], references: [id, ticketId], onDelete: Restrict)
+  author           User            @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([authorId, clientRequestId])
+  @@index([ticketId, createdAt, id])
+  @@index([createdInCycleId, ticketId])
+  @@index([copyOfId])
+}
+
+model TicketInternalNote {
+  deletedAt        DateTime?
+  attachments      Attachment[]
+  id               Int             @id @default(autoincrement())
+  ticketId         Int
+  createdInCycleId Int
+  authorId         Int
+  content          String          @db.VarChar(4000)
+  createdAt        DateTime        @default(now())
+  editedAt         DateTime?
+  clientRequestId  String          @db.Uuid
+  creationHash     String          @db.Char(64)
+  createdInCycle   TicketWorkCycle @relation(fields: [createdInCycleId, ticketId], references: [id, ticketId], onDelete: Restrict)
+  author           User            @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@unique([authorId, clientRequestId])
+  @@index([ticketId, createdAt, id])
+  @@index([createdInCycleId, ticketId])
+}
+
+model Attachment {
+  id               Int                 @id @default(autoincrement())
+  ticketId         Int?
+  messageId        Int?
+  internalNoteId   Int?
+  uploaderId       Int
+  filename         String              @db.VarChar(200)
+  contentType      String              @db.VarChar(100)
+  byteSize         Int
+  storageKey       String              @unique @db.Uuid
+  createdAt        DateTime            @default(now())
+  deletedAt        DateTime?
+  /// The stored file is gone (deleted, or removed under the retention
+  /// policy). Rows with deletedAt but no purgedAt are retried daily.
+  purgedAt         DateTime?
+  /// Removed by the retention policy, not by a person.
+  retentionRemoved Boolean             @default(false)
+  ticket           Ticket?             @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  message          TicketMessage?      @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  internalNote     TicketInternalNote? @relation(fields: [internalNoteId], references: [id], onDelete: Restrict)
+  uploader         User                @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+  @@index([messageId])
+  @@index([internalNoteId])
+  @@index([uploaderId])
+  @@index([deletedAt, purgedAt])
+}
+
+enum AccountActionType {
+  ACCOUNT_ACTIVATION
+  PASSWORD_RESET
+}
+
+model AccountActionToken {
+  id        Int               @id @default(autoincrement())
+  userId    Int
+  type      AccountActionType
+  tokenHash String            @unique @db.VarChar(64)
+  createdAt DateTime          @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+  user      User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, type, createdAt])
+}
+
+model CompanyKnowledgeDocument {
+  id        Int                               @id @default(autoincrement())
+  title     String                            @db.VarChar(200)
+  audience  CompanyKnowledgeAudience          @default(SUPPORT)
+  createdAt DateTime                          @default(now())
+  updatedAt DateTime                          @updatedAt
+  versions  CompanyKnowledgeDocumentVersion[]
+
+  @@index([createdAt, id])
+}
+
+model CompanyKnowledgeDocumentVersion {
+  id                           Int                                  @id @default(autoincrement())
+  documentId                   Int
+  versionNumber                Int
+  uploadedById                 Int
+  originalName                 String                               @db.VarChar(200)
+  contentType                  String                               @db.VarChar(100)
+  byteSize                     Int
+  sha256                       String                               @db.Char(64)
+  storageKey                   String                               @unique @db.Uuid
+  status                       CompanyKnowledgeVersionStatus        @default(UPLOADED)
+  processingWorkerId           String?                              @db.Uuid
+  processingLeaseToken         String?                              @db.Uuid
+  processingLeaseExpiresAt     DateTime?
+  processingStartedAt          DateTime?
+  processingError              String?                              @db.VarChar(500)
+  approvedExtractionRevisionId Int?
+  approvedById                 Int?
+  approvedAt                   DateTime?
+  activeReprocessOperationId   String?                              @db.Uuid
+  activeReprocessActorId       Int?
+  searchIndexStatus            CompanyKnowledgeSearchIndexStatus?
+  searchIndexError             String?                              @db.VarChar(500)
+  searchIndexedAt              DateTime?
+  searchIndexAttempts          Int                                  @default(0)
+  searchIndexNextAttemptAt     DateTime?
+  searchIndexLeaseToken        String?                              @db.Uuid
+  searchIndexLeaseExpiresAt    DateTime?
+  createdAt                    DateTime                             @default(now())
+  updatedAt                    DateTime                             @updatedAt
+  document                     CompanyKnowledgeDocument             @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  uploadedBy                   User                                 @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  approvedExtractionRevision   CompanyKnowledgeExtractionRevision?  @relation("CompanyKnowledgeApprovedRevision", fields: [id, approvedExtractionRevisionId], references: [versionId, id], onDelete: Restrict, map: "CompanyKnowledgeDocumentVersion_approvedRevision_fkey")
+  approvedBy                   User?                                @relation("CompanyKnowledgeVersionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  activeReprocessActor         User?                                @relation("CompanyKnowledgeActiveReprocessActor", fields: [activeReprocessActorId], references: [id], onDelete: Restrict)
+  doclingAttempts              CompanyKnowledgeDoclingAttempt[]
+  extractionRevisions          CompanyKnowledgeExtractionRevision[] @relation("CompanyKnowledgeVersionRevisions")
+  publicationEvents            CompanyKnowledgePublicationEvent[]
+  words                        CompanyKnowledgeWord[]
+
+  @@unique([documentId, versionNumber])
+  @@index([status, createdAt, id])
+  @@index([uploadedById])
+  @@index([sha256])
+  @@index([searchIndexStatus, searchIndexNextAttemptAt])
+}
+
+model CompanyKnowledgeDoclingAttempt {
+  id               Int                                 @id @default(autoincrement())
+  versionId        Int
+  attemptNumber    Int
+  state            CompanyKnowledgeDoclingAttemptState @default(SUBMITTING)
+  doclingTaskId    String?                             @unique @db.VarChar(255)
+  createdAt        DateTime                            @default(now())
+  updatedAt        DateTime                            @updatedAt
+  submittedAt      DateTime?
+  completedAt      DateTime?
+  failedAt         DateTime?
+  resolvedAt       DateTime?
+  resolvedById     Int?
+  resolutionReason String?                             @db.VarChar(1000)
+  version          CompanyKnowledgeDocumentVersion     @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  resolvedBy       User?                               @relation("CompanyKnowledgeDoclingAttemptResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+
+  @@unique([versionId, attemptNumber])
+  @@index([versionId, state])
+}
+
+model CompanyKnowledgeExtractionRevision {
+  id                     Int                                      @id @default(autoincrement())
+  versionId              Int
+  revisionNumber         Int
+  text                   String                                   @db.Text
+  sourceSha256           String                                   @db.Char(64)
+  extractorVersion       String                                   @db.VarChar(100)
+  normalizationVersion   String                                   @db.VarChar(100)
+  projectionVersion      String                                   @db.VarChar(100)
+  provenanceStatus       CompanyKnowledgeRevisionProvenanceStatus
+  parentRevisionId       Int?
+  createdById            Int?
+  createdAt              DateTime                                 @default(now())
+  version                CompanyKnowledgeDocumentVersion          @relation("CompanyKnowledgeVersionRevisions", fields: [versionId], references: [id], onDelete: Restrict)
+  parentRevision         CompanyKnowledgeExtractionRevision?      @relation("CompanyKnowledgeRevisionLineage", fields: [versionId, parentRevisionId], references: [versionId, id], onDelete: Restrict, map: "CompanyKnowledgeExtractionRevision_parentRevision_fkey")
+  childRevisions         CompanyKnowledgeExtractionRevision[]     @relation("CompanyKnowledgeRevisionLineage")
+  createdBy              User?                                    @relation("CompanyKnowledgeRevisionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  figures                CompanyKnowledgeFigure[]
+  approvedForVersions    CompanyKnowledgeDocumentVersion[]        @relation("CompanyKnowledgeApprovedRevision")
+  sourceSpans            CompanyKnowledgeRevisionSourceSpan[]
+  chunkingRuns           CompanyKnowledgeChunkingRun[]
+  publicationEvents      CompanyKnowledgePublicationEvent[]       @relation("CompanyKnowledgePublicationRevision")
+  priorPublicationEvents CompanyKnowledgePublicationEvent[]       @relation("CompanyKnowledgePublicationPriorRevision")
+
+  @@unique([versionId, revisionNumber])
+  @@unique([versionId, id])
+  @@index([versionId, createdAt, id])
+  @@index([createdById])
+}
+
+model CompanyKnowledgeFigure {
+  id                   Int                                @id @default(autoincrement())
+  revisionId           Int
+  figureKey            String                             @db.VarChar(32)
+  ordinal              Int
+  sourceItemRef        String?                            @db.VarChar(500)
+  pageNumber           Int?
+  boundingBox          Json?
+  caption              String?                            @db.Text
+  classification       String?                            @db.VarChar(100)
+  generatedDescription String?                            @db.Text
+  description          String?                            @db.Text
+  reviewedAt           DateTime?
+  reviewedById         Int?
+  createdAt            DateTime                           @default(now())
+  revision             CompanyKnowledgeExtractionRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  reviewedBy           User?                              @relation("CompanyKnowledgeFigureReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+
+  @@unique([revisionId, figureKey])
+  @@unique([revisionId, ordinal])
+  @@index([reviewedById])
+}
+
+model CompanyKnowledgeRevisionSourceSpan {
+  id                 Int                                      @id @default(autoincrement())
+  revisionId         Int
+  ordinal            Int
+  sourceKind         CompanyKnowledgeSourceKind
+  coordinateSystem   CompanyKnowledgeSourceCoordinateSystem
+  sourceItemRef      String?                                  @db.VarChar(500)
+  sourceCharStart    Int
+  sourceCharEnd      Int
+  revisionStartUtf16 Int?
+  revisionEndUtf16   Int?
+  pageNumber         Int?
+  boundingBox        Json?
+  mappingStatus      CompanyKnowledgeSourceMappingStatus
+  revision           CompanyKnowledgeExtractionRevision       @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  chunkAssociations  CompanyKnowledgeChunkSourceAssociation[]
+
+  @@unique([revisionId, ordinal])
+  @@unique([revisionId, id])
+  @@index([revisionId, pageNumber, ordinal], map: "CompanyKnowledgeRevisionSourceSpan_revisionId_pageNumber_ordina")
+}
+
+model CompanyKnowledgeChunkingRun {
+  id                Int                                @id @default(autoincrement())
+  revisionId        Int
+  algorithm         String                             @db.VarChar(100)
+  algorithmVersion  String                             @db.VarChar(100)
+  configurationHash String                             @db.Char(64)
+  createdAt         DateTime                           @default(now())
+  revision          CompanyKnowledgeExtractionRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  chunks            CompanyKnowledgeChunk[]
+
+  @@unique([revisionId, algorithm, algorithmVersion, configurationHash], map: "CompanyKnowledgeChunkingRun_revisionId_algorithm_algorithmVersi")
+  @@unique([id, revisionId])
+  @@index([revisionId, createdAt])
+}
+
+model CompanyKnowledgeChunk {
+  id                 Int                                      @id @default(autoincrement())
+  runId              Int
+  revisionId         Int
+  ordinal            Int
+  startUtf16         Int
+  endUtf16           Int
+  sectionPath        Json?
+  text               String                                   @db.Text
+  pageStart          Int?
+  pageEnd            Int?
+  figureKeys         String[]                                 @default([])
+  run                CompanyKnowledgeChunkingRun              @relation(fields: [runId, revisionId], references: [id, revisionId], onDelete: Restrict, map: "CompanyKnowledgeChunk_runId_revisionId_fkey")
+  sourceAssociations CompanyKnowledgeChunkSourceAssociation[]
+  embeddings         CompanyKnowledgeChunkEmbedding[]
+
+  @@unique([runId, ordinal])
+  @@unique([id, revisionId])
+  @@index([revisionId, startUtf16, endUtf16])
+}
+
+model CompanyKnowledgeChunkEmbedding {
+  id         Int                        @id @default(autoincrement())
+  chunkId    Int
+  revisionId Int
+  model      String                     @db.VarChar(100)
+  embedding  Unsupported("vector(768)")
+  createdAt  DateTime                   @default(now())
+  chunk      CompanyKnowledgeChunk      @relation(fields: [chunkId, revisionId], references: [id, revisionId], onDelete: Restrict, map: "CompanyKnowledgeChunkEmbedding_chunk_fkey")
+
+  @@unique([chunkId, model])
+  @@index([revisionId, model])
+}
+
+model CompanyKnowledgeChunkSourceAssociation {
+  id              Int                                 @id @default(autoincrement())
+  chunkId         Int
+  revisionId      Int
+  sourceSpanId    Int?
+  ordinal         Int
+  startUtf16      Int
+  endUtf16        Int
+  sourceCharStart Int?
+  sourceCharEnd   Int?
+  mappingStatus   CompanyKnowledgeChunkMappingStatus
+  unmappedReason  String?                             @db.VarChar(100)
+  chunk           CompanyKnowledgeChunk               @relation(fields: [chunkId, revisionId], references: [id, revisionId], onDelete: Restrict, map: "CompanyKnowledgeChunkSourceAssociation_chunk_fkey")
+  sourceSpan      CompanyKnowledgeRevisionSourceSpan? @relation(fields: [revisionId, sourceSpanId], references: [revisionId, id], onDelete: Restrict, map: "CompanyKnowledgeChunkSourceAssociation_sourceSpan_fkey")
+
+  @@unique([chunkId, ordinal])
+  @@index([revisionId, sourceSpanId], map: "CompanyKnowledgeChunkSourceAssociation_revisionId_sourceSpanId_")
+}
+
+model CompanyKnowledgePublicationEvent {
+  id              Int                                 @id @default(autoincrement())
+  versionId       Int
+  revisionId      Int?
+  priorRevisionId Int?
+  actorId         Int
+  action          CompanyKnowledgePublicationAction
+  phase           CompanyKnowledgeReprocessPhase?
+  operationId     String?                             @db.Uuid
+  evidence        String?                             @db.VarChar(1000)
+  createdAt       DateTime                            @default(now())
+  version         CompanyKnowledgeDocumentVersion     @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  revision        CompanyKnowledgeExtractionRevision? @relation("CompanyKnowledgePublicationRevision", fields: [versionId, revisionId], references: [versionId, id], onDelete: Restrict, map: "CompanyKnowledgePublicationEvent_revision_fkey")
+  priorRevision   CompanyKnowledgeExtractionRevision? @relation("CompanyKnowledgePublicationPriorRevision", fields: [versionId, priorRevisionId], references: [versionId, id], onDelete: Restrict, map: "CompanyKnowledgePublicationEvent_priorRevision_fkey")
+  actor           User                                @relation("CompanyKnowledgePublicationActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([versionId, operationId, phase], map: "CompanyKnowledgePublicationEvent_versionId_operationId_phase_ke")
+  @@index([versionId, createdAt, id])
+  @@index([actorId, createdAt])
+}
+
+enum HelpArticleStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+/// A help article. Every save adds an immutable HelpArticleVersion, so old
+/// text is never lost. currentVersion is the latest text; publishedVersion is
+/// what readers see. Editing a published article moves it back to DRAFT while
+/// the published version stays live until a manager publishes the new one.
+model HelpArticle {
+  id                 Int                     @id @default(autoincrement())
+  status             HelpArticleStatus       @default(DRAFT)
+  authorId           Int
+  categoryId         Int?
+  sourceTicketId     Int?
+  currentVersionId   Int?                    @unique
+  publishedVersionId Int?                    @unique
+  reviewNote         String?                 @db.VarChar(2000)
+  submittedAt        DateTime?
+  submittedById      Int?
+  publishedAt        DateTime?
+  publishedById      Int?
+  archivedAt         DateTime?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  author             User                    @relation("HelpArticleAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  submittedBy        User?                   @relation("HelpArticleSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  publishedBy        User?                   @relation("HelpArticlePublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  category           TicketCategory?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  sourceTicket       Ticket?                 @relation(fields: [sourceTicketId], references: [id], onDelete: SetNull)
+  currentVersion     HelpArticleVersion?     @relation("HelpArticleCurrent", fields: [currentVersionId], references: [id], onDelete: Restrict)
+  publishedVersion   HelpArticleVersion?     @relation("HelpArticlePublished", fields: [publishedVersionId], references: [id], onDelete: Restrict)
+  versions           HelpArticleVersion[]    @relation("HelpArticleVersions")
+  embedding          HelpArticleEmbedding?
+  feedback           HelpArticleFeedback[]
+  dailyStats         HelpArticleDailyStats[]
+  solvedClicks       HelpSolvedClick[]
+  ticketRequests     TicketArticleRequest[]
+
+  @@index([status, updatedAt])
+}
+
+model HelpArticleVersion {
+  id            Int                   @id @default(autoincrement())
+  articleId     Int
+  versionNumber Int
+  title         String                @db.VarChar(200)
+  body          String                @db.VarChar(50000)
+  createdById   Int
+  createdAt     DateTime              @default(now())
+  requestId     Int?
+  request       TicketArticleRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  article       HelpArticle           @relation("HelpArticleVersions", fields: [articleId], references: [id], onDelete: Cascade)
+  createdBy     User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  currentOf     HelpArticle?          @relation("HelpArticleCurrent")
+  publishedOf   HelpArticle?          @relation("HelpArticlePublished")
+
+  @@unique([articleId, versionNumber])
+  @@index([requestId])
+}
+
+enum TicketArticleState {
+  OPEN
+  PUBLISHED
+  NOT_USEFUL
+  REJECTED
+  ARCHIVED
+  ENDED
+}
+
+model TicketArticleRequest {
+  id            Int                  @id @default(autoincrement())
+  ticketId      Int
+  state         TicketArticleState   @default(OPEN)
+  requestedById Int?
+  writerId      Int?
+  articleId     Int?
+  note          String?              @db.VarChar(1000)
+  reason        String?              @db.VarChar(2000)
+  decidedById   Int?
+  decidedAt     DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  ticket        Ticket               @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  requestedBy   User?                @relation("TicketArticleRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  writer        User?                @relation("TicketArticleWriter", fields: [writerId], references: [id], onDelete: SetNull)
+  decidedBy     User?                @relation("TicketArticleDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  article       HelpArticle?         @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  versions      HelpArticleVersion[]
+
+  @@index([ticketId, id])
+  @@index([writerId, state])
+  @@index([requestedById, state])
+  @@index([articleId])
+}
+
+/// Embedding of an article's published version, computed once after publishing.
+model HelpArticleEmbedding {
+  articleId Int                        @id
+  versionId Int
+  model     String                     @db.VarChar(100)
+  embedding Unsupported("vector(768)")
+  createdAt DateTime                   @default(now())
+  article   HelpArticle                @relation(fields: [articleId], references: [id], onDelete: Cascade)
+}
+
+model CompanyKnowledgeWord {
+  versionId Int
+  word      String
+  version   CompanyKnowledgeDocumentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@id([versionId, word])
+  @@index([word(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
+/// Distinct words of live help articles, rebuilt by a database trigger when
+/// an article is published, unpublished or archived. Typo correction looks
+/// words up here through a trigram index.
+model HelpVocabularyWord {
+  word String @id
+
+  @@index([word(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
+/// Cached Gemini embeddings of search text, keyed by SHA-256 of the model and
+/// normalized text, so repeated searches cost no API call. Unused rows expire.
+model HelpQueryEmbedding {
+  fingerprint String                     @id @db.Char(64)
+  model       String                     @db.VarChar(100)
+  embedding   Unsupported("vector(768)")
+  createdAt   DateTime                   @default(now())
+  lastUsedAt  DateTime                   @default(now())
+
+  @@index([lastUsedAt])
+  @@index([createdAt])
+}
+
+/// One "Was this helpful?" answer per person per article; they can change it.
+model HelpArticleFeedback {
+  articleId      Int
+  userId         Int
+  helpful        Boolean
+  /// Answered on an article opened from a ticket suggestion.
+  fromSuggestion Boolean     @default(false)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  article        HelpArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, userId])
+  @@index([articleId, helpful])
+}
+
+/// Per article per UTC day counters: one small row per day an article is used,
+/// instead of a row per view.
+model HelpArticleDailyStats {
+  articleId       Int
+  day             DateTime    @db.Date
+  /// Opened from "Articles that might help" on a new ticket.
+  suggestionOpens Int         @default(0)
+  /// Opened from the help center or a link.
+  otherOpens      Int         @default(0)
+  /// "This solved my problem" with no ticket from that person within 24 hours.
+  solved          Int         @default(0)
+  article         HelpArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, day])
+  @@index([day])
+}
+
+/// A "This solved my problem" click waiting 24 hours to see whether the same
+/// person submits a ticket anyway; then folded into the daily counter and deleted.
+model HelpSolvedClick {
+  articleId Int
+  userId    Int
+  createdAt DateTime    @default(now())
+  article   HelpArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, userId])
+  @@index([createdAt])
+}
+
+enum HelpSearchMode {
+  HYBRID
+  KEYWORD
+}
+
+/// Singleton (id 1) of switches a SUPER_ADMIN controls at runtime.
+model SystemSettings {
+  id                            Int            @id @default(1)
+  aiVoiceDictation              Boolean        @default(true)
+  aiKnowledgeSuggestions        Boolean        @default(true)
+  aiAgent                       Boolean        @default(false)
+  helpSearchMode                HelpSearchMode @default(HYBRID)
+  /// Resolved tickets close automatically after this many hours.
+  autoCloseAfterHours           Int            @default(72)
+  /// Warn the requester this many hours before automatic closing.
+  autoCloseWarningHours         Int            @default(24)
+  /// Hours between "waiting on you" reminders.
+  waitingReminderAfterHours     Int            @default(48)
+  /// Reminders per waiting period; 0 turns them off.
+  waitingReminderMax            Int            @default(2)
+  /// Close tickets waiting on the requester after this many hours; 0 turns it off.
+  waitingAutoCloseAfterHours    Int            @default(168)
+  /// Grace period before a notification is also emailed.
+  notificationEmailDelaySeconds Int            @default(120)
+  /// New (uncached) help-search embeddings per person per hour.
+  helpSearchHourlyLimit         Int            @default(20)
+  /// New help-search embeddings per day across everyone.
+  helpSearchDailyLimit          Int            @default(1000)
+  /// Priority given to new tickets; the team's managers change it.
+  defaultPriority               TicketPriority @default(MEDIUM)
+  /// Response targets in minutes of business time (wall-clock for Critical
+  /// when slaCriticalAroundClock is on).
+  slaCriticalResponseMinutes    Int            @default(60)
+  slaCriticalResolutionMinutes  Int            @default(480)
+  slaHighResponseMinutes        Int            @default(240)
+  slaHighResolutionMinutes      Int            @default(960)
+  slaMediumResponseMinutes      Int            @default(480)
+  slaMediumResolutionMinutes    Int            @default(2400)
+  slaLowResponseMinutes         Int            @default(960)
+  slaLowResolutionMinutes       Int            @default(4800)
+  slaCriticalAroundClock        Boolean        @default(true)
+  /// The company's business hours: IANA timezone, ISO weekdays (1 = Monday)
+  /// and the working day in minutes after midnight.
+  businessTimezone              String         @default("UTC") @db.VarChar(64)
+  businessDays                  Int[]          @default([1, 2, 3, 4, 5])
+  businessDayStartMinute        Int            @default(540)
+  businessDayEndMinute          Int            @default(1020)
+  /// Flag active tickets with no activity for this many days; 0 turns it off.
+  staleTicketDays               Int            @default(3)
+  approvalReminderHours         Int            @default(48)
+  approvalReminderMax           Int            @default(2)
+  approvalEscalationDays        Int            @default(5)
+  /// Daily database backup (technical, super admin only).
+  backupEnabled                 Boolean        @default(true)
+  /// When the daily backup starts, in minutes after midnight, business time.
+  backupTimeMinute              Int            @default(120)
+  mfaRequiredManagers           Boolean        @default(false)
+  mfaRequiredAgents             Boolean        @default(false)
+  mfaRequiredEmployees          Boolean        @default(false)
+  /// Shown on the public privacy page (business setting).
+  privacyContactName            String?        @db.VarChar(100)
+  privacyContactEmail           String?        @db.VarChar(254)
+  /// Most tickets one all-tickets export may hold (technical setting).
+  ticketExportMaxTickets        Int            @default(10000)
+  allowedEmailDomains           String[]       @default([])
+  updatedById                   Int?
+  updatedAt                     DateTime       @default(now()) @updatedAt
+}
+
+enum AnnouncementLevel {
+  INFO
+  WARNING
+  OUTAGE
+}
+
+/// A banner shown to every signed-in user, e.g. "Email is down, we're on it".
+model Announcement {
+  id          Int               @id @default(autoincrement())
+  message     String            @db.VarChar(300)
+  level       AnnouncementLevel @default(INFO)
+  startsAt    DateTime          @default(now())
+  endsAt      DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  createdById Int?
+  updatedById Int?
+  createdBy   User?             @relation("AnnouncementCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy   User?             @relation("AnnouncementUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([endsAt, startsAt])
+}
+
+/// Someone who follows a ticket: reads it and gets updates, but cannot change it.
+model TicketWatcher {
+  ticketId  Int
+  userId    Int
+  addedById Int?
+  createdAt DateTime @default(now())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user      User     @relation("TicketWatcherUser", fields: [userId], references: [id], onDelete: Cascade)
+  addedBy   User?    @relation("TicketWatcherAdder", fields: [addedById], references: [id], onDelete: SetNull)
+
+  @@id([ticketId, userId])
+  @@index([userId, ticketId])
+}
+
+/// A person's named set of work-list filters and sort, for one work page.
+model SavedTicketView {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  /// The work page it belongs to: unassigned, assigned or team.
+  page      String   @db.VarChar(16)
+  name      String   @db.VarChar(60)
+  /// Validated list parameters (statuses, priorities, sla, sort, ...).
+  filters   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, page, name])
+  @@index([userId, page])
+}
+
+/// A canned reply. Personal (ownerId) or shared with a team (teamId), never
+/// both. Placeholders like {{requester.firstName}} are filled by the server;
+/// setStatus optionally changes the ticket after the reply is sent, through
+/// the normal status permission checks.
+model ReplyTemplate {
+  id          Int           @id @default(autoincrement())
+  ownerId     Int?
+  teamId      Int?
+  title       String        @db.VarChar(80)
+  body        String        @db.Text
+  setStatus   TicketStatus?
+  updatedById Int?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  owner       User?         @relation("ReplyTemplateOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  team        Team?         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  updatedBy   User?         @relation("ReplyTemplateEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, title])
+  @@index([teamId, title])
+}
+
+enum TicketLinkType {
+  RELATED
+  CAUSED_BY
+}
+
+/// fromTicket is related to / a duplicate of / caused by toTicket. One link
+/// per pair of tickets (enforced in SQL on the unordered pair); a ticket
+/// duplicates at most one ticket and belongs to at most one incident.
+model TicketLink {
+  id           Int            @id @default(autoincrement())
+  fromTicketId Int
+  toTicketId   Int
+  type         TicketLinkType
+  createdById  Int?
+  createdAt    DateTime       @default(now())
+  fromTicket   Ticket         @relation("TicketLinkFrom", fields: [fromTicketId], references: [id], onDelete: Cascade)
+  toTicket     Ticket         @relation("TicketLinkTo", fields: [toTicketId], references: [id], onDelete: Cascade)
+  createdBy    User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([fromTicketId])
+  @@index([toTicketId, type])
+}
+
+/// BUSINESS: anyone running the org may read it. SECURITY (sign-ins, password
+/// resets, session revocations) and TECHNICAL (AI, search, email settings):
+/// super admin only.
+enum AuditScope {
+  BUSINESS
+  SECURITY
+  TECHNICAL
+}
+
+/// Who changed what, when, on which record. Written in the same transaction as
+/// the change. Append-only: a database trigger refuses updates, deletes and
+/// truncation, the app included. Never holds passwords, tokens or email bodies.
+model AuditEvent {
+  id          Int        @id @default(autoincrement())
+  createdAt   DateTime   @default(now())
+  scope       AuditScope @default(BUSINESS)
+  action      String     @db.VarChar(64)
+  entityType  String     @db.VarChar(40)
+  entityId    String?    @db.VarChar(64)
+  /// The record's name when it happened, e.g. "Sara Haddad" or "Network team".
+  entityLabel String?    @db.VarChar(200)
+  /// No foreign keys: rows outlive the accounts and sessions they name.
+  actorId     Int?
+  actorName   String?    @db.VarChar(100)
+  actorRole   UserRole?
+  sessionId   String?    @db.Uuid
+  requestId   String?    @db.VarChar(64)
+  ipAddress   String?    @db.VarChar(64)
+  /// Only the fields that changed: { "role": { "from": "AGENT", "to": "MANAGER" } }.
+  changes     Json?
+  /// Extra context, e.g. the team someone joined or why a sign-in failed.
+  details     Json?
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([action, createdAt])
+  @@index([scope, createdAt])
+}
+
+/// Each background worker's latest run, so the system health page notices one
+/// that silently stops.
+model WorkerHeartbeat {
+  name                String    @id @db.VarChar(40)
+  lastStartedAt       DateTime?
+  lastSuccessAt       DateTime?
+  lastFailureAt       DateTime?
+  lastError           String?   @db.VarChar(300)
+  consecutiveFailures Int       @default(0)
+  lastDurationMs      Int?
+  updatedAt           DateTime  @default(now()) @updatedAt
+}
+
+enum BackupTrigger {
+  SCHEDULED
+  MANUAL
+  TERMINAL
+}
+
+enum BackupStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+/// Which bucket prefix a backup went to; lifecycle rules delete by prefix.
+enum BackupTier {
+  DAILY
+  WEEKLY
+}
+
+/// One database backup attempt. Never holds the backup itself.
+model BackupRun {
+  id            Int           @id @default(autoincrement())
+  trigger       BackupTrigger
+  /// The scheduled day (YYYY-MM-DD, business time): one scheduled run per day
+  /// across all server processes. Null for manual and terminal runs.
+  slot          String?       @unique @db.VarChar(10)
+  /// Who pressed "Back up now"; no foreign key, rows outlive accounts.
+  requestedById Int?
+  status        BackupStatus  @default(RUNNING)
+  startedAt     DateTime      @default(now())
+  finishedAt    DateTime?
+  tier          BackupTier?
+  objectName    String?       @db.VarChar(200)
+  /// Bytes stored (encrypted), and the SHA-256 of exactly those bytes.
+  sizeBytes     BigInt?
+  sha256        String?       @db.Char(64)
+  keyId         String?       @db.VarChar(32)
+  /// Short, redacted reason when the run failed.
+  error         String?       @db.VarChar(500)
+  /// Latest restore test of this backup (backup:verify).
+  verifiedAt    DateTime?
+  verifyOk      Boolean?
+  verifyMessage String?       @db.VarChar(500)
+
+  @@index([status, finishedAt])
+}
+
+/// One approval round for a ticket, or a record that approval was skipped.
+/// At most one is PENDING per ticket (partial unique index).
+model TicketApproval {
+  id           Int                      @id @default(autoincrement())
+  ticketId     Int
+  /// The category's rule when the ticket was submitted (or moved).
+  rule         ApprovalRule
+  state        TicketApprovalState
+  source       ApproverSource?
+  skipReason   ApprovalSkipReason?
+  requestedAt  DateTime                 @default(now())
+  decidedAt    DateTime?
+  /// Who moved the ticket into the category (MOVED_BY_SUPPORT), or the
+  /// administrator who skipped approval (ADMIN_SKIPPED).
+  recordedById Int?
+  /// Why an administrator skipped approval. Shown in the ticket's history.
+  skipNote     String?                  @db.VarChar(500)
+  ticket       Ticket                   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  recordedBy   User?                    @relation("TicketApprovalRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  approvers    TicketApprover[]
+  questions    TicketApprovalQuestion[]
+
+  @@index([ticketId, id])
+}
+
+/// A person asked to approve, fixed at submission (escalations add rows).
+model TicketApprover {
+  id              Int                      @id @default(autoincrement())
+  approvalId      Int
+  userId          Int
+  slot            ApproverSlot
+  askedAt         DateTime
+  decision        ApproverDecision?
+  decidedAt       DateTime?
+  comment         String?                  @db.VarChar(2000)
+  remindersSent   Int                      @default(0)
+  lastRemindedAt  DateTime?
+  /// Passed to their primary line manager, or the chain ended (requester told).
+  escalatedAt     DateTime?
+  chainEnded      Boolean                  @default(false)
+  escalatedFromId Int?
+  /// An administrator approved on this approver's behalf, and why.
+  actedById       Int?
+  actedReason     String?                  @db.VarChar(500)
+  /// Reminders and escalation count from here once a question was answered.
+  clockStartedAt  DateTime?
+  approval        TicketApproval           @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  user            User                     @relation("TicketApproverUser", fields: [userId], references: [id], onDelete: Restrict)
+  actedBy         User?                    @relation("TicketApproverActedBy", fields: [actedById], references: [id], onDelete: Restrict)
+  escalatedFrom   TicketApprover?          @relation("ApproverEscalation", fields: [escalatedFromId], references: [id], onDelete: Cascade)
+  escalations     TicketApprover[]         @relation("ApproverEscalation")
+  questions       TicketApprovalQuestion[]
+
+  @@unique([approvalId, userId])
+  @@index([userId, decision])
+}
+
+/// An approver's question to the requester. Open until answered, or closed
+/// without an answer when the request no longer needs it.
+model TicketApprovalQuestion {
+  id             Int            @id @default(autoincrement())
+  approvalId     Int
+  /// The asking approver's row: one open question each.
+  approverId     Int
+  askedById      Int
+  question       String         @db.VarChar(2000)
+  askedAt        DateTime
+  answer         String?        @db.VarChar(2000)
+  answeredAt     DateTime?
+  answeredById   Int?
+  /// Closed without an answer: the request was decided or withdrawn.
+  closedAt       DateTime?
+  remindersSent  Int            @default(0)
+  lastRemindedAt DateTime?
+  approval       TicketApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  approver       TicketApprover @relation(fields: [approverId], references: [id], onDelete: Cascade)
+  askedBy        User           @relation("ApprovalQuestionAskedBy", fields: [askedById], references: [id], onDelete: Restrict)
+  answeredBy     User?          @relation("ApprovalQuestionAnsweredBy", fields: [answeredById], references: [id], onDelete: Restrict)
+
+  @@index([approvalId, id])
+}
+
+/// Retention periods, in days (super admin). A shorter period waits 7 days in
+/// `pending` ({ field: { value, effectiveAt } }) before it applies, so a
+/// mistake can be undone before anything is removed.
+model RetentionSettings {
+  id                         Int       @id @default(1)
+  /// Closed tickets lose their personal content this long after closing.
+  anonymizeAfterDays         Int       @default(1095)
+  /// Anonymized tickets are deleted this long after closing; null = never.
+  deleteAnonymizedAfterDays  Int?
+  /// Attachments are removed this long after the ticket closed.
+  attachmentDays             Int       @default(365)
+  auditSecurityDays          Int       @default(365)
+  /// Business and technical audit rows.
+  auditBusinessDays          Int       @default(1825)
+  /// Accounts deactivated this long are erased automatically; null = never.
+  autoEraseInactiveAfterDays Int?
+  assistantConversationDays  Int       @default(90)
+  pending                    Json      @default("{}")
+  /// The retention worker's last complete run.
+  lastRunAt                  DateTime?
+  updatedById                Int?
+  updatedAt                  DateTime  @default(now()) @updatedAt
+}
+
+/// Pauses retention and erasure for a ticket or a person. Rows are kept after
+/// release, so the history of holds stays.
+model LegalHold {
+  id            Int       @id @default(autoincrement())
+  ticketId      Int?
+  userId        Int?
+  reason        String    @db.VarChar(500)
+  placedById    Int
+  placedAt      DateTime  @default(now())
+  releasedById  Int?
+  releasedAt    DateTime?
+  releaseReason String?   @db.VarChar(500)
+  ticket        Ticket?   @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  user          User?     @relation("LegalHoldSubject", fields: [userId], references: [id], onDelete: Restrict)
+  placedBy      User      @relation("LegalHoldPlacedBy", fields: [placedById], references: [id], onDelete: Restrict)
+  releasedBy    User?     @relation("LegalHoldReleasedBy", fields: [releasedById], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, releasedAt])
+  @@index([userId, releasedAt])
+}
+
+enum DataExportKind {
+  /// Anyone: their own data ("Download my data").
+  MY_DATA
+  /// Agents and managers: the tickets in their Work History.
+  MY_WORK
+  /// Managers, admins and the super admin: tickets matching the filters.
+  ALL_TICKETS
+  /// The super admin: one person's data, for a formal access request.
+  PERSON_DATA
+}
+
+enum DataExportFormat {
+  CSV
+  ZIP
+}
+
+enum DataExportStatus {
+  QUEUED
+  RUNNING
+  READY
+  FAILED
+  EXPIRED
+}
+
+/// A file built in the background. Only the person who asked downloads it,
+/// for 24 hours; then the file is removed.
+model DataExport {
+  id            Int              @id @default(autoincrement())
+  requestedById Int
+  kind          DataExportKind
+  format        DataExportFormat
+  /// List filters for ALL_TICKETS, as sent.
+  filters       Json             @default("{}")
+  reason        String?          @db.VarChar(500)
+  /// The person a PERSON_DATA export is about.
+  subjectUserId Int?
+  status        DataExportStatus @default(QUEUED)
+  /// Tickets counted when it was asked for (ALL_TICKETS and MY_WORK).
+  ticketCount   Int?
+  storageKey    String?          @unique @db.Uuid
+  byteSize      Int?
+  error         String?          @db.VarChar(300)
+  createdAt     DateTime         @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  expiresAt     DateTime?
+  requestedBy   User             @relation("DataExportRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  subject       User?            @relation("DataExportSubject", fields: [subjectUserId], references: [id], onDelete: Restrict)
+  notifications Notification[]
+
+  @@index([requestedById, createdAt])
+  @@index([status, createdAt])
+}
+
+enum AssistantMessageRole {
+  USER
+  ASSISTANT
+  TOOL
+}
+
+enum AssistantDraftStatus {
+  PROPOSED
+  CREATED
+  DISCARDED
+  SENT
+}
+
+enum AssistantDraftKind {
+  REQUEST
+  REPLY
+}
+
+model AssistantConversation {
+  id              String                 @id @default(uuid()) @db.Uuid
+  userId          Int
+  title           String?                @db.VarChar(120)
+  createdAt       DateTime               @default(now())
+  lastMessageAt   DateTime               @default(now())
+  turnStartedAt   DateTime?
+  deletedAt       DateTime?
+  summary         String?                @db.VarChar(500)
+  summaryThrough  DateTime?
+  summaryAttempts Int                    @default(0)
+  summaryRetryAt  DateTime?
+  user            User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages        AssistantMessage[]
+  drafts          AssistantTicketDraft[]
+
+  @@index([userId, lastMessageAt])
+  @@index([lastMessageAt])
+}
+
+model AssistantMessage {
+  id              String                    @id @default(uuid()) @db.Uuid
+  conversationId  String                    @db.Uuid
+  role            AssistantMessageRole
+  content         String                    @db.Text
+  toolName        String?                   @db.VarChar(64)
+  toolResult      Json?
+  toolArgs        Json?
+  clientMessageId String?                   @db.VarChar(128)
+  createdAt       DateTime                  @default(now())
+  conversation    AssistantConversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  feedback        AssistantMessageFeedback?
+  missingArticle  MissingArticleQuestion?
+
+  @@unique([conversationId, clientMessageId])
+  @@index([conversationId, createdAt])
+  @@index([toolResult(ops: JsonbPathOps)], type: Gin)
+}
+
+model AssistantTicketDraft {
+  id             String                @id @default(uuid()) @db.Uuid
+  conversationId String                @db.Uuid
+  userId         Int
+  kind           AssistantDraftKind    @default(REQUEST)
+  status         AssistantDraftStatus  @default(PROPOSED)
+  payload        Json
+  ticketId       Int?
+  createdAt      DateTime              @default(now())
+  decidedAt      DateTime?
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticket         Ticket?               @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@index([userId])
+  @@index([ticketId])
+}
+
+model AssistantMessageFeedback {
+  messageId String            @id @db.Uuid
+  helpful   Boolean
+  reason    AiFeedbackReason?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  message   AssistantMessage  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([updatedAt])
+}
+
+model MissingArticle {
+  id          Int                      @id @default(autoincrement())
+  createdAt   DateTime                 @default(now())
+  dismissedAt DateTime?
+  questions   MissingArticleQuestion[]
+}
+
+model MissingArticleQuestion {
+  messageId        String           @id @db.Uuid
+  missingArticleId Int
+  phrase           String           @db.VarChar(300)
+  askedAt          DateTime
+  message          AssistantMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  missingArticle   MissingArticle   @relation(fields: [missingArticleId], references: [id], onDelete: Cascade)
+
+  @@index([missingArticleId, askedAt])
+}

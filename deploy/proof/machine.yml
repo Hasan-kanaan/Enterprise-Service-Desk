@@ -1,0 +1,17 @@
+services:
+  gateway:
+    cgroup_parent: kinomachine.slice
+  api-1:
+    cgroup_parent: kinomachine.slice
+  api-2:
+    cgroup_parent: kinomachine.slice
+  postgres:
+    cgroup_parent: kinomachine.slice
+  valkey:
+    cgroup_parent: kinomachine.slice
+  mailpit:
+    cgroup_parent: kinomachine.slice
+  prometheus:
+    cgroup_parent: kinomachine.slice
+  grafana:
+    cgroup_parent: kinomachine.slice
