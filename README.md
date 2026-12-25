@@ -6,6 +6,8 @@ A full-stack service desk for large companies. Employees report problems and ask
 
 **[Read the user guide](docs/user-guide.md)**: how each role uses the app, and every command for the person who runs the server.
 
+Made by Hasan Kanaan, software engineer. See more of my work on **[my portfolio](https://hasan-kanaan.vercel.app)**.
+
 ## What it does
 
 - **Tickets:** a conversation with the requester, private notes for support, files, followers, subtasks for other teams, merging of duplicates, and a history of every change.
