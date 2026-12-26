@@ -324,7 +324,7 @@ export class TicketsService {
     user: TicketAuthorizationUser,
     dto: UpdateTicketDto,
   ) {
-    return this.withTicket(ticketId, user, async (db, ticket) => {
+    const change = async (db: Database, ticket: EditableTicket) => {
       this.authorization.assertCanMutateTicket(user, ticket);
       if (dto.priority !== undefined && dto.priority !== ticket.priority)
         await this.holdManagers(db, user, ticket);
@@ -471,7 +471,7 @@ export class TicketsService {
             changedById: user.id,
           })),
         });
-      return db.ticket.update({
+      const updated = await db.ticket.update({
         where: { id: ticketId },
         data: {
           title: dto.title,
@@ -488,7 +488,34 @@ export class TicketsService {
             : {}),
         },
       });
-    });
+      if (!categoryChanged) return updated;
+      const teamId = await this.routing.teamAfterCategoryChange(
+        db,
+        ticket.assignedTeamId,
+        dto.categoryId!,
+        allRegions ? [] : regionIds,
+      );
+      if (teamId === ticket.assignedTeamId) return updated;
+      const { before, after } = changes.find(
+        ({ field }) => field === 'CATEGORY',
+      )!;
+      return this.giveTo(
+        db,
+        { ...ticket, ...updated },
+        user,
+        teamId,
+        null,
+        `Category changed from ${before} to ${after}`,
+      );
+    };
+    return this.withTicket(
+      ticketId,
+      user,
+      change,
+      dto.categoryId === undefined
+        ? undefined
+        : (db) => this.routing.waitForTurn(db),
+    );
   }
 
   private async editedTicket(
@@ -1343,11 +1370,13 @@ export class TicketsService {
     id: number,
     user: TicketAuthorizationUser,
     action: (db: Database, ticket: EditableTicket) => Promise<T>,
+    first?: (db: Database) => Promise<void>,
   ): Promise<T> {
     this.authorization.assertServiceDeskUser(user);
     return serializable(
       this.prisma,
       async (db) => {
+        await first?.(db);
         const rows = await db.$queryRaw<
           Array<{ id: number }>
         >`SELECT id FROM "Ticket" WHERE id = ${id} FOR UPDATE`;

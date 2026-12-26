@@ -29,7 +29,7 @@ describe('TicketRoutingService', () => {
       createMany: jest.fn(),
     },
     user: { findUnique: jest.fn() },
-    team: { findMany: jest.fn() },
+    team: { findMany: jest.fn(), findFirst: jest.fn() },
     ticket: { groupBy: jest.fn() },
     auditEvent: { create: jest.fn() },
   };
@@ -265,6 +265,27 @@ describe('TicketRoutingService', () => {
       data: { lastAssignedTeamId: 5 },
     });
     expect(db.$queryRaw).toHaveBeenCalled();
+  });
+
+  it('keeps the current team when it handles the new category or nobody does', async () => {
+    const tx = db as unknown as Prisma.TransactionClient;
+    db.team.findFirst.mockResolvedValue({ id: 5 });
+    await expect(service.teamAfterCategoryChange(tx, 5, 4, [])).resolves.toBe(
+      5,
+    );
+    expect(db.team.findMany).not.toHaveBeenCalled();
+    db.team.findFirst.mockResolvedValue(null);
+    await expect(service.teamAfterCategoryChange(tx, 5, 4, [])).resolves.toBe(
+      5,
+    );
+    db.team.findMany.mockResolvedValue([{ id: 8 }]);
+    await expect(service.teamAfterCategoryChange(tx, 5, 4, [])).resolves.toBe(
+      8,
+    );
+    configuration.enabled = false;
+    await expect(service.teamAfterCategoryChange(tx, 5, 4, [])).resolves.toBe(
+      5,
+    );
   });
 
   it('uses the persisted cursor to break least-workload ties fairly', async () => {

@@ -15,14 +15,14 @@ export function visitors({ port, ca, jwtSecret }) {
   const agent = new Agent({ keepAlive: true, maxSockets: 200, ca, lookup })
   const origin = `https://desk.localhost:${port}`
 
-  const send = (method, path, { token, body, host = 'api.desk.localhost', timeoutMs = 30_000 } = {}) =>
+  const send = (method, path, { token, body, host = 'api.desk.localhost', timeoutMs = 30_000, fresh = false } = {}) =>
     new Promise((done) => {
       const started = performance.now()
       const finish = (status, text = '', stale = false) => done({ status, text, stale, ms: performance.now() - started })
       const payload = body && JSON.stringify(body)
       const call = request(
         {
-          agent,
+          agent: fresh ? new Agent({ ca, lookup }) : agent,
           host,
           port,
           method,
@@ -49,7 +49,7 @@ export function visitors({ port, ca, jwtSecret }) {
 
   const ask = async (method, path, options) => {
     const answer = await send(method, path, options)
-    return method === 'GET' && answer.stale ? send(method, path, options) : answer
+    return method === 'GET' && answer.stale ? send(method, path, { ...options, fresh: true }) : answer
   }
 
   const tokenFor = ({ id, session, version }) => {

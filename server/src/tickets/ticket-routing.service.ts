@@ -204,18 +204,7 @@ export class TicketRoutingService {
     if (!configuration?.enabled) return null;
 
     const eligible = (coverage: Prisma.TeamWhereInput) => ({
-      where: {
-        ...coverage,
-        archivedAt: null,
-        specialties: {
-          some: {
-            specialty: {
-              archivedAt: null,
-              categories: { some: { categoryId } },
-            },
-          },
-        },
-      },
+      where: { ...coverage, ...this.handlesCategory(categoryId) },
       orderBy: { id: 'asc' as const },
       select: { id: true },
     });
@@ -280,6 +269,39 @@ export class TicketRoutingService {
       data: { lastAssignedTeamId: selected.id },
     });
     return selected.id;
+  }
+
+  async teamAfterCategoryChange(
+    db: Database,
+    currentTeamId: number | null,
+    categoryId: number,
+    affectedRegionIds: number[],
+  ): Promise<number | null> {
+    if (currentTeamId !== null) {
+      const current = await db.team.findFirst({
+        where: { id: currentTeamId, ...this.handlesCategory(categoryId) },
+        select: { id: true },
+      });
+      if (current) return currentTeamId;
+    }
+    return (
+      (await this.assignTeam(db, categoryId, affectedRegionIds)) ??
+      currentTeamId
+    );
+  }
+
+  private handlesCategory(categoryId: number) {
+    return {
+      archivedAt: null,
+      specialties: {
+        some: {
+          specialty: {
+            archivedAt: null,
+            categories: { some: { categoryId } },
+          },
+        },
+      },
+    } satisfies Prisma.TeamWhereInput;
   }
 
   /** Routing rules belong with categories, specialties and teams: admins. */

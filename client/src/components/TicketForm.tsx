@@ -746,6 +746,11 @@ export function TicketForm({
                 {errors.categoryId.message}
               </p>
             )}
+            {editing && !!category && values.categoryId !== base.categoryId && (
+              <p className="m-0 text-caption text-subtle-foreground">
+                If another team handles this category, the request moves to that team when you save.
+              </p>
+            )}
             {editNote('category', 'Category')}
             {!editing && (
               <p className="m-0 text-caption text-subtle-foreground">

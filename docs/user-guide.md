@@ -130,6 +130,7 @@ The deadline stops while a ticket waits for the employee. It keeps running while
 
 Other useful actions:
 - **Edit details** changes the title, description, category, tags and who is affected. If a colleague changes something else meanwhile, both changes are saved. If you both change the same field, you see the two versions and choose **Keep my version** or **Use the saved version**.
+- **A new category moves the ticket.** If the current team doesn't handle the new category, the ticket goes to a team that does, by the routing rules. Anyone who had taken it is taken off and told. It stays where it is if no team handles the category or automatic routing is off.
 - **Edit history** lists every change to those details, with the text before and after. The employee sees it too.
 - **Add follower**: the employee's line managers, agents and managers. Only the employee can add other colleagues. The employee is told who you add.
 - **Get suggestion** looks in the company documents and help articles for a solution, if it is switched on. Check the sources before you use it.
